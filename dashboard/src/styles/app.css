@@ -111,11 +111,29 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .model-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 11px; color: var(--text); align-self: flex-start; }
 .model-line:hover .label { color: var(--cyan-soft); }
 
-/* Eigene /chat-Seite: gleiche Bausteine wie das Übersichts-Widget, nur ausgewachsen */
-.chat-page { max-width: 760px; display: flex; flex-direction: column; }
-.chat-full { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 24px; }
+/* Eigene /chat-Seite: gleiche Bausteine wie das Übersichts-Widget, nur ausgewachsen, plus Historie */
+.chat-page { max-width: 1040px; display: flex; flex-direction: column; height: 100%; }
+.chat-shell { display: flex; gap: 32px; flex: 1; min-height: 0; margin-top: 24px; }
+
+.chat-sidebar { width: 220px; flex: none; display: flex; flex-direction: column; }
+.chat-new { align-self: stretch; }
+.chat-history { margin-top: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.chat-history-item { display: flex; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 6px; font-size: 12px; text-align: left; }
+.chat-history-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-history-item:hover { background: rgba(79, 214, 255, 0.05); }
+.chat-history-item.on { background: rgba(79, 214, 255, 0.08); color: var(--cyan); }
+
+.chat-full { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .chat-full .chat-log { max-height: none; flex: 1; overflow-y: auto; }
-.chat-full-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+
+/* Modell/Denken-Steuerzeile unter dem Eingabefeld */
+.chat-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; font-size: 11px; }
+.model-select { background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; font-size: 11px; padding: 5px 8px; }
+.think-toggle { border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; color: var(--muted); }
+.think-toggle.on { color: var(--cyan); border-color: rgba(79, 214, 255, 0.4); }
+.effort-group { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.effort-group button { padding: 5px 10px; color: var(--muted); }
+.effort-group button.on { color: var(--cyan); background: rgba(79, 214, 255, 0.1); }
 
 .br { grid-column: 3; grid-row: 3; align-self: end; justify-self: end; width: min(300px, 100%); }
 .ahead { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
@@ -175,11 +193,14 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .status.error { color: var(--err); }
 .status.ok { color: var(--ok); }
 .models { margin-top: 10px; display: flex; flex-direction: column; }
-.model-row { display: flex; align-items: center; gap: 12px; padding: 11px 10px; border-radius: 6px; text-align: left; }
-.model-row:hover { background: rgba(79, 214, 255, 0.05); }
+.model-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 6px; border-radius: 6px; }
 .model-row.on { background: rgba(79, 214, 255, 0.08); }
+.model-row .row-main { display: flex; align-items: center; gap: 12px; padding: 4px 4px; text-align: left; }
+.model-row .row-main:hover { background: rgba(79, 214, 255, 0.05); }
 .radio { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--muted); flex: none; }
 .radio.on { border-color: var(--cyan); background: radial-gradient(circle, var(--cyan) 40%, transparent 44%); }
+.checkbox { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--muted); flex: none; }
+.checkbox.on { border-color: var(--cyan); background: var(--cyan); box-shadow: inset 0 0 0 2px var(--bg); }
 
 /* Erinnerungen */
 .mem-card { padding: 14px 0; border-bottom: 1px solid rgba(79, 214, 255, 0.08); }

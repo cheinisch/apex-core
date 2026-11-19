@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { chat, type OllamaMessage } from './ollama';
+import { chat, suggestTitle, type OllamaMessage } from './ollama';
 import { useSettings } from './settings';
-import type { CoreState } from './types';
+import type { Conversation, CoreState } from './types';
 
 export interface ChatMsg {
   id: string;
@@ -15,41 +15,66 @@ const CONV_KEY = 'apex.conversationId';
 
 /** Gespräch bleibt erhalten, solange die Seite offen ist (auch beim Wechsel zwischen Widget und /chat). */
 let history: ChatMsg[] = [];
+let historyConvId: string | null = null;
 
-/** Gemeinsame Chat-Logik für das Übersichts-Widget und die eigene /chat-Seite. */
+const toMsg = (m: { id: string; role: string; content: string; createdAt: string }): ChatMsg => ({
+  id: m.id,
+  from: m.role === 'assistant' ? 'apex' : m.role === 'error' ? 'error' : 'user',
+  text: m.content,
+  at: m.createdAt,
+});
+
+/** Gemeinsame Chat-Logik für das Übersichts-Widget und die /chat-Seite mit Verlauf. */
 export function useChat(onState?: (s: CoreState) => void) {
   const settings = useSettings();
   const [log, setLog] = useState<ChatMsg[]>(history);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [conversationId, setConversationIdState] = useState<string | null>(historyConvId);
+  const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const convId = useRef<string | null>(null);
+  const convId = useRef<string | null>(historyConvId);
+  const titled = useRef(false);
 
-  // Beim ersten Laden: Unterhaltung im Core holen oder anlegen und ihren Verlauf nachladen.
+  function setConversationId(id: string | null) {
+    convId.current = id;
+    historyConvId = id;
+    setConversationIdState(id);
+    if (id) localStorage.setItem(CONV_KEY, id);
+    else localStorage.removeItem(CONV_KEY);
+  }
+
+  async function refreshConversations() {
+    setConversations(await api.conversations());
+  }
+
+  async function loadConversation(id: string) {
+    abort.current?.abort();
+    setBusy(false);
+    setConversationId(id);
+    const past = await api.messages(id);
+    titled.current = past.length > 0;
+    setLog(past.map(toMsg));
+  }
+
+  async function startNew() {
+    abort.current?.abort();
+    setBusy(false);
+    setLog([]);
+    titled.current = false;
+    const conv = await api.createConversation();
+    setConversationId(conv ? conv.id : null);
+    if (conv) setConversations((list) => (list ? [conv, ...list] : list));
+  }
+
+  // Beim ersten Laden: letzte Unterhaltung fortsetzen oder neu anlegen.
   useEffect(() => {
     (async () => {
-      let id = localStorage.getItem(CONV_KEY);
-      if (!id) {
-        const conv = await api.createConversation('Apex-Dashboard');
-        if (conv) {
-          id = conv.id;
-          localStorage.setItem(CONV_KEY, id);
-        }
-      }
-      if (!id) return; // kein Core erreichbar – Chat läuft trotzdem, nur ohne Verlauf
-      convId.current = id;
-      const past = await api.messages(id);
-      if (past.length) {
-        setLog(
-          past.map((m) => ({
-            id: m.id,
-            from: m.role === 'assistant' ? 'apex' : m.role === 'error' ? 'error' : 'user',
-            text: m.content,
-            at: m.createdAt,
-          })),
-        );
-      }
+      const id = localStorage.getItem(CONV_KEY);
+      if (id) await loadConversation(id);
+      else await startNew();
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -63,11 +88,11 @@ export function useChat(onState?: (s: CoreState) => void) {
     const v = text.trim();
     if (!v || busy) return;
     if (v === '/neu' || v === '/clear') {
-      setLog([]);
-      return setText('');
+      setText('');
+      return startNew();
     }
     if (!settings.model) {
-      setLog((l) => [...l, { id: crypto.randomUUID(), from: 'error', text: 'Kein Modell gewählt – bitte in den Einstellungen festlegen.', at: new Date().toISOString() }]);
+      setLog((l) => [...l, { id: crypto.randomUUID(), from: 'error', text: 'Kein Modell gewählt – bitte in den Einstellungen als verfügbar markieren.', at: new Date().toISOString() }]);
       return;
     }
 
@@ -80,6 +105,17 @@ export function useChat(onState?: (s: CoreState) => void) {
     onState?.('thinking');
     if (convId.current) void api.saveMessage(convId.current, 'user', v);
 
+    // Erste Nachricht eines Gesprächs: aus der Frage einen passenden Titel erzeugen und speichern.
+    if (!titled.current && convId.current) {
+      titled.current = true;
+      const cid = convId.current;
+      void (async () => {
+        const generated = (await suggestTitle(settings.ollamaUrl, settings.model, v)) || v.slice(0, 60);
+        const updated = await api.updateConversationTitle(cid, generated);
+        if (updated) setConversations((list) => list?.map((c) => (c.id === cid ? updated : c)) ?? list);
+      })();
+    }
+
     const messages: OllamaMessage[] = [
       ...(settings.systemPrompt ? [{ role: 'system' as const, content: settings.systemPrompt }] : []),
       ...convo.map((m) => ({ role: m.from === 'user' ? ('user' as const) : ('assistant' as const), content: m.text })),
@@ -89,11 +125,18 @@ export function useChat(onState?: (s: CoreState) => void) {
     let first = true;
     let full = '';
     try {
-      await chat(settings.ollamaUrl, settings.model, messages, (tok) => {
-        if (first) { onState?.('acting'); first = false; }
-        full += tok;
-        setLog((l) => l.map((m) => (m.id === reply.id ? { ...m, text: m.text + tok } : m)));
-      }, abort.current.signal);
+      await chat(
+        settings.ollamaUrl,
+        settings.model,
+        messages,
+        (tok) => {
+          if (first) { onState?.('acting'); first = false; }
+          full += tok;
+          setLog((l) => l.map((m) => (m.id === reply.id ? { ...m, text: m.text + tok } : m)));
+        },
+        abort.current.signal,
+        settings.thinking ? settings.effort : false,
+      );
       if (full && convId.current) void api.saveMessage(convId.current, 'assistant', full, settings.model);
     } catch (err) {
       const message = (err as Error).message;
@@ -109,9 +152,9 @@ export function useChat(onState?: (s: CoreState) => void) {
     abort.current?.abort();
   }
 
-  function clear() {
-    setLog([]);
-  }
-
-  return { log, text, setText, busy, submit, stop, clear, settings };
+  return {
+    log, text, setText, busy, submit, stop,
+    conversationId, conversations, refreshConversations, loadConversation, startNew,
+    settings,
+  };
 }

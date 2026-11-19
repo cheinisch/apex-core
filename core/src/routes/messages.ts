@@ -32,6 +32,21 @@ messagesRouter.get('/conversations', (_req, res) => {
   res.json(rows.map((r) => ({ id: r.id, title: r.title, createdAt: r.created_at })));
 });
 
+// Titel umbenennen (z. B. automatisch erzeugter Titel zur ersten Frage)
+messagesRouter.patch('/conversations/:id', (req, res) => {
+  const conv = db.prepare('SELECT id, title, created_at FROM conversations WHERE id = ?').get(req.params.id) as ConversationRow | undefined;
+  if (!conv) return res.status(404).json({ error: 'Unterhaltung nicht gefunden' });
+
+  const { title } = req.body ?? {};
+  if (typeof title !== 'string' || !title.trim()) {
+    return res.status(400).json({ error: 'title ist erforderlich' });
+  }
+
+  const next = title.trim().slice(0, 120);
+  db.prepare('UPDATE conversations SET title = ? WHERE id = ?').run(next, req.params.id);
+  res.json({ id: conv.id, title: next, createdAt: conv.created_at });
+});
+
 // Nachrichten einer Unterhaltung
 messagesRouter.get('/conversations/:id/messages', (req, res) => {
   const rows = db

@@ -16,6 +16,9 @@ export interface OllamaMessage {
   content: string;
 }
 
+/** Denkaufwand für Modelle mit einstellbarem "Thinking" (z. B. gpt-oss, qwen3, deepseek-r1). */
+export type Effort = 'low' | 'medium' | 'high';
+
 const base = (url: string) => url.replace(/\/+$/, '');
 
 export async function listModels(url: string): Promise<OllamaModel[]> {
@@ -40,20 +43,25 @@ export async function version(url: string): Promise<string | null> {
   }
 }
 
-/** Streamt eine Chat-Antwort; onToken bekommt jedes neue Textstück. */
+/**
+ * Streamt eine Chat-Antwort; onToken bekommt jedes neue Textstück.
+ * `think` steuert das Denken unterstützender Modelle: false schaltet es aus,
+ * ein Aufwand (low/medium/high) schaltet es mit entsprechender Tiefe ein.
+ */
 export async function chat(
   url: string,
   model: string,
   messages: OllamaMessage[],
   onToken: (t: string) => void,
   signal?: AbortSignal,
+  think?: Effort | false,
 ): Promise<void> {
   let res: Response;
   try {
     res = await fetch(`${base(url)}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: true }),
+      body: JSON.stringify({ model, messages, stream: true, ...(think !== undefined ? { think } : {}) }),
       signal,
     });
   } catch (e) {
@@ -80,6 +88,34 @@ export async function chat(
       if (msg.error) throw new Error(msg.error);
       if (msg.message?.content) onToken(msg.message.content);
     }
+  }
+}
+
+/** Lässt aus der ersten Frage eines Gesprächs einen kurzen, passenden Titel erzeugen. */
+export async function suggestTitle(url: string, model: string, question: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${base(url)}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        think: false,
+        messages: [
+          {
+            role: 'system',
+            content: 'Antworte ausschließlich mit einem kurzen, treffenden Titel (max. 6 Wörter) für die folgende Nachricht. Keine Anführungszeichen, kein Punkt am Ende, keine Erklärung.',
+          },
+          { role: 'user', content: question },
+        ],
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { message?: { content?: string } };
+    const t = data.message?.content?.trim().replace(/^["'„“]+|["'“]+$/g, '');
+    return t ? t.slice(0, 80) : null;
+  } catch {
+    return null;
   }
 }
 

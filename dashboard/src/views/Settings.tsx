@@ -40,6 +40,13 @@ export function Settings() {
     load(v);
   }
 
+  function toggleAvailable(name: string) {
+    const next = s.availableModels.includes(name)
+      ? s.availableModels.filter((m) => m !== name)
+      : [...s.availableModels, name];
+    saveSettings({ availableModels: next });
+  }
+
   return (
     <div className="page">
       <header className="page-head">
@@ -64,16 +71,29 @@ export function Settings() {
 
         {models.length > 0 && (
           <div className="field">
-            <div className="label">Modell für den Chat</div>
+            <div className="label">Gefundene Modelle</div>
+            <div className="hint">„Verfügbar" markierte Modelle erscheinen als Auswahl im Chat.</div>
             <div className="models">
-              {models.map((m) => (
-                <button key={m.name} className={`model-row ${s.model === m.name ? 'on' : ''}`} onClick={() => saveSettings({ model: m.name })}>
-                  <span className={`radio ${s.model === m.name ? 'on' : ''}`} />
-                  <span className="grow">{m.name}</span>
-                  <span className="mono muted">{[m.details?.parameter_size, m.details?.quantization_level].filter(Boolean).join(' · ')}</span>
-                  <span className="mono muted">{formatSize(m.size)}</span>
-                </button>
-              ))}
+              {models.map((m) => {
+                const available = s.availableModels.includes(m.name);
+                return (
+                  <div key={m.name} className={`model-row ${s.model === m.name ? 'on' : ''}`}>
+                    <button
+                      type="button"
+                      className={`checkbox ${available ? 'on' : ''}`}
+                      aria-label={available ? 'Als verfügbar markiert' : 'Als verfügbar markieren'}
+                      title="Im Chat-Dropdown anzeigen"
+                      onClick={() => toggleAvailable(m.name)}
+                    />
+                    <button type="button" className="grow row-main" onClick={() => saveSettings({ model: m.name })} title="Als aktuelles Modell wählen">
+                      <span className={`radio ${s.model === m.name ? 'on' : ''}`} />
+                      <span className="grow">{m.name}</span>
+                      <span className="mono muted">{[m.details?.parameter_size, m.details?.quantization_level].filter(Boolean).join(' · ')}</span>
+                      <span className="mono muted">{formatSize(m.size)}</span>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

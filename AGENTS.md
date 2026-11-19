@@ -59,6 +59,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 |---------|----------------------------------|---------------------------------------|
 | POST    | `/conversations`                 | `Conversation`                         |
 | GET     | `/conversations`                 | `Conversation[]`                       |
+| PATCH   | `/conversations/:id`             | `{title}` → `Conversation`             |
 | GET     | `/conversations/:id/messages`    | `Message[]`                            |
 | POST    | `/conversations/:id/messages`    | `{role, content, model?}` → `Message`  |
 | GET     | `/memories`                      | `Memory[]` (optional `?q=suchbegriff`) |
@@ -92,6 +93,12 @@ Jede Chat-Nachricht (Nutzer, Apex, Fehler) wird über `src/lib/api.ts#saveMessag
 Core läuft der Chat trotzdem (nur ohne Verlauf über Neuladen hinweg). Erinnerungen („Wissen“-Ansicht) werden
 vollständig im Core verwaltet (anlegen, auflisten, löschen); ohne Core nur für die laufende Sitzung im Speicher.
 
+Jede Unterhaltung bekommt bei der ersten Frage automatisch einen passenden Titel: Ollama erzeugt ihn (`src/lib/ollama.ts#suggestTitle`,
+`think: false`, kurzer Prompt), gespeichert wird er per `PATCH /conversations/:id`. Schlägt das fehl (kein Core, Ollama
+nicht erreichbar), wird ersatzweise die gekürzte erste Frage als Titel gesetzt. Unter `/chat` listet eine Seitenleiste
+alle Unterhaltungen (`GET /conversations`) zum Fortsetzen; `src/lib/useChat.ts` hält Verlauf und aktive Unterhaltung
+gemeinsam für das Übersichts-Widget und die `/chat`-Seite.
+
 ## Ollama (Chat-Modell)
 
 Der Chat im Dashboard spricht **direkt vom Browser aus** mit [Ollama](https://ollama.com) – nicht über den Apex-Core,
@@ -99,9 +106,15 @@ und **ohne Umgebungsvariable oder Server-Proxy**. Die Adresse wird ausschließli
 (`src/views/Settings.tsx`) eingegeben und im `localStorage` gehalten (`src/lib/settings.ts`), Standard ist leer.
 Der Zugriff selbst läuft über `src/lib/ollama.ts`:
 
-- `GET {ollamaUrl}/api/tags` – verfügbare Modelle abrufen
+- `GET {ollamaUrl}/api/tags` – gefundene Modelle abrufen
 - `GET {ollamaUrl}/api/version` – Erreichbarkeit/Version prüfen
 - `POST {ollamaUrl}/api/chat` (stream) – Chat-Antwort, tokenweise
+
+In den Einstellungen lassen sich gefundene Modelle einzeln als **verfügbar** markieren (Häkchen je Zeile,
+`settings.availableModels`); nur diese erscheinen im Modell-Dropdown im Chat (`components/ChatControls.tsx`), getrennt
+von der reinen Modellwahl. Dort lässt sich außerdem **Denken** an-/ausschalten und bei eingeschaltetem Denken der
+**Aufwand** (niedrig/mittel/hoch) wählen – wird beim Streamen als `think` an `/api/chat` durchgereicht (`false` bzw.
+`"low"`/`"medium"`/`"high"`); Modelle ohne Thinking-Unterstützung ignorieren den Parameter einfach.
 
 Damit der Browser Ollama direkt erreichen darf, muss auf dem Ollama-Host `OLLAMA_ORIGINS` die Adresse des
 Dashboards erlauben (oder `*`). Keinen `/ollama`-Proxy, keine `OLLAMA_URL`-Variable in Dockerfile, nginx, Vite oder

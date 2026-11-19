@@ -52,6 +52,23 @@ async function post<T>(path: string, body: unknown): Promise<T | null> {
   }
 }
 
+async function patch<T>(path: string, body: unknown): Promise<T | null> {
+  if (online === false) return null;
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    online = true;
+    return (await res.json()) as T;
+  } catch {
+    online = false;
+    return null;
+  }
+}
+
 export const api = {
   isDemo: () => online !== true,
   agents: () => get<Agent[]>('/agents', () => mock.agents),
@@ -82,6 +99,13 @@ export const api = {
 
   /** Legt eine neue Unterhaltung an. Gibt null zurück, wenn kein Core erreichbar ist. */
   createConversation: (title?: string) => post<Conversation>('/conversations', { title }),
+
+  /** Historie für die Seitenleiste unter /chat. Ohne Core: leer. */
+  conversations: () => get<Conversation[]>('/conversations', () => []),
+
+  /** Benennt eine Unterhaltung um, z. B. mit dem automatisch erzeugten Titel zur ersten Frage. */
+  updateConversationTitle: (conversationId: string, title: string) =>
+    patch<Conversation>(`/conversations/${conversationId}`, { title }),
 
   /** Nachrichten einer Unterhaltung. Ohne Core: leer (Verlauf bleibt dann nur im Browser-Speicher). */
   messages: (conversationId: string) => get<StoredMessage[]>(`/conversations/${conversationId}/messages`, () => []),

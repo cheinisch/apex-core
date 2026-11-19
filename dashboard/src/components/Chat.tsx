@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useChat } from '../lib/useChat';
+import { ChatControls } from './ChatControls';
 import type { CoreState } from '../lib/types';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
-/** Kompaktes Gesprächs-Widget in der Übersicht. Voller Chat unter /chat. */
+/** Kompaktes Gesprächs-Widget in der Übersicht. Voller Chat mit Historie unter /chat. */
 export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => void; onOpenSettings: () => void }) {
-  const { log, text, setText, busy, submit, stop, clear, settings } = useChat(onState);
+  const { log, text, setText, busy, submit, stop, startNew, settings } = useChat(onState);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
     <div className="bl">
       <div className="chat-head">
         <span className="label">Gespräch</span>
-        {log.length > 0 && <button className="link" onClick={clear}>Neu</button>}
+        {log.length > 0 && <button className="link" onClick={startNew}>Neu</button>}
       </div>
       <div className="chat-log" ref={listRef}>
         {log.length === 0 && <div className="msg"><div className="txt muted">Noch nichts gefragt.</div></div>}
@@ -36,11 +37,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
           <button type="submit" aria-label="Senden">➜</button>
         )}
       </form>
-      <button className="model-line" onClick={onOpenSettings}>
-        <span className={`dot ${settings.model ? 'ok' : 'warn'}`} />
-        <span className="label">Modell</span>
-        <span>{settings.model || 'keins gewählt'}</span>
-      </button>
+      <ChatControls settings={settings} onOpenSettings={onOpenSettings} />
     </div>
   );
 }
