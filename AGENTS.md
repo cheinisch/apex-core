@@ -130,5 +130,10 @@ docker-compose.yml wieder einführen – das war bewusst so entschieden.
 - Neue Datenquellen nur über `src/lib/api.ts`, immer mit Demo-Fallback in `mock.ts`.
 - Neue Core-Routen bekommen einen eigenen Router unter `core/src/routes/`, in `core/src/index.ts` eingehängt.
 - Jede Dashboard-Route bekommt eine eigene Datei unter `dashboard/src/views/`; neue Route zusätzlich in `NavBar.tsx` (View-Typ + Menüpunkt) und `App.tsx` (Routing) eintragen.
+- Routing läuft über echte Pfade (`/dashboard`, `/chat`, `/agents`, `/tasks`, `/memory`, `/system`, `/settings`), nicht
+  über `#hash` – kein Router-Paket, nur `history.pushState`/`popstate` in `App.tsx`. `NavBar.tsx` rendert dafür
+  echte `<a href="/...">`-Links (Strg/Cmd-Klick, neuer Tab, „Link kopieren" funktionieren), kein Routing nur per
+  `onClick`. Nginx (`try_files $uri /index.html;`) und der Vite-Dev-Server liefern für jeden unbekannten Pfad die
+  SPA aus, dafür muss also nichts extra konfiguriert werden.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).

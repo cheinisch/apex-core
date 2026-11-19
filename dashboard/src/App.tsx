@@ -12,14 +12,14 @@ import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import type { CoreState } from './lib/types';
 
-const VIEWS: View[] = ['overview', 'chat', 'agents', 'tasks', 'memory', 'system', 'settings'];
-const fromHash = (): View => {
-  const h = location.hash.slice(1) as View;
-  return VIEWS.includes(h) ? h : 'overview';
+const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'memory', 'system', 'settings'];
+const fromPath = (): View => {
+  const v = location.pathname.replace(/^\/+/, '').split('/')[0] as View;
+  return VIEWS.includes(v) ? v : 'dashboard';
 };
 
 export default function App() {
-  const [view, setView] = useState<View>(fromHash);
+  const [view, setView] = useState<View>(fromPath);
   const [state, setState] = useState<CoreState>('standby');
 
   const agents = usePoll(api.agents);
@@ -29,20 +29,22 @@ export default function App() {
   const weather = usePoll(api.weather, 600000);
 
   useEffect(() => {
-    const on = () => setView(fromHash());
-    addEventListener('hashchange', on);
-    return () => removeEventListener('hashchange', on);
+    // "/" zeigt auf die Übersicht, bekommt aber ihre eigene, echte Adresse in der Leiste.
+    if (location.pathname === '/') history.replaceState(null, '', '/dashboard');
+    const on = () => setView(fromPath());
+    addEventListener('popstate', on);
+    return () => removeEventListener('popstate', on);
   }, []);
 
   const go = (v: View) => {
-    location.hash = v === 'overview' ? '' : v;
+    if (location.pathname !== `/${v}`) history.pushState(null, '', `/${v}`);
     setView(v);
   };
 
   return (
     <div className="app">
       <NavBar view={view} onChange={go} />
-      {view === 'overview' && (
+      {view === 'dashboard' && (
         <Overview state={state} setState={setState} agents={agents} tasks={tasks} system={system} weather={weather} onOpenSettings={() => go('settings')} />
       )}
       {view === 'chat' && <ChatPage onState={setState} onOpenSettings={() => go('settings')} />}
