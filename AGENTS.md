@@ -105,7 +105,8 @@ löschen (✕, `DELETE /conversations/:id`); `src/lib/useChat.ts` hält Verlauf 
 
 Der Chat im Dashboard spricht **direkt vom Browser aus** mit [Ollama](https://ollama.com) – nicht über den Apex-Core,
 und **ohne Umgebungsvariable oder Server-Proxy**. Die Adresse wird ausschließlich vom Nutzer in den Einstellungen
-(`src/views/Settings.tsx`) eingegeben und im `localStorage` gehalten (`src/lib/settings.ts`), Standard ist leer.
+(`src/views/Settings.tsx` zeigt nur Status + Button „Einstellungen"; Adresse, Verbinden und Modellliste stecken im
+`components/OllamaSettingsModal.tsx`) eingegeben und im `localStorage` gehalten (`src/lib/settings.ts`), Standard ist leer.
 Der Zugriff selbst läuft über `src/lib/ollama.ts`:
 
 - `GET {ollamaUrl}/api/tags` – gefundene Modelle abrufen
