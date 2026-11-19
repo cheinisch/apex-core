@@ -1,7 +1,7 @@
 /**
  * Client für die Ollama-API (https://github.com/ollama/ollama/blob/main/docs/api.md).
- * Wird direkt vom Browser aufgerufen – entweder über den Proxy "/ollama"
- * oder direkt (dann muss Ollama mit OLLAMA_ORIGINS=* o. ä. gestartet sein).
+ * Wird immer direkt vom Browser aufgerufen, mit der Adresse aus den Einstellungen
+ * (lib/settings.ts) – dafür muss Ollama mit OLLAMA_ORIGINS=* o. ä. gestartet sein.
  */
 
 export interface OllamaModel {

@@ -18,13 +18,13 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/types.ts    gemeinsame Typen (Agent, Task, SystemInfo …)
   src/lib/ollama.ts   Client für die Ollama-API (Modelle abrufen, Chat streamen)
   src/lib/settings.ts Einstellungen im Browser gespeichert (Ollama-Adresse, Modell, System-Prompt)
-  Dockerfile          Multi-Stage-Build → nginx, leitet /api und /ollama weiter
+  Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories)
   src/routes/         Express-Router je Resource (messages.ts, memories.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
   Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
-docker-compose.yml    Startet den Stack (Dashboard + Core, optional Ollama); Werte aus .env
+docker-compose.yml    Startet den Stack (Dashboard + Core); Werte aus .env. Ollama ist kein Teil davon.
 .github/workflows/    CI: baut die Docker-Images auf manuellen Start und veröffentlicht sie nach GHCR
 ```
 
@@ -33,10 +33,10 @@ docker-compose.yml    Startet den Stack (Dashboard + Core, optional Ollama); Wer
 ```bash
 cd dashboard
 npm ci            # Abhängigkeiten
-npm run dev       # Dev-Server auf :5173, /api und /ollama → $APEX_API_URL / $OLLAMA_URL
+npm run dev       # Dev-Server auf :5173, /api → $APEX_API_URL
 npm run build     # Typecheck + Produktions-Build nach dist/
 docker build -t apex-dashboard dashboard
-docker run -p 8080:80 -e APEX_API_URL=http://host:8080 -e OLLAMA_URL=http://host:11434 apex-dashboard
+docker run -p 8080:80 -e APEX_API_URL=http://host:8080 apex-dashboard
 
 cd core
 npm ci
@@ -93,17 +93,18 @@ vollständig im Core verwaltet (anlegen, auflisten, löschen); ohne Core nur fü
 
 ## Ollama (Chat-Modell)
 
-Der Chat im Dashboard spricht **direkt vom Browser aus** mit [Ollama](https://ollama.com) – nicht über den Apex-Core.
-Adresse, gewähltes Modell und System-Prompt stehen in den Einstellungen (`src/views/Settings.tsx`) und werden im
-`localStorage` gehalten (`src/lib/settings.ts`). Der Zugriff selbst läuft über `src/lib/ollama.ts`:
+Der Chat im Dashboard spricht **direkt vom Browser aus** mit [Ollama](https://ollama.com) – nicht über den Apex-Core,
+und **ohne Umgebungsvariable oder Server-Proxy**. Die Adresse wird ausschließlich vom Nutzer in den Einstellungen
+(`src/views/Settings.tsx`) eingegeben und im `localStorage` gehalten (`src/lib/settings.ts`), Standard ist leer.
+Der Zugriff selbst läuft über `src/lib/ollama.ts`:
 
-- `GET /ollama/api/tags` – verfügbare Modelle abrufen
-- `GET /ollama/api/version` – Erreichbarkeit/Version prüfen
-- `POST /ollama/api/chat` (stream) – Chat-Antwort, tokenweise
+- `GET {ollamaUrl}/api/tags` – verfügbare Modelle abrufen
+- `GET {ollamaUrl}/api/version` – Erreichbarkeit/Version prüfen
+- `POST {ollamaUrl}/api/chat` (stream) – Chat-Antwort, tokenweise
 
-`/ollama` wird von nginx (Produktion, `OLLAMA_URL`) bzw. Vite (`npm run dev`, Variable `OLLAMA_URL`) an die echte
-Ollama-Instanz weitergeleitet, damit der Browser nicht direkt dorthin muss (CORS). Eine direkte Adresse in den
-Einstellungen funktioniert nur, wenn Ollama mit `OLLAMA_ORIGINS` entsprechend gestartet wurde.
+Damit der Browser Ollama direkt erreichen darf, muss auf dem Ollama-Host `OLLAMA_ORIGINS` die Adresse des
+Dashboards erlauben (oder `*`). Keinen `/ollama`-Proxy, keine `OLLAMA_URL`-Variable in Dockerfile, nginx, Vite oder
+docker-compose.yml wieder einführen – das war bewusst so entschieden.
 
 ## Konventionen
 

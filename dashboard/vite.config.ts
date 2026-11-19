@@ -12,12 +12,6 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
-      // und an Ollama, damit die Browser-Seite nicht direkt dorthin muss (CORS)
-      '/ollama': {
-        target: process.env.OLLAMA_URL ?? 'http://localhost:11434',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/ollama/, ''),
-      },
     },
   },
 });

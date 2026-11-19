@@ -27,14 +27,15 @@ export function Settings() {
   }, []);
 
   useEffect(() => {
-    load(s.ollamaUrl);
+    if (s.ollamaUrl) load(s.ollamaUrl);
     // nur beim Öffnen der Seite
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function connect(e: React.FormEvent) {
     e.preventDefault();
-    const v = url.trim() || '/ollama';
+    const v = url.trim().replace(/\/+$/, '');
+    if (!v) return;
     saveSettings({ ollamaUrl: v });
     load(v);
   }
@@ -50,12 +51,13 @@ export function Settings() {
         <form className="field" onSubmit={connect}>
           <label className="label" htmlFor="ollama-url">Ollama-Adresse</label>
           <div className="field-row">
-            <input id="ollama-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="/ollama oder http://192.168.1.10:11434" />
+            <input id="ollama-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.10:11434" />
             <button type="submit" className="btn">{status.kind === 'loading' ? 'Lädt …' : 'Verbinden'}</button>
           </div>
           <div className="hint">
-            <code>/ollama</code> nutzt die im Server hinterlegte Adresse (<code>OLLAMA_URL</code>). Eine direkte Adresse
-            funktioniert nur, wenn Ollama Anfragen von dieser Seite erlaubt (<code>OLLAMA_ORIGINS</code>).
+            Der Browser spricht Ollama direkt an. Dafür muss Ollama Anfragen von dieser Seite erlauben – auf dem
+            Ollama-Host <code>OLLAMA_ORIGINS=*</code> setzen (oder genauer die Adresse des Dashboards eintragen) und
+            Ollama neu starten.
           </div>
           {status.text && <div className={`status ${status.kind}`}><span className={`dot ${status.kind === 'ok' ? 'ok' : status.kind === 'error' ? 'err' : 'warn'}`} />{status.text}</div>}
         </form>

@@ -1,7 +1,8 @@
 # Apex
 
 Apex ist ein selbst gehostetes **Agentic OS**: ein Kern (`core/`), der Nachrichten und Erinnerungen in SQLite
-speichert, und ein Dashboard (`dashboard/`) als Oberfläche – inklusive Chat gegen ein eigenes Ollama.
+speichert, und ein Dashboard (`dashboard/`) als Oberfläche – inklusive Chat gegen ein eigenes Ollama, dessen
+Adresse ausschließlich im Dashboard unter „Einstellungen“ hinterlegt wird (kein `.env`, kein Server-Proxy).
 
 ## Dashboard
 
@@ -9,8 +10,9 @@ speichert, und ein Dashboard (`dashboard/`) als Oberfläche – inklusive Chat g
 cd dashboard && npm ci && npm run dev
 ```
 
-Ohne laufenden Core zeigt das Dashboard Demo-Daten; der Chat selbst spricht direkt mit Ollama (Adresse unter
-„Einstellungen“ im Dashboard hinterlegen).
+Ohne laufenden Core zeigt das Dashboard Demo-Daten; der Chat selbst spricht direkt mit Ollama. Adresse dafür unter
+„Einstellungen“ im Dashboard eintragen – dort, und nur dort, wird sie konfiguriert. Ollama muss Anfragen von dieser
+Seite erlauben (`OLLAMA_ORIGINS` auf dem Ollama-Host).
 
 ## Core
 

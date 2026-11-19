@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 export interface Settings {
-  /** Basis-URL von Ollama. "/ollama" = über den Dashboard-Server (nginx/Vite) weitergeleitet. */
+  /** Basis-URL von Ollama, z. B. "http://192.168.1.20:11434". Wird nur hier in den Einstellungen hinterlegt. */
   ollamaUrl: string;
   /** Gewähltes Modell, z. B. "llama3.2:3b" */
   model: string;
@@ -11,7 +11,7 @@ export interface Settings {
 
 const KEY = 'apex.settings';
 const DEFAULTS: Settings = {
-  ollamaUrl: '/ollama',
+  ollamaUrl: '',
   model: '',
   systemPrompt: 'Du bist Apex, ein hilfreicher persönlicher Assistent. Antworte knapp und auf Deutsch.',
 };
