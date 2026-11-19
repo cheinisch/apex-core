@@ -4,11 +4,12 @@ import { VoiceBar } from './components/VoiceBar';
 import { Overview } from './views/Overview';
 import { Agents } from './views/Agents';
 import { Memory, System, Tasks } from './views/Simple';
+import { Settings } from './views/Settings';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import type { CoreState } from './lib/types';
 
-const VIEWS: View[] = ['overview', 'agents', 'tasks', 'memory', 'system'];
+const VIEWS: View[] = ['overview', 'agents', 'tasks', 'memory', 'system', 'settings'];
 const fromHash = (): View => {
   const h = location.hash.slice(1) as View;
   return VIEWS.includes(h) ? h : 'overview';
@@ -39,12 +40,13 @@ export default function App() {
     <div className="app">
       <NavBar view={view} onChange={go} />
       {view === 'overview' && (
-        <Overview state={state} setState={setState} agents={agents} tasks={tasks} system={system} weather={weather} />
+        <Overview state={state} setState={setState} agents={agents} tasks={tasks} system={system} weather={weather} onOpenSettings={() => go('settings')} />
       )}
       {view === 'agents' && <Agents agents={agents} activity={activity} />}
       {view === 'tasks' && <Tasks tasks={tasks} />}
       {view === 'memory' && <Memory />}
       {view === 'system' && <System system={system} />}
+      {view === 'settings' && <Settings />}
       <VoiceBar state={state} onToggle={() => setState((s) => (s === 'listening' ? 'standby' : 'listening'))} />
       {api.isDemo() && <div className="demo">DEMO-DATEN</div>}
     </div>

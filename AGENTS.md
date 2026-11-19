@@ -16,7 +16,9 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/api.ts      einzige Stelle für Aufrufe an den Core (/api/*), mit Demo-Fallback
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
   src/lib/types.ts    gemeinsame Typen (Agent, Task, SystemInfo …)
-  Dockerfile          Multi-Stage-Build → nginx, leitet /api an APEX_API_URL weiter
+  src/lib/ollama.ts   Client für die Ollama-API (Modelle abrufen, Chat streamen)
+  src/lib/settings.ts Einstellungen im Browser gespeichert (Ollama-Adresse, Modell, System-Prompt)
+  Dockerfile          Multi-Stage-Build → nginx, leitet /api und /ollama weiter
 docker-compose.yml    Startet den Stack (Dashboard, später Core); Werte aus .env
 .github/workflows/    CI: baut das Docker-Image auf manuellen Start und veröffentlicht es nach GHCR
 ```
@@ -26,10 +28,10 @@ docker-compose.yml    Startet den Stack (Dashboard, später Core); Werte aus .en
 ```bash
 cd dashboard
 npm ci            # Abhängigkeiten
-npm run dev       # Dev-Server auf :5173, /api → $APEX_API_URL (Standard http://localhost:8080)
+npm run dev       # Dev-Server auf :5173, /api und /ollama → $APEX_API_URL / $OLLAMA_URL
 npm run build     # Typecheck + Produktions-Build nach dist/
 docker build -t apex-dashboard dashboard
-docker run -p 8080:80 -e APEX_API_URL=http://host:8080 apex-dashboard
+docker run -p 8080:80 -e APEX_API_URL=http://host:8080 -e OLLAMA_URL=http://host:11434 apex-dashboard
 docker compose up -d --build   # ganzer Stack, lokal gebaut
 ```
 
@@ -47,6 +49,20 @@ Vor jedem Commit muss `npm run build` ohne Fehler durchlaufen.
 | POST    | `/chat`     | `{text}` → `ChatMessage`|
 
 Typen stehen in `dashboard/src/lib/types.ts`. Änderungen am Vertrag dort zuerst anpassen.
+
+## Ollama (Chat-Modell)
+
+Der Chat im Dashboard spricht **direkt vom Browser aus** mit [Ollama](https://ollama.com) – nicht über den Apex-Core.
+Adresse, gewähltes Modell und System-Prompt stehen in den Einstellungen (`src/views/Settings.tsx`) und werden im
+`localStorage` gehalten (`src/lib/settings.ts`). Der Zugriff selbst läuft über `src/lib/ollama.ts`:
+
+- `GET /ollama/api/tags` – verfügbare Modelle abrufen
+- `GET /ollama/api/version` – Erreichbarkeit/Version prüfen
+- `POST /ollama/api/chat` (stream) – Chat-Antwort, tokenweise
+
+`/ollama` wird von nginx (Produktion, `OLLAMA_URL`) bzw. Vite (`npm run dev`, Variable `OLLAMA_URL`) an die echte
+Ollama-Instanz weitergeleitet, damit der Browser nicht direkt dorthin muss (CORS). Eine direkte Adresse in den
+Einstellungen funktioniert nur, wenn Ollama mit `OLLAMA_ORIGINS` entsprechend gestartet wurde.
 
 ## Konventionen
 

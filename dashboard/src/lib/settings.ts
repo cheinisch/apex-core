@@ -1,0 +1,53 @@
+import { useSyncExternalStore } from 'react';
+
+export interface Settings {
+  /** Basis-URL von Ollama. "/ollama" = über den Dashboard-Server (nginx/Vite) weitergeleitet. */
+  ollamaUrl: string;
+  /** Gewähltes Modell, z. B. "llama3.2:3b" */
+  model: string;
+  /** Optionaler System-Prompt für den Chat */
+  systemPrompt: string;
+}
+
+const KEY = 'apex.settings';
+const DEFAULTS: Settings = {
+  ollamaUrl: '/ollama',
+  model: '',
+  systemPrompt: 'Du bist Apex, ein hilfreicher persönlicher Assistent. Antworte knapp und auf Deutsch.',
+};
+
+function load(): Settings {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : DEFAULTS;
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+let current = load();
+const listeners = new Set<() => void>();
+
+export function getSettings(): Settings {
+  return current;
+}
+
+export function saveSettings(patch: Partial<Settings>) {
+  current = { ...current, ...patch };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(current));
+  } catch {
+    /* Speicher nicht verfügbar – Einstellungen gelten nur für diese Sitzung */
+  }
+  listeners.forEach((l) => l());
+}
+
+export function useSettings(): Settings {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    getSettings,
+  );
+}

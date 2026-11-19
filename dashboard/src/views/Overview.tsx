@@ -16,9 +16,10 @@ interface Props {
   tasks: Task[] | null;
   system: SystemInfo | null;
   weather: Weather | null;
+  onOpenSettings: () => void;
 }
 
-export function Overview({ state, setState, agents, tasks, system, weather }: Props) {
+export function Overview({ state, setState, agents, tasks, system, weather, onOpenSettings }: Props) {
   return (
     <div className="overview">
       <div className="tl"><Clock weather={weather} /></div>
@@ -30,7 +31,7 @@ export function Overview({ state, setState, agents, tasks, system, weather }: Pr
           <div className="g">{greeting()}</div>
         </div>
       </div>
-      <Chat onState={setState} />
+      <Chat onState={setState} onOpenSettings={onOpenSettings} />
       <Agenda tasks={tasks} />
     </div>
   );

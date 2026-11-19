@@ -17,8 +17,28 @@ services:
     environment:
       # Adresse des Apex-Core; ohne laufenden Core zeigt das Dashboard Demo-Daten
       APEX_API_URL: ${APEX_API_URL:-http://apex-core:8080}
+      # Adresse von Ollama; wird im Dashboard unter Einstellungen über /ollama angesprochen
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
     networks:
       - apex
+
+  # Eigenes Ollama im Stack – einkommentieren, wenn es hier und nicht extern laufen soll
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   container_name: apex-ollama
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ollama-data:/root/.ollama
+  #   networks:
+  #     - apex
+  #   # GPU nutzen (NVIDIA-Treiber + nvidia-container-toolkit vorausgesetzt):
+  #   # deploy:
+  #   #   resources:
+  #   #     reservations:
+  #   #       devices:
+  #   #         - driver: nvidia
+  #   #           count: all
+  #   #           capabilities: [gpu]
 
   # Platzhalter für den Core – einkommentieren, sobald es ein Image gibt
   # apex-core:
@@ -36,3 +56,4 @@ networks:
 
 # volumes:
 #   apex-data:
+#   ollama-data:
