@@ -111,6 +111,12 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .model-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 11px; color: var(--text); align-self: flex-start; }
 .model-line:hover .label { color: var(--cyan-soft); }
 
+/* Eigene /chat-Seite: gleiche Bausteine wie das Übersichts-Widget, nur ausgewachsen */
+.chat-page { max-width: 760px; display: flex; flex-direction: column; }
+.chat-full { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 24px; }
+.chat-full .chat-log { max-height: none; flex: 1; overflow-y: auto; }
+.chat-full-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+
 .br { grid-column: 3; grid-row: 3; align-self: end; justify-self: end; width: min(300px, 100%); }
 .ahead { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .ahead .label:first-child { color: var(--cyan); }

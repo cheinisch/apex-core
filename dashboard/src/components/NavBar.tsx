@@ -1,7 +1,8 @@
-export type View = 'overview' | 'agents' | 'tasks' | 'memory' | 'system' | 'settings';
+export type View = 'overview' | 'chat' | 'agents' | 'tasks' | 'memory' | 'system' | 'settings';
 
 const ITEMS: { id: View; label: string }[] = [
   { id: 'overview', label: 'Übersicht' },
+  { id: 'chat', label: 'Chat' },
   { id: 'agents', label: 'Agenten' },
   { id: 'tasks', label: 'Aufgaben' },
   { id: 'memory', label: 'Wissen' },

@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { NavBar, type View } from './components/NavBar';
 import { VoiceBar } from './components/VoiceBar';
 import { Overview } from './views/Overview';
+import { ChatPage } from './views/Chat';
 import { Agents } from './views/Agents';
-import { Memory, System, Tasks } from './views/Simple';
+import { Tasks } from './views/Tasks';
+import { Memory } from './views/Memory';
+import { System } from './views/System';
 import { Settings } from './views/Settings';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import type { CoreState } from './lib/types';
 
-const VIEWS: View[] = ['overview', 'agents', 'tasks', 'memory', 'system', 'settings'];
+const VIEWS: View[] = ['overview', 'chat', 'agents', 'tasks', 'memory', 'system', 'settings'];
 const fromHash = (): View => {
   const h = location.hash.slice(1) as View;
   return VIEWS.includes(h) ? h : 'overview';
@@ -42,6 +45,7 @@ export default function App() {
       {view === 'overview' && (
         <Overview state={state} setState={setState} agents={agents} tasks={tasks} system={system} weather={weather} onOpenSettings={() => go('settings')} />
       )}
+      {view === 'chat' && <ChatPage onState={setState} onOpenSettings={() => go('settings')} />}
       {view === 'agents' && <Agents agents={agents} activity={activity} />}
       {view === 'tasks' && <Tasks tasks={tasks} />}
       {view === 'memory' && <Memory />}
