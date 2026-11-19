@@ -16,6 +16,6 @@ Ohne laufenden Core zeigt das Dashboard Demo-Daten.
 docker run -p 8080:80 -e APEX_API_URL=http://apex-core:8080 ghcr.io/cheinisch/apex-dashboard:latest
 ```
 
-Das Image wird bei jedem Push auf `main` und bei Tags `v*` von GitHub Actions gebaut (amd64 + arm64).
+Das Image wird manuell über GitHub Actions gebaut (Actions → „Dashboard Docker Image“ → Run workflow), für amd64 + arm64.
 
 Hinweise für KI-Agenten: siehe [AGENTS.md](./AGENTS.md).

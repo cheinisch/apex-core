@@ -17,7 +17,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
   src/lib/types.ts    gemeinsame Typen (Agent, Task, SystemInfo …)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api an APEX_API_URL weiter
-.github/workflows/    CI: baut und veröffentlicht das Docker-Image nach GHCR
+.github/workflows/    CI: baut das Docker-Image auf manuellen Start und veröffentlicht es nach GHCR
 ```
 
 ## Befehle
