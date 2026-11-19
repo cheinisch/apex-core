@@ -17,6 +17,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
   src/lib/types.ts    gemeinsame Typen (Agent, Task, SystemInfo …)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api an APEX_API_URL weiter
+docker-compose.yml    Startet den Stack (Dashboard, später Core); Werte aus .env
 .github/workflows/    CI: baut das Docker-Image auf manuellen Start und veröffentlicht es nach GHCR
 ```
 
@@ -29,6 +30,7 @@ npm run dev       # Dev-Server auf :5173, /api → $APEX_API_URL (Standard http:
 npm run build     # Typecheck + Produktions-Build nach dist/
 docker build -t apex-dashboard dashboard
 docker run -p 8080:80 -e APEX_API_URL=http://host:8080 apex-dashboard
+docker compose up -d --build   # ganzer Stack, lokal gebaut
 ```
 
 Vor jedem Commit muss `npm run build` ohne Fehler durchlaufen.

@@ -10,6 +10,16 @@ cd dashboard && npm ci && npm run dev
 
 Ohne laufenden Core zeigt das Dashboard Demo-Daten.
 
+### Docker Compose
+
+```bash
+cp .env.example .env
+docker compose up -d          # Image aus GHCR
+docker compose up -d --build  # lokal bauen
+```
+
+Das Dashboard läuft dann auf http://localhost:8080.
+
 ### Docker
 
 ```bash

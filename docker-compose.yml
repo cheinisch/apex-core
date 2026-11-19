@@ -1,0 +1,38 @@
+# Apex – Agentic OS
+# Start:  docker compose up -d
+# Danach: http://localhost:${DASHBOARD_PORT:-8080}
+
+name: apex
+
+services:
+  dashboard:
+    image: ghcr.io/cheinisch/apex-dashboard:${APEX_VERSION:-latest}
+    # Lokal bauen statt ziehen: docker compose up -d --build
+    build:
+      context: ./dashboard
+    container_name: apex-dashboard
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_PORT:-8080}:80"
+    environment:
+      # Adresse des Apex-Core; ohne laufenden Core zeigt das Dashboard Demo-Daten
+      APEX_API_URL: ${APEX_API_URL:-http://apex-core:8080}
+    networks:
+      - apex
+
+  # Platzhalter für den Core – einkommentieren, sobald es ein Image gibt
+  # apex-core:
+  #   image: ghcr.io/cheinisch/apex-core:${APEX_VERSION:-latest}
+  #   container_name: apex-core
+  #   restart: unless-stopped
+  #   env_file: .env
+  #   volumes:
+  #     - apex-data:/data
+  #   networks:
+  #     - apex
+
+networks:
+  apex:
+
+# volumes:
+#   apex-data:
