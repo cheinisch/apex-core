@@ -22,10 +22,14 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories)
-  src/routes/         Express-Router je Resource (messages.ts, memories.ts)
+  src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
   Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
-docker-compose.yml    Startet den Stack (Dashboard + Core); Werte aus .env. Ollama ist kein Teil davon.
+tools/                Python + FastAPI: interner Dienst für Werkzeuge (aktuell Wetter über DWD/Bright Sky)
+  app/main.py         FastAPI-App, Endpunkte (/healthz, /weather)
+  app/weather.py      Bright-Sky-Client, übersetzt DWD-Icon in einen deutschen Kurztext
+  Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
+docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
 .github/workflows/    CI: baut die Docker-Images auf manuellen Start und veröffentlicht sie nach GHCR
 ```
 
@@ -45,11 +49,16 @@ npm run dev       # Dev-Server auf :8080 (tsx watch), Daten in ./data/apex.db
 npm run build     # Typecheck + Produktions-Build nach dist/
 docker build -t apex-core core
 
+cd tools
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8081   # Dev-Server auf :8081
+docker build -t apex-tools tools
+
 docker compose up -d --build   # ganzer Stack, lokal gebaut
 ```
 
 Vor jedem Commit muss `npm run build` (in `dashboard/` **und** in `core/`, je nachdem was geändert wurde) ohne
-Fehler durchlaufen.
+Fehler durchlaufen; bei Änderungen in `tools/` mindestens `python -m py_compile app/*.py`.
 
 ## API-Vertrag (Core → Dashboard)
 
@@ -67,6 +76,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/memories`                      | `{title, content, tags?}` → `Memory`   |
 | PATCH   | `/memories/:id`                  | `{title?, content?, tags?}` → `Memory` |
 | DELETE  | `/memories/:id`                  | `204`                                  |
+| GET     | `/weather?lat=&lon=`             | `Weather` (Core reicht an `tools/` durch) |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -76,7 +86,6 @@ Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/l
 | GET     | `/tasks`    | `Task[]`                |
 | GET     | `/activity` | `ActivityEvent[]`       |
 | GET     | `/system`   | `SystemInfo`            |
-| GET     | `/weather`  | `Weather`               |
 | POST    | `/chat`     | `{text}` → `ChatMessage`|
 
 Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
@@ -100,6 +109,32 @@ nicht erreichbar), wird ersatzweise die gekürzte erste Frage als Titel gesetzt.
 alle Unterhaltungen (`GET /conversations`) zum Fortsetzen, umzubenennen (Stift-Icon, `PATCH /conversations/:id`) und zu
 löschen (✕, `DELETE /conversations/:id`); `src/lib/useChat.ts` hält Verlauf und aktive Unterhaltung gemeinsam für das
 Übersichts-Widget und die `/chat`-Seite.
+
+## Tools (Python)
+
+`tools/` ist ein kleiner, bewusst eigenständiger Python-Dienst (FastAPI + httpx, `uvicorn`), für Werkzeuge, die
+Agenten später per Function-Calling aufrufen sollen. Aktuell nur Wetter (`GET /weather?lat=&lon=`, über
+[Bright Sky](https://brightsky.dev) – ein offener JSON-Wrapper um DWD-Rohdaten, kein API-Key nötig). Läuft nur
+intern im Docker-Netzwerk (`APEX_TOOLS_URL`, Standard `http://apex-tools:8081`); kein öffentlicher Port, kein CORS
+nötig, weil nur der Node-Core ihn anspricht (`core/src/routes/weather.ts`), nicht der Browser direkt.
+
+Bewusste Entscheidung, hier Python statt Node zu nutzen: Der Rest des Stacks ist komplett TypeScript, aber geplante
+Agenten (siehe Projekt-Beschreibung oben, v. a. ein Gedächtnis-Agent mit echter Vektorsuche/Embeddings) brauchen
+eher früher als später das Python-ML-Ökosystem (sentence-transformers, LangChain/LlamaIndex & Co.). Statt das dann
+nachträglich umzubauen, bekommt `tools/` von Anfang an seinen eigenen Python-Container; neue Werkzeuge, die nur
+eine externe REST-API anzapfen (wie das Wetter), könnten auch in Node leben – aber alles, was perspektivisch
+ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
+
+Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und eine passende Route im Core unter
+`core/src/routes/`, die nur durchreicht (Muster wie `weather.ts`) – der Browser spricht `tools/` nie direkt an.
+
+## Standort
+
+Der Heimatstandort (Name + Breiten-/Längengrad, für die Wetterabfrage) wird wie die Ollama-Adresse ausschließlich
+im Dashboard unter „Einstellungen" gesetzt (`components/LocationSettingsModal.tsx`, „Standort des Browsers
+verwenden" nutzt die Geolocation-API) und in `settings.ts` im `localStorage` gehalten (`homeName`, `homeLat`,
+`homeLon`) – kein Server speichert ihn. Ohne gesetzten Standort bleibt das Wetter in der Übersicht einfach
+ausgeblendet (`App.tsx`), es wird nicht geraten.
 
 ## Ollama (Chat-Modell)
 
@@ -130,6 +165,9 @@ docker-compose.yml wieder einführen – das war bewusst so entschieden.
 - Design: dunkel, ruhig, Cyan `#4fd6ff` mit Violett-Akzent `#a46bff`. Lieber weglassen als überladen.
 - Neue Datenquellen nur über `src/lib/api.ts`, immer mit Demo-Fallback in `mock.ts`.
 - Neue Core-Routen bekommen einen eigenen Router unter `core/src/routes/`, in `core/src/index.ts` eingehängt.
+- Neues Werkzeug/Tool: reine API-Anfragen weiterreichen reicht auch in Node/`core/src/routes/`; sobald eine
+  ML-Bibliothek (Embeddings, Vektorsuche, …) gebraucht wird, gehört es nach `tools/` (Python/FastAPI), nie in den
+  Node-Core gemischt. Der Browser spricht `tools/` nie direkt an, nur der Core reicht durch.
 - Jede Dashboard-Route bekommt eine eigene Datei unter `dashboard/src/views/`; neue Route zusätzlich in `NavBar.tsx` (View-Typ + Menüpunkt) und `App.tsx` (Routing) eintragen.
 - Routing läuft über echte Pfade (`/dashboard`, `/chat`, `/agents`, `/tasks`, `/memory`, `/system`, `/settings`), nicht
   über `#hash` – kein Router-Paket, nur `history.pushState`/`popstate` in `App.tsx`. `NavBar.tsx` rendert dafür

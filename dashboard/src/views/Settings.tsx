@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listModels, version, type OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
+import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { saveSettings, useSettings } from '../lib/settings';
 
 export function Settings() {
@@ -10,6 +11,7 @@ export function Settings() {
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [status, setStatus] = useState<OllamaStatus>({ kind: 'idle' });
   const [modalOpen, setModalOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
 
   const load = useCallback(async (target: string) => {
     setStatus({ kind: 'loading', text: 'Verbinde …' });
@@ -55,12 +57,22 @@ export function Settings() {
       </header>
 
       <section className="narrow">
-        <div className="field ollama-summary">
+        <div className="field settings-summary">
           <div className="grow">
             <div className="label">Ollama</div>
             {status.text && <div className={`status small ${status.kind}`}><span className={`dot ${status.kind === 'ok' ? 'ok' : status.kind === 'error' ? 'err' : 'warn'}`} />{status.text}</div>}
           </div>
           <button type="button" className="btn" onClick={() => setModalOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <div className="label">Standort</div>
+            <div className="status small">
+              {s.homeName ? `${s.homeName} · ${s.homeLat?.toFixed(2)}, ${s.homeLon?.toFixed(2)}` : 'noch nicht gesetzt'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setLocationOpen(true)}>Einstellungen</button>
         </div>
 
         <div className="field">
@@ -83,6 +95,7 @@ export function Settings() {
         onSelectModel={(name) => saveSettings({ model: name })}
         onToggleAvailable={toggleAvailable}
       />
+      <LocationSettingsModal open={locationOpen} onClose={() => setLocationOpen(false)} />
     </div>
   );
 }

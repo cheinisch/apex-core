@@ -78,7 +78,7 @@ export const api = {
   tasks: () => get<Task[]>('/tasks', () => mock.tasks),
   activity: () => get<ActivityEvent[]>('/activity', () => mock.activity),
   system: () => get<SystemInfo>('/system', mock.system),
-  weather: () => get<Weather>('/weather', () => mock.weather),
+  weather: (lat: number, lon: number) => get<Weather>(`/weather?lat=${lat}&lon=${lon}`, () => mock.weather),
 
   async send(text: string): Promise<ChatMessage> {
     const at = new Date().toISOString();

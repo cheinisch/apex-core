@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { NavBar, type View } from './components/NavBar';
 import { VoiceBar } from './components/VoiceBar';
 import { Overview } from './views/Overview';
@@ -10,7 +10,8 @@ import { System } from './views/System';
 import { Settings } from './views/Settings';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
-import type { CoreState } from './lib/types';
+import { useSettings } from './lib/settings';
+import type { CoreState, Weather } from './lib/types';
 
 const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'memory', 'system', 'settings'];
 const fromPath = (): View => {
@@ -21,12 +22,20 @@ const fromPath = (): View => {
 export default function App() {
   const [view, setView] = useState<View>(fromPath);
   const [state, setState] = useState<CoreState>('standby');
+  const settings = useSettings();
 
   const agents = usePoll(api.agents);
   const tasks = usePoll(api.tasks, 30000);
   const activity = usePoll(api.activity, 5000);
   const system = usePoll(api.system, 5000);
-  const weather = usePoll(api.weather, 600000);
+
+  // Ohne gesetzten Heimatstandort gibt es nichts abzufragen; Clock blendet das Wetter dann einfach aus.
+  const loadWeather = useCallback(async (): Promise<Weather | null> => {
+    if (settings.homeLat == null || settings.homeLon == null) return null;
+    const w = await api.weather(settings.homeLat, settings.homeLon);
+    return { ...w, place: settings.homeName || w.place };
+  }, [settings.homeLat, settings.homeLon, settings.homeName]);
+  const weather = usePoll(loadWeather, 600000);
 
   useEffect(() => {
     // "/" zeigt auf die Übersicht, bekommt aber ihre eigene, echte Adresse in der Leiste.

@@ -14,6 +14,12 @@ export interface Settings {
   thinking: boolean;
   /** Optionaler System-Prompt für den Chat */
   systemPrompt: string;
+  /** Anzeigename für den Heimatstandort, z. B. "Geisenheim". */
+  homeName: string;
+  /** Breitengrad des Heimatstandorts, für die Wetterabfrage. */
+  homeLat: number | null;
+  /** Längengrad des Heimatstandorts, für die Wetterabfrage. */
+  homeLon: number | null;
 }
 
 const KEY = 'apex.settings';
@@ -24,6 +30,9 @@ const DEFAULTS: Settings = {
   effort: 'medium',
   thinking: true,
   systemPrompt: 'Du bist Apex, ein hilfreicher persönlicher Assistent. Antworte knapp und auf Deutsch.',
+  homeName: '',
+  homeLat: null,
+  homeLon: null,
 };
 
 function load(): Settings {

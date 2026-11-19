@@ -32,10 +32,24 @@ services:
       context: ./core
     container_name: apex-core
     restart: unless-stopped
+    depends_on:
+      - apex-tools
     environment:
       APEX_DB_PATH: /data/apex.db
+      # Interner Python-Tools-Dienst (Wetter etc.) – kein öffentlicher Zugriff nötig
+      APEX_TOOLS_URL: http://apex-tools:8081
     volumes:
       - apex-data:/data
+    networks:
+      - apex
+
+  apex-tools:
+    image: ghcr.io/cheinisch/apex-tools:${APEX_VERSION:-latest}
+    # Lokal bauen statt ziehen: docker compose up -d --build
+    build:
+      context: ./tools
+    container_name: apex-tools
+    restart: unless-stopped
     networks:
       - apex
 

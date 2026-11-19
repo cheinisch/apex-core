@@ -1,8 +1,9 @@
 # Apex
 
 Apex ist ein selbst gehostetes **Agentic OS**: ein Kern (`core/`), der Nachrichten und Erinnerungen in SQLite
-speichert, und ein Dashboard (`dashboard/`) als Oberfläche – inklusive Chat gegen ein eigenes Ollama, dessen
-Adresse ausschließlich im Dashboard unter „Einstellungen“ hinterlegt wird (kein `.env`, kein Server-Proxy).
+speichert, ein kleiner Python-Dienst (`tools/`) für externe Werkzeuge (aktuell Wetter über DWD/Bright Sky), und ein
+Dashboard (`dashboard/`) als Oberfläche – inklusive Chat gegen ein eigenes Ollama, dessen Adresse ausschließlich im
+Dashboard unter „Einstellungen“ hinterlegt wird (kein `.env`, kein Server-Proxy).
 
 ## Dashboard
 
@@ -22,6 +23,16 @@ cd core && npm ci && npm run dev   # läuft auf :8080, Daten in ./core/data/apex
 
 Speichert Unterhaltungen, Nachrichten und Erinnerungen. Siehe [AGENTS.md](./AGENTS.md) für den API-Vertrag.
 
+## Tools (Python)
+
+```bash
+cd tools && pip install -r requirements.txt && uvicorn app.main:app --reload --port 8081
+```
+
+Kleiner interner Dienst für Werkzeuge, die ML-lastiger werden können (aktuell: Wetter über
+[Bright Sky](https://brightsky.dev)/DWD). Bewusst in Python statt im Node-Core – siehe AGENTS.md. Läuft nur
+intern, kein öffentlicher Port nötig; der Core spricht ihn über `APEX_TOOLS_URL` an.
+
 ### Docker Compose
 
 ```bash
@@ -38,9 +49,10 @@ im Volume `apex-data`.
 ```bash
 docker run -p 8080:80 -e APEX_API_URL=http://apex-core:8080 ghcr.io/cheinisch/apex-dashboard:latest
 docker run -p 8080:8080 -v apex-data:/data ghcr.io/cheinisch/apex-core:latest
+docker run -p 8081:8081 ghcr.io/cheinisch/apex-tools:latest
 ```
 
-Die Images werden manuell über GitHub Actions gebaut (Actions → „Dashboard Docker Image“ / „Core Docker Image“ →
-Run workflow), für amd64 + arm64.
+Die Images werden manuell über GitHub Actions gebaut (Actions → „Dashboard Docker Image“ / „Core Docker Image“ /
+„Tools Docker Image“ → Run workflow), für amd64 + arm64.
 
 Hinweise für KI-Agenten: siehe [AGENTS.md](./AGENTS.md).
