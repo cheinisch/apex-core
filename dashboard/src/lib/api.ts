@@ -114,6 +114,16 @@ export const api = {
   updateConversationTitle: (conversationId: string, title: string) =>
     patch<Conversation>(`/conversations/${conversationId}`, { title }),
 
+  /** Löscht eine Unterhaltung samt ihrer Nachrichten. */
+  async deleteConversation(conversationId: string): Promise<void> {
+    if (FORCE_MOCK) return;
+    try {
+      await fetch(`${BASE}/conversations/${conversationId}`, { method: 'DELETE' });
+    } catch {
+      /* Core nicht erreichbar – lokal wird die Unterhaltung trotzdem aus der Liste entfernt */
+    }
+  },
+
   /** Nachrichten einer Unterhaltung. Ohne Core: leer (Verlauf bleibt dann nur im Browser-Speicher). */
   messages: (conversationId: string) => get<StoredMessage[]>(`/conversations/${conversationId}/messages`, () => []),
 

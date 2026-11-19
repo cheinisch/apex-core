@@ -47,6 +47,13 @@ messagesRouter.patch('/conversations/:id', (req, res) => {
   res.json({ id: conv.id, title: next, createdAt: conv.created_at });
 });
 
+// Unterhaltung löschen (Nachrichten hängen per ON DELETE CASCADE daran)
+messagesRouter.delete('/conversations/:id', (req, res) => {
+  const result = db.prepare('DELETE FROM conversations WHERE id = ?').run(req.params.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Unterhaltung nicht gefunden' });
+  res.status(204).end();
+});
+
 // Nachrichten einer Unterhaltung
 messagesRouter.get('/conversations/:id/messages', (req, res) => {
   const rows = db

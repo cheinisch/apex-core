@@ -60,6 +60,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/conversations`                 | `Conversation`                         |
 | GET     | `/conversations`                 | `Conversation[]`                       |
 | PATCH   | `/conversations/:id`             | `{title}` → `Conversation`             |
+| DELETE  | `/conversations/:id`             | `204` (Nachrichten per Cascade mitgelöscht) |
 | GET     | `/conversations/:id/messages`    | `Message[]`                            |
 | POST    | `/conversations/:id/messages`    | `{role, content, model?}` → `Message`  |
 | GET     | `/memories`                      | `Memory[]` (optional `?q=suchbegriff`) |
@@ -96,8 +97,9 @@ vollständig im Core verwaltet (anlegen, auflisten, löschen); ohne Core nur fü
 Jede Unterhaltung bekommt bei der ersten Frage automatisch einen passenden Titel: Ollama erzeugt ihn (`src/lib/ollama.ts#suggestTitle`,
 `think: false`, kurzer Prompt), gespeichert wird er per `PATCH /conversations/:id`. Schlägt das fehl (kein Core, Ollama
 nicht erreichbar), wird ersatzweise die gekürzte erste Frage als Titel gesetzt. Unter `/chat` listet eine Seitenleiste
-alle Unterhaltungen (`GET /conversations`) zum Fortsetzen; `src/lib/useChat.ts` hält Verlauf und aktive Unterhaltung
-gemeinsam für das Übersichts-Widget und die `/chat`-Seite.
+alle Unterhaltungen (`GET /conversations`) zum Fortsetzen, umzubenennen (Stift-Icon, `PATCH /conversations/:id`) und zu
+löschen (✕, `DELETE /conversations/:id`); `src/lib/useChat.ts` hält Verlauf und aktive Unterhaltung gemeinsam für das
+Übersichts-Widget und die `/chat`-Seite.
 
 ## Ollama (Chat-Modell)
 

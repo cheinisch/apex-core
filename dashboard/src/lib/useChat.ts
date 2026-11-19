@@ -152,9 +152,26 @@ export function useChat(onState?: (s: CoreState) => void) {
     abort.current?.abort();
   }
 
+  async function renameConversation(id: string, title: string) {
+    const t = title.trim();
+    if (!t) return;
+    const updated = await api.updateConversationTitle(id, t);
+    if (updated) {
+      titled.current = titled.current || id === convId.current; // manuell benannt: nicht mehr automatisch überschreiben
+      setConversations((list) => list?.map((c) => (c.id === id ? updated : c)) ?? list);
+    }
+  }
+
+  async function removeConversation(id: string) {
+    setConversations((list) => list?.filter((c) => c.id !== id) ?? list);
+    await api.deleteConversation(id);
+    if (id === convId.current) await startNew();
+  }
+
   return {
     log, text, setText, busy, submit, stop,
     conversationId, conversations, refreshConversations, loadConversation, startNew,
+    renameConversation, removeConversation,
     settings,
   };
 }
