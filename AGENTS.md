@@ -22,12 +22,13 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories)
-  src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts)
+  src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
   Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
-tools/                Python + FastAPI: interner Dienst für Werkzeuge (aktuell Wetter über DWD/Bright Sky)
-  app/main.py         FastAPI-App, Endpunkte (/healthz, /weather)
+tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter über DWD/Bright Sky, Geocoding über Nominatim)
+  app/main.py         FastAPI-App, Endpunkte (/healthz, /weather, /geocode)
   app/weather.py      Bright-Sky-Client, übersetzt DWD-Icon in einen deutschen Kurztext
+  app/geocoding.py    Nominatim-Client (OpenStreetMap), Adresse → {displayName, lat, lon}
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
 .github/workflows/    CI: baut die Docker-Images auf manuellen Start und veröffentlicht sie nach GHCR
@@ -77,6 +78,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | PATCH   | `/memories/:id`                  | `{title?, content?, tags?}` → `Memory` |
 | DELETE  | `/memories/:id`                  | `204`                                  |
 | GET     | `/weather?lat=&lon=`             | `Weather` (Core reicht an `tools/` durch) |
+| GET     | `/geocode?q=`                    | `GeocodeResult` (Core reicht an `tools/` durch, 404 wenn nichts gefunden) |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -113,10 +115,12 @@ löschen (✕, `DELETE /conversations/:id`); `src/lib/useChat.ts` hält Verlauf 
 ## Tools (Python)
 
 `tools/` ist ein kleiner, bewusst eigenständiger Python-Dienst (FastAPI + httpx, `uvicorn`), für Werkzeuge, die
-Agenten später per Function-Calling aufrufen sollen. Aktuell nur Wetter (`GET /weather?lat=&lon=`, über
-[Bright Sky](https://brightsky.dev) – ein offener JSON-Wrapper um DWD-Rohdaten, kein API-Key nötig). Läuft nur
-intern im Docker-Netzwerk (`APEX_TOOLS_URL`, Standard `http://apex-tools:8081`); kein öffentlicher Port, kein CORS
-nötig, weil nur der Node-Core ihn anspricht (`core/src/routes/weather.ts`), nicht der Browser direkt.
+Agenten später per Function-Calling aufrufen sollen. Aktuell Wetter (`GET /weather?lat=&lon=`, über
+[Bright Sky](https://brightsky.dev) – ein offener JSON-Wrapper um DWD-Rohdaten, kein API-Key nötig) und Geocoding
+(`GET /geocode?q=`, über [Nominatim](https://nominatim.org)/OpenStreetMap, ebenfalls kein API-Key, aber Pflicht-
+`User-Agent`). Läuft nur intern im Docker-Netzwerk (`APEX_TOOLS_URL`, Standard `http://apex-tools:8081`); kein
+öffentlicher Port, kein CORS nötig, weil nur der Node-Core die Endpunkte anspricht (`core/src/routes/weather.ts`,
+`geocode.ts`), nicht der Browser direkt.
 
 Bewusste Entscheidung, hier Python statt Node zu nutzen: Der Rest des Stacks ist komplett TypeScript, aber geplante
 Agenten (siehe Projekt-Beschreibung oben, v. a. ein Gedächtnis-Agent mit echter Vektorsuche/Embeddings) brauchen
@@ -130,10 +134,12 @@ Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und e
 
 ## Standort
 
-Der Heimatstandort (Name + Breiten-/Längengrad, für die Wetterabfrage) wird wie die Ollama-Adresse ausschließlich
-im Dashboard unter „Einstellungen" gesetzt (`components/LocationSettingsModal.tsx`, „Standort des Browsers
-verwenden" nutzt die Geolocation-API) und in `settings.ts` im `localStorage` gehalten (`homeName`, `homeLat`,
-`homeLon`) – kein Server speichert ihn. Ohne gesetzten Standort bleibt das Wetter in der Übersicht einfach
+Der Heimatstandort (Anzeigename + Breiten-/Längengrad, für die Wetterabfrage) wird wie die Ollama-Adresse
+ausschließlich im Dashboard unter „Einstellungen" gesetzt (`components/LocationSettingsModal.tsx`). Eingabe ist
+eine Adresse, die per Geocoding (`api.geocode` → `GET /geocode?q=`) in Koordinaten übersetzt wird; „Standort des
+Browsers verwenden" liefert die Koordinaten alternativ direkt über die Geolocation-API, ohne Adresse. Gespeichert
+wird in `settings.ts` im `localStorage` (`homeName`, `homeLat`, `homeLon`) – kein Server speichert ihn. Ohne
+gesetzten Standort bleibt das Wetter in der Übersicht einfach
 ausgeblendet (`App.tsx`), es wird nicht geraten.
 
 ## Ollama (Chat-Modell)

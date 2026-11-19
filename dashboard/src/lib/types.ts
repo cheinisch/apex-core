@@ -74,3 +74,9 @@ export interface Weather {
   place: string;
   summary: string;
 }
+
+export interface GeocodeResult {
+  displayName: string;
+  lat: number;
+  lon: number;
+}

@@ -1,51 +1,69 @@
 import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
 import { saveSettings, useSettings } from '../lib/settings';
 
-type GeoStatus = { kind: 'idle' | 'loading' | 'error'; text?: string };
+type Status = { kind: 'idle' | 'loading' | 'ok' | 'error'; text?: string };
 
-/** Heimatstandort für die Wetteranzeige in der Übersicht (DWD/Bright Sky), nur lokal im Browser gespeichert. */
+/** Heimatstandort für die Wetteranzeige in der Übersicht (DWD/Bright Sky), nur lokal im Browser gespeichert.
+ * Die Adresse wird per Geocoding (Nominatim/OpenStreetMap, über apex-tools) in Koordinaten übersetzt. */
 export function LocationSettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useSettings();
+  const [address, setAddress] = useState(s.homeName);
   const [name, setName] = useState(s.homeName);
-  const [lat, setLat] = useState(s.homeLat != null ? String(s.homeLat) : '');
-  const [lon, setLon] = useState(s.homeLon != null ? String(s.homeLon) : '');
-  const [geo, setGeo] = useState<GeoStatus>({ kind: 'idle' });
+  const [lat, setLat] = useState<number | null>(s.homeLat);
+  const [lon, setLon] = useState<number | null>(s.homeLon);
+  const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
   // Beim Öffnen auf den zuletzt gespeicherten Stand zurücksetzen.
   useEffect(() => {
     if (!open) return;
+    setAddress(s.homeName);
     setName(s.homeName);
-    setLat(s.homeLat != null ? String(s.homeLat) : '');
-    setLon(s.homeLon != null ? String(s.homeLon) : '');
-    setGeo({ kind: 'idle' });
+    setLat(s.homeLat);
+    setLon(s.homeLon);
+    setStatus({ kind: 'idle' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   if (!open) return null;
 
+  async function searchAddress(e: React.FormEvent) {
+    e.preventDefault();
+    if (!address.trim()) return;
+    setStatus({ kind: 'loading', text: 'Suche Adresse …' });
+    try {
+      const r = await api.geocode(address.trim());
+      setLat(r.lat);
+      setLon(r.lon);
+      if (!name.trim()) setName(r.displayName.split(',')[0]);
+      setStatus({ kind: 'ok', text: r.displayName });
+    } catch (e) {
+      setLat(null);
+      setLon(null);
+      setStatus({ kind: 'error', text: (e as Error).message });
+    }
+  }
+
   function useBrowserLocation() {
     if (!navigator.geolocation) {
-      setGeo({ kind: 'error', text: 'Geolocation wird von diesem Browser nicht unterstützt.' });
+      setStatus({ kind: 'error', text: 'Geolocation wird von diesem Browser nicht unterstützt.' });
       return;
     }
-    setGeo({ kind: 'loading', text: 'Standort wird ermittelt …' });
+    setStatus({ kind: 'loading', text: 'Standort wird ermittelt …' });
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setLat(pos.coords.latitude.toFixed(5));
-        setLon(pos.coords.longitude.toFixed(5));
-        setGeo({ kind: 'idle' });
+        setLat(pos.coords.latitude);
+        setLon(pos.coords.longitude);
+        setStatus({ kind: 'ok', text: `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}` });
       },
-      (err) => setGeo({ kind: 'error', text: err.message }),
+      (err) => setStatus({ kind: 'error', text: err.message }),
       { enableHighAccuracy: false, timeout: 10000 },
     );
   }
 
-  function save(e: React.FormEvent) {
-    e.preventDefault();
-    const la = Number(lat.replace(',', '.'));
-    const lo = Number(lon.replace(',', '.'));
-    if (!name.trim() || Number.isNaN(la) || Number.isNaN(lo)) return;
-    saveSettings({ homeName: name.trim(), homeLat: la, homeLon: lo });
+  function save() {
+    if (!name.trim() || lat == null || lon == null) return;
+    saveSettings({ homeName: name.trim(), homeLat: lat, homeLon: lon });
     onClose();
   }
 
@@ -57,26 +75,35 @@ export function LocationSettingsModal({ open, onClose }: { open: boolean; onClos
           <button type="button" className="icon-btn" aria-label="Schließen" onClick={onClose}>✕</button>
         </div>
 
-        <form className="field" onSubmit={save}>
-          <label className="label" htmlFor="home-name">Name</label>
+        <form className="field" onSubmit={searchAddress}>
+          <label className="label" htmlFor="home-address">Adresse</label>
+          <div className="field-row">
+            <input
+              id="home-address"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="z. B. Hauptstraße 1, Geisenheim"
+            />
+            <button type="submit" className="btn" disabled={!address.trim() || status.kind === 'loading'}>Suchen</button>
+          </div>
+          <div className="field-row">
+            <button type="button" className="btn grow" onClick={useBrowserLocation}>
+              📍 {status.kind === 'loading' ? 'Ermittle …' : 'Standort des Browsers verwenden'}
+            </button>
+          </div>
+
+          {status.kind === 'ok' && <div className="status small ok"><span className="dot ok" />Gefunden: {status.text}</div>}
+          {status.kind === 'error' && <div className="status small error"><span className="dot err" />{status.text}</div>}
+
+          <label className="label" htmlFor="home-name" style={{ marginTop: 16, display: 'block' }}>Anzeigename</label>
           <div className="field-row">
             <input id="home-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Geisenheim" />
           </div>
 
-          <label className="label" style={{ marginTop: 16, display: 'block' }}>Koordinaten</label>
-          <div className="field-row">
-            <input value={lat} onChange={(e) => setLat(e.target.value)} placeholder="Breitengrad" inputMode="decimal" />
-            <input value={lon} onChange={(e) => setLon(e.target.value)} placeholder="Längengrad" inputMode="decimal" />
-          </div>
-          <div className="field-row">
-            <button type="button" className="btn grow" onClick={useBrowserLocation}>
-              📍 {geo.kind === 'loading' ? 'Ermittle …' : 'Standort des Browsers verwenden'}
-            </button>
-          </div>
-          {geo.kind === 'error' && <div className="status error"><span className="dot err" />{geo.text}</div>}
-
           <div className="hint">Wird für das Wetter in der Übersicht genutzt (DWD, über Bright Sky) und nur hier lokal im Browser gespeichert.</div>
-          <button type="submit" className="btn" style={{ marginTop: 16 }} disabled={!name.trim() || !lat.trim() || !lon.trim()}>Speichern</button>
+          <button type="button" className="btn" style={{ marginTop: 16 }} disabled={!name.trim() || lat == null || lon == null} onClick={save}>
+            Speichern
+          </button>
         </form>
       </div>
     </div>

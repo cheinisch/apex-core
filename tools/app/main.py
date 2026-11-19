@@ -7,6 +7,7 @@ Wird nur intern vom Apex-Core aufgerufen (kein öffentlicher Zugriff, kein CORS 
 
 from fastapi import FastAPI, HTTPException, Query
 
+from .geocoding import geocode as geocode_address
 from .weather import fetch_weather
 
 app = FastAPI(title="Apex Tools")
@@ -23,3 +24,14 @@ async def weather(lat: float = Query(...), lon: float = Query(...)) -> dict:
         return await fetch_weather(lat, lon)
     except Exception as exc:  # DWD/Bright Sky nicht erreichbar, ungültige Koordinaten, ...
         raise HTTPException(status_code=502, detail=f"Wetterdienst nicht erreichbar: {exc}") from exc
+
+
+@app.get("/geocode")
+async def geocode(q: str = Query(..., min_length=2)) -> dict:
+    try:
+        result = await geocode_address(q)
+    except Exception as exc:  # Nominatim nicht erreichbar, ...
+        raise HTTPException(status_code=502, detail=f"Geocoding nicht erreichbar: {exc}") from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Adresse nicht gefunden")
+    return result

@@ -3,6 +3,7 @@ import type {
   Agent,
   ChatMessage,
   Conversation,
+  GeocodeResult,
   Memory,
   MessageRole,
   StoredMessage,
@@ -79,6 +80,19 @@ export const api = {
   activity: () => get<ActivityEvent[]>('/activity', () => mock.activity),
   system: () => get<SystemInfo>('/system', mock.system),
   weather: (lat: number, lon: number) => get<Weather>(`/weather?lat=${lat}&lon=${lon}`, () => mock.weather),
+
+  /** Adresse → Koordinaten (Nominatim/OpenStreetMap, über apex-tools). Wirft bei "nicht gefunden" oder Fehler. */
+  async geocode(query: string): Promise<GeocodeResult> {
+    try {
+      const res = await fetch(`${BASE}/geocode?q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json' } });
+      if (res.status === 404) throw new Error('Adresse nicht gefunden');
+      if (!res.ok) throw new Error('Geocoding nicht erreichbar – später erneut versuchen');
+      return (await res.json()) as GeocodeResult;
+    } catch (e) {
+      if (e instanceof Error && (e.message === 'Adresse nicht gefunden' || e.message.startsWith('Geocoding'))) throw e;
+      throw new Error('Geocoding nicht erreichbar – später erneut versuchen');
+    }
+  },
 
   async send(text: string): Promise<ChatMessage> {
     const at = new Date().toISOString();
