@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { api } from '../lib/api';
 import { chat, type OllamaMessage } from '../lib/ollama';
 import { useSettings } from '../lib/settings';
 import type { CoreState } from '../lib/types';
@@ -11,6 +12,7 @@ interface Msg {
 }
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const CONV_KEY = 'apex.conversationId';
 
 /** Gespräch bleibt erhalten, solange die Seite offen ist (auch beim Wechsel der Ansicht). */
 let history: Msg[] = [];
@@ -22,6 +24,34 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
   const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const convId = useRef<string | null>(null);
+
+  // Beim ersten Laden: Unterhaltung im Core holen oder anlegen und ihren Verlauf nachladen.
+  useEffect(() => {
+    (async () => {
+      let id = localStorage.getItem(CONV_KEY);
+      if (!id) {
+        const conv = await api.createConversation('Apex-Dashboard');
+        if (conv) {
+          id = conv.id;
+          localStorage.setItem(CONV_KEY, id);
+        }
+      }
+      if (!id) return; // kein Core erreichbar – Chat läuft trotzdem, nur ohne Verlauf
+      convId.current = id;
+      const past = await api.messages(id);
+      if (past.length) {
+        setLog(
+          past.map((m) => ({
+            id: m.id,
+            from: m.role === 'assistant' ? 'apex' : m.role === 'error' ? 'error' : 'user',
+            text: m.content,
+            at: m.createdAt,
+          })),
+        );
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     history = log;
@@ -36,8 +66,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
     if (!v || busy) return;
     if (v === '/neu' || v === '/clear') {
       setLog([]);
-      setText('');
-      return;
+      return setText('');
     }
     if (!settings.model) {
       setLog((l) => [...l, { id: crypto.randomUUID(), from: 'error', text: 'Kein Modell gewählt – bitte in den Einstellungen festlegen.', at: new Date().toISOString() }]);
@@ -51,6 +80,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
     setLog([...log, user, reply]);
     setBusy(true);
     onState('thinking');
+    if (convId.current) void api.saveMessage(convId.current, 'user', v);
 
     const messages: OllamaMessage[] = [
       ...(settings.systemPrompt ? [{ role: 'system' as const, content: settings.systemPrompt }] : []),
@@ -59,13 +89,18 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
 
     abort.current = new AbortController();
     let first = true;
+    let full = '';
     try {
       await chat(settings.ollamaUrl, settings.model, messages, (tok) => {
         if (first) { onState('acting'); first = false; }
+        full += tok;
         setLog((l) => l.map((m) => (m.id === reply.id ? { ...m, text: m.text + tok } : m)));
       }, abort.current.signal);
+      if (full && convId.current) void api.saveMessage(convId.current, 'assistant', full, settings.model);
     } catch (err) {
-      setLog((l) => [...l.filter((m) => m.id !== reply.id || m.text), { id: crypto.randomUUID(), from: 'error', text: (err as Error).message, at: new Date().toISOString() }]);
+      const message = (err as Error).message;
+      setLog((l) => [...l.filter((m) => m.id !== reply.id || m.text), { id: crypto.randomUUID(), from: 'error', text: message, at: new Date().toISOString() }]);
+      if (convId.current) void api.saveMessage(convId.current, 'error', message);
     } finally {
       setBusy(false);
       onState('standby');

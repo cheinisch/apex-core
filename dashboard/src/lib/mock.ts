@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, SystemInfo, Task, Weather } from './types';
+import type { ActivityEvent, Agent, Memory, SystemInfo, Task, Weather } from './types';
 
 export const agents: Agent[] = [
   { id: 'orchestrator', name: 'Orchestrator', role: 'Plant und verteilt Aufgaben', status: 'running', task: 'Tagesplanung', model: 'lokal' },
@@ -36,3 +36,16 @@ export function system(): SystemInfo {
 }
 
 export const weather: Weather = { tempC: 10, place: 'Demo', summary: 'Leichter Regen' };
+
+/** Demo-Erinnerungen, solange kein Core erreichbar ist. Änderungen gelten nur für diese Sitzung. */
+export const memories: Memory[] = [
+  {
+    id: 'mem-1',
+    title: 'Bevorzugtes Dashboard-Design',
+    content: 'Dunkel und ruhig, Cyan mit Violett-Akzent. Lieber weglassen als überladen.',
+    tags: ['design', 'apex'],
+    source: 'manual',
+    createdAt: new Date(Date.now() - 86400000).toISOString(),
+    updatedAt: new Date(Date.now() - 86400000).toISOString(),
+  },
+];

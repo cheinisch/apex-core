@@ -1,6 +1,7 @@
 # Apex
 
-Apex ist ein selbst gehostetes **Agentic OS**: ein Kern, der spezialisierte Agenten steuert, und ein Dashboard als Oberfläche.
+Apex ist ein selbst gehostetes **Agentic OS**: ein Kern (`core/`), der Nachrichten und Erinnerungen in SQLite
+speichert, und ein Dashboard (`dashboard/`) als Oberfläche – inklusive Chat gegen ein eigenes Ollama.
 
 ## Dashboard
 
@@ -8,24 +9,36 @@ Apex ist ein selbst gehostetes **Agentic OS**: ein Kern, der spezialisierte Agen
 cd dashboard && npm ci && npm run dev
 ```
 
-Ohne laufenden Core zeigt das Dashboard Demo-Daten.
+Ohne laufenden Core zeigt das Dashboard Demo-Daten; der Chat selbst spricht direkt mit Ollama (Adresse unter
+„Einstellungen“ im Dashboard hinterlegen).
+
+## Core
+
+```bash
+cd core && npm ci && npm run dev   # läuft auf :8080, Daten in ./core/data/apex.db
+```
+
+Speichert Unterhaltungen, Nachrichten und Erinnerungen. Siehe [AGENTS.md](./AGENTS.md) für den API-Vertrag.
 
 ### Docker Compose
 
 ```bash
 cp .env.example .env
-docker compose up -d          # Image aus GHCR
+docker compose up -d          # Images aus GHCR
 docker compose up -d --build  # lokal bauen
 ```
 
-Das Dashboard läuft dann auf http://localhost:8080.
+Das Dashboard läuft dann auf http://localhost:8080 und spricht intern mit `apex-core`. Die SQLite-Datenbank liegt
+im Volume `apex-data`.
 
 ### Docker
 
 ```bash
 docker run -p 8080:80 -e APEX_API_URL=http://apex-core:8080 ghcr.io/cheinisch/apex-dashboard:latest
+docker run -p 8080:8080 -v apex-data:/data ghcr.io/cheinisch/apex-core:latest
 ```
 
-Das Image wird manuell über GitHub Actions gebaut (Actions → „Dashboard Docker Image“ → Run workflow), für amd64 + arm64.
+Die Images werden manuell über GitHub Actions gebaut (Actions → „Dashboard Docker Image“ / „Core Docker Image“ →
+Run workflow), für amd64 + arm64.
 
 Hinweise für KI-Agenten: siehe [AGENTS.md](./AGENTS.md).

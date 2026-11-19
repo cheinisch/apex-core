@@ -1,0 +1,48 @@
+import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+/**
+ * Eine einzelne SQLite-Datei als Gedächtnis des Apex-Core.
+ *
+ * Warum SQLite für ein Agentic OS:
+ * - eine Datei, die sich mitsichern, kopieren und inspizieren lässt (kein eigener DB-Server nötig)
+ * - strukturierte Abfragen (SQL), statt Agenten eigene Formate schreiben zu lassen
+ * - genug Durchsatz für einen einzelnen Haushalt/Homelab, WAL erlaubt parallele Leser
+ * - Erweiterbar: spätere Vektorsuche für Gedächtnis (z. B. sqlite-vec) ohne Wechsel der Speicherart
+ */
+const path = process.env.APEX_DB_PATH ?? './data/apex.db';
+mkdirSync(dirname(path), { recursive: true });
+
+export const db = new Database(path);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS conversations (
+    id         TEXT PRIMARY KEY,
+    title      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS messages (
+    id              TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    role            TEXT NOT NULL CHECK (role IN ('system','user','assistant','error')),
+    content         TEXT NOT NULL,
+    model           TEXT,
+    created_at      TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at);
+
+  CREATE TABLE IF NOT EXISTS memories (
+    id         TEXT PRIMARY KEY,
+    title      TEXT NOT NULL,
+    content    TEXT NOT NULL,
+    tags       TEXT NOT NULL DEFAULT '[]',
+    source     TEXT NOT NULL DEFAULT 'manual',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_memories_created ON memories(created_at);
+`);

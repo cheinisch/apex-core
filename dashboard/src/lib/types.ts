@@ -25,6 +25,33 @@ export interface ChatMessage {
   at: string;
 }
 
+export type MessageRole = 'system' | 'user' | 'assistant' | 'error';
+
+export interface Conversation {
+  id: string;
+  title: string;
+  createdAt: string;
+}
+
+export interface StoredMessage {
+  id: string;
+  conversationId: string;
+  role: MessageRole;
+  content: string;
+  model?: string;
+  createdAt: string;
+}
+
+export interface Memory {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ActivityEvent {
   id: string;
   agent: string;

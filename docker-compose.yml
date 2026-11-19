@@ -14,6 +14,8 @@ services:
     restart: unless-stopped
     ports:
       - "${DASHBOARD_PORT:-8080}:80"
+    depends_on:
+      - apex-core
     environment:
       # Adresse des Apex-Core; ohne laufenden Core zeigt das Dashboard Demo-Daten
       APEX_API_URL: ${APEX_API_URL:-http://apex-core:8080}
@@ -40,20 +42,23 @@ services:
   #   #           count: all
   #   #           capabilities: [gpu]
 
-  # Platzhalter für den Core – einkommentieren, sobald es ein Image gibt
-  # apex-core:
-  #   image: ghcr.io/cheinisch/apex-core:${APEX_VERSION:-latest}
-  #   container_name: apex-core
-  #   restart: unless-stopped
-  #   env_file: .env
-  #   volumes:
-  #     - apex-data:/data
-  #   networks:
-  #     - apex
+  apex-core:
+    image: ghcr.io/cheinisch/apex-core:${APEX_VERSION:-latest}
+    # Lokal bauen statt ziehen: docker compose up -d --build
+    build:
+      context: ./core
+    container_name: apex-core
+    restart: unless-stopped
+    environment:
+      APEX_DB_PATH: /data/apex.db
+    volumes:
+      - apex-data:/data
+    networks:
+      - apex
 
 networks:
   apex:
 
-# volumes:
-#   apex-data:
-#   ollama-data:
+volumes:
+  apex-data:
+  # ollama-data:

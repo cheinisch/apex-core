@@ -175,6 +175,16 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .radio { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--muted); flex: none; }
 .radio.on { border-color: var(--cyan); background: radial-gradient(circle, var(--cyan) 40%, transparent 44%); }
 
+/* Erinnerungen */
+.mem-card { padding: 14px 0; border-bottom: 1px solid rgba(79, 214, 255, 0.08); }
+.mem-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.mem-head .title { font-size: 14px; }
+.mem-head .link { font-size: 13px; color: var(--muted); flex: none; }
+.mem-head .link:hover { color: var(--err); }
+.mem-text { font-size: 13px; color: var(--text); margin-top: 6px; line-height: 1.5; white-space: pre-wrap; }
+.mem-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.tag-chip { font-family: var(--mono); font-size: 10px; color: var(--cyan-soft); background: rgba(79, 214, 255, 0.08); border-radius: 10px; padding: 2px 9px; }
+
 .demo { position: fixed; bottom: 8px; left: 38px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.3em; color: var(--muted); opacity: 0.45; }
 
 @media (max-width: 1050px) {

@@ -19,8 +19,13 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/ollama.ts   Client für die Ollama-API (Modelle abrufen, Chat streamen)
   src/lib/settings.ts Einstellungen im Browser gespeichert (Ollama-Adresse, Modell, System-Prompt)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api und /ollama weiter
-docker-compose.yml    Startet den Stack (Dashboard, später Core); Werte aus .env
-.github/workflows/    CI: baut das Docker-Image auf manuellen Start und veröffentlicht es nach GHCR
+core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
+  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories)
+  src/routes/         Express-Router je Resource (messages.ts, memories.ts)
+  src/index.ts        Express-App, mountet die Router, /healthz
+  Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
+docker-compose.yml    Startet den Stack (Dashboard + Core, optional Ollama); Werte aus .env
+.github/workflows/    CI: baut die Docker-Images auf manuellen Start und veröffentlicht sie nach GHCR
 ```
 
 ## Befehle
@@ -32,12 +37,35 @@ npm run dev       # Dev-Server auf :5173, /api und /ollama → $APEX_API_URL / $
 npm run build     # Typecheck + Produktions-Build nach dist/
 docker build -t apex-dashboard dashboard
 docker run -p 8080:80 -e APEX_API_URL=http://host:8080 -e OLLAMA_URL=http://host:11434 apex-dashboard
+
+cd core
+npm ci
+npm run dev       # Dev-Server auf :8080 (tsx watch), Daten in ./data/apex.db
+npm run build     # Typecheck + Produktions-Build nach dist/
+docker build -t apex-core core
+
 docker compose up -d --build   # ganzer Stack, lokal gebaut
 ```
 
-Vor jedem Commit muss `npm run build` ohne Fehler durchlaufen.
+Vor jedem Commit muss `npm run build` (in `dashboard/` **und** in `core/`, je nachdem was geändert wurde) ohne
+Fehler durchlaufen.
 
 ## API-Vertrag (Core → Dashboard)
+
+Bereits implementiert (SQLite, siehe `core/src/db.ts`):
+
+| Methode | Pfad                            | Antwort                              |
+|---------|----------------------------------|---------------------------------------|
+| POST    | `/conversations`                 | `Conversation`                         |
+| GET     | `/conversations`                 | `Conversation[]`                       |
+| GET     | `/conversations/:id/messages`    | `Message[]`                            |
+| POST    | `/conversations/:id/messages`    | `{role, content, model?}` → `Message`  |
+| GET     | `/memories`                      | `Memory[]` (optional `?q=suchbegriff`) |
+| POST    | `/memories`                      | `{title, content, tags?}` → `Memory`   |
+| PATCH   | `/memories/:id`                  | `{title?, content?, tags?}` → `Memory` |
+| DELETE  | `/memories/:id`                  | `204`                                  |
+
+Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
 | Methode | Pfad        | Antwort                 |
 |---------|-------------|-------------------------|
@@ -48,7 +76,20 @@ Vor jedem Commit muss `npm run build` ohne Fehler durchlaufen.
 | GET     | `/weather`  | `Weather`               |
 | POST    | `/chat`     | `{text}` → `ChatMessage`|
 
-Typen stehen in `dashboard/src/lib/types.ts`. Änderungen am Vertrag dort zuerst anpassen.
+Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
+Änderungen am Vertrag beide gemeinsam anpassen.
+
+## Datenbank
+
+Der Core speichert in **einer SQLite-Datei** (`better-sqlite3`, Pfad über `APEX_DB_PATH`, Standard
+`./data/apex.db`). Für ein selbst gehostetes Agentic OS passt das gut: eine Datei statt eigenem DB-Server, die sich
+sichern und inspizieren lässt; strukturierte SQL-Abfragen statt proprietärer Agenten-Formate; genug Durchsatz für
+einen Haushalt/Homelab (WAL-Modus erlaubt parallele Leser); erweiterbar für spätere Vektorsuche im Gedächtnis
+(z. B. `sqlite-vec`), ohne die Speicherart wechseln zu müssen. Schema und Begründung stehen in `core/src/db.ts`.
+
+Jede Chat-Nachricht (Nutzer, Apex, Fehler) wird über `src/lib/api.ts#saveMessage` im Core abgelegt; ohne laufenden
+Core läuft der Chat trotzdem (nur ohne Verlauf über Neuladen hinweg). Erinnerungen („Wissen“-Ansicht) werden
+vollständig im Core verwaltet (anlegen, auflisten, löschen); ohne Core nur für die laufende Sitzung im Speicher.
 
 ## Ollama (Chat-Modell)
 
@@ -70,5 +111,6 @@ Einstellungen funktioniert nur, wenn Ollama mit `OLLAMA_ORIGINS` entsprechend ge
 - Keine UI-Bibliotheken; Styles liegen zentral in `src/styles/app.css` mit CSS-Variablen.
 - Design: dunkel, ruhig, Cyan `#4fd6ff` mit Violett-Akzent `#a46bff`. Lieber weglassen als überladen.
 - Neue Datenquellen nur über `src/lib/api.ts`, immer mit Demo-Fallback in `mock.ts`.
+- Neue Core-Routen bekommen einen eigenen Router unter `core/src/routes/`, in `core/src/index.ts` eingehängt.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).

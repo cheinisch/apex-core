@@ -1,4 +1,15 @@
-import type { ActivityEvent, Agent, ChatMessage, SystemInfo, Task, Weather } from './types';
+import type {
+  ActivityEvent,
+  Agent,
+  ChatMessage,
+  Conversation,
+  Memory,
+  MessageRole,
+  StoredMessage,
+  SystemInfo,
+  Task,
+  Weather,
+} from './types';
 import * as mock from './mock';
 
 /**
@@ -21,6 +32,23 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
   } catch {
     online = false;
     return fallback();
+  }
+}
+
+async function post<T>(path: string, body: unknown): Promise<T | null> {
+  if (online === false) return null;
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    online = true;
+    return (await res.json()) as T;
+  } catch {
+    online = false;
+    return null;
   }
 }
 
@@ -48,5 +76,45 @@ export const api = {
     }
     await new Promise((r) => setTimeout(r, 1200));
     return { id: crypto.randomUUID(), from: 'apex', text: 'Demo-Antwort – der Apex-Core ist noch nicht verbunden.', at };
+  },
+
+  // --- Unterhaltungen & Nachrichten (werden im Apex-Core in SQLite gespeichert) ---
+
+  /** Legt eine neue Unterhaltung an. Gibt null zurück, wenn kein Core erreichbar ist. */
+  createConversation: (title?: string) => post<Conversation>('/conversations', { title }),
+
+  /** Nachrichten einer Unterhaltung. Ohne Core: leer (Verlauf bleibt dann nur im Browser-Speicher). */
+  messages: (conversationId: string) => get<StoredMessage[]>(`/conversations/${conversationId}/messages`, () => []),
+
+  /** Speichert eine Nachricht. Ohne Core ein No-Op – der Chat funktioniert trotzdem weiter, nur ohne Verlauf. */
+  async saveMessage(conversationId: string, role: MessageRole, content: string, model?: string): Promise<void> {
+    await post(`/conversations/${conversationId}/messages`, { role, content, model });
+  },
+
+  // --- Erinnerungen ("zweites Gehirn") ---
+
+  memories: () => get<Memory[]>('/memories', () => mock.memories),
+
+  async createMemory(input: { title: string; content: string; tags: string[] }): Promise<Memory> {
+    const saved = await post<Memory>('/memories', input);
+    if (saved) return saved;
+    const now = new Date().toISOString();
+    const m: Memory = { id: crypto.randomUUID(), ...input, source: 'manual', createdAt: now, updatedAt: now };
+    mock.memories.unshift(m);
+    return m;
+  },
+
+  async deleteMemory(id: string): Promise<void> {
+    if (online !== false) {
+      try {
+        const res = await fetch(`${BASE}/memories/${id}`, { method: 'DELETE' });
+        online = res.ok || res.status === 404;
+        if (online) return;
+      } catch {
+        online = false;
+      }
+    }
+    const i = mock.memories.findIndex((m) => m.id === id);
+    if (i >= 0) mock.memories.splice(i, 1);
   },
 };
