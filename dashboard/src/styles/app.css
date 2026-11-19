@@ -124,9 +124,18 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .chat-history-open { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; text-align: left; }
 .chat-history-open .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-history-edit { flex: 1; min-width: 0; background: none; border: 1px solid var(--cyan); border-radius: 4px; color: var(--text); font: inherit; font-size: 12px; padding: 6px 8px; }
-.chat-history-actions { display: flex; flex: none; gap: 2px; }
-.icon-btn { color: var(--muted); font-size: 11px; padding: 4px 6px; border-radius: 4px; }
+.chat-history-menu { position: relative; flex: none; }
+.icon-btn { color: var(--muted); font-size: 13px; padding: 4px 7px; border-radius: 4px; }
 .icon-btn:hover { color: var(--cyan-soft); background: rgba(79, 214, 255, 0.08); }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 140px;
+  background: #0a1017; border: 1px solid var(--line); border-radius: 8px; padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); display: flex; flex-direction: column;
+}
+.menu button { padding: 8px 10px; border-radius: 5px; font-size: 12px; text-align: left; color: var(--text); }
+.menu button:hover { background: rgba(79, 214, 255, 0.08); }
+.menu button.danger { color: var(--err); }
+.menu button.danger:hover { background: rgba(255, 90, 90, 0.1); }
 
 .chat-full { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .chat-full .chat-log { max-height: none; flex: 1; overflow-y: auto; }

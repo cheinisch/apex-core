@@ -15,7 +15,9 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
     settings,
   } = useChat(onState);
   const listRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
 
   function commitEdit() {
     if (editing) void renameConversation(editing.id, editing.value);
@@ -30,6 +32,16 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
     refreshConversations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Menü schließen, wenn woanders hin geklickt wird.
+  useEffect(() => {
+    if (!menuFor) return;
+    function onDoc(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuFor(null);
+    }
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [menuFor]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
@@ -68,9 +80,22 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
                   </button>
                 )}
                 {editing?.id !== c.id && (
-                  <div className="chat-history-actions">
-                    <button type="button" className="icon-btn" aria-label="Umbenennen" title="Umbenennen" onClick={() => setEditing({ id: c.id, value: c.title })}>✎</button>
-                    <button type="button" className="icon-btn" aria-label="Löschen" title="Löschen" onClick={() => remove(c.id)}>✕</button>
+                  <div className="chat-history-menu">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Optionen"
+                      title="Optionen"
+                      onClick={() => setMenuFor(menuFor === c.id ? null : c.id)}
+                    >
+                      ⋯
+                    </button>
+                    {menuFor === c.id && (
+                      <div className="menu" ref={menuRef}>
+                        <button type="button" onClick={() => { setEditing({ id: c.id, value: c.title }); setMenuFor(null); }}>Umbenennen</button>
+                        <button type="button" className="danger" onClick={() => { setMenuFor(null); remove(c.id); }}>Löschen</button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
