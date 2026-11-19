@@ -15,7 +15,10 @@ import * as mock from './mock';
 /**
  * Dünne API-Schicht zum Apex-Core.
  * Ist kein Core erreichbar (oder VITE_USE_MOCK=true), werden Demo-Daten geliefert,
- * damit das Dashboard immer startet.
+ * damit das Dashboard immer startet. `online` ist nur eine Anzeige (DEMO-Banner) –
+ * ein einzelner Fehlschlag darf spätere Aufrufe nicht dauerhaft überspringen, sonst
+ * bleibt das Dashboard nach einem kurzen Aussetzer (z. B. Container-Neustart) für den
+ * Rest der Sitzung im Demo-Modus hängen, bis die Seite neu geladen wird.
  */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api';
 const FORCE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
@@ -23,7 +26,7 @@ const FORCE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 let online: boolean | null = FORCE_MOCK ? false : null;
 
 async function get<T>(path: string, fallback: () => T): Promise<T> {
-  if (online === false) return fallback();
+  if (FORCE_MOCK) return fallback();
   try {
     const res = await fetch(`${BASE}${path}`, { headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error(String(res.status));
@@ -36,7 +39,7 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
 }
 
 async function post<T>(path: string, body: unknown): Promise<T | null> {
-  if (online === false) return null;
+  if (FORCE_MOCK) return null;
   try {
     const res = await fetch(`${BASE}${path}`, {
       method: 'POST',
@@ -53,7 +56,7 @@ async function post<T>(path: string, body: unknown): Promise<T | null> {
 }
 
 async function patch<T>(path: string, body: unknown): Promise<T | null> {
-  if (online === false) return null;
+  if (FORCE_MOCK) return null;
   try {
     const res = await fetch(`${BASE}${path}`, {
       method: 'PATCH',
@@ -79,16 +82,20 @@ export const api = {
 
   async send(text: string): Promise<ChatMessage> {
     const at = new Date().toISOString();
-    if (online !== false) {
+    if (!FORCE_MOCK) {
       try {
         const res = await fetch(`${BASE}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text }),
         });
-        if (res.ok) return (await res.json()) as ChatMessage;
+        if (res.ok) {
+          online = true;
+          return (await res.json()) as ChatMessage;
+        }
+        online = false;
       } catch {
-        /* fällt auf Demo zurück */
+        online = false;
       }
     }
     await new Promise((r) => setTimeout(r, 1200));
@@ -129,7 +136,7 @@ export const api = {
   },
 
   async deleteMemory(id: string): Promise<void> {
-    if (online !== false) {
+    if (!FORCE_MOCK) {
       try {
         const res = await fetch(`${BASE}/memories/${id}`, { method: 'DELETE' });
         online = res.ok || res.status === 404;
