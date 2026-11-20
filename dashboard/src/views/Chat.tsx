@@ -124,9 +124,9 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
               <button type="submit" aria-label="Senden">➜</button>
             )}
           </form>
-          {openCode && <CodeAside block={openCode} onClose={() => setOpenCode(null)} />}
       <ChatControls settings={settings} onOpenSettings={onOpenSettings} />
         </div>
+        {openCode && <CodeAside docked block={openCode} onClose={() => setOpenCode(null)} />}
       </div>
     </div>
   );

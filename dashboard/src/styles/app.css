@@ -112,9 +112,14 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .code-file-meta { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
 .code-aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); z-index: 50; display: flex; flex-direction: column; background: rgba(10, 16, 26, 0.97); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(0, 0, 0, 0.4); }
 .code-aside-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-.code-aside-body { flex: 1; margin: 0; padding: 10px 0; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--text); white-space: pre; }
-.code-line { display: block; padding-right: 14px; }
-.code-line .ln { display: inline-block; width: 44px; padding-right: 14px; text-align: right; color: var(--muted); user-select: none; }
+.code-aside-body { flex: 1; margin: 0; padding: 10px 0; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--text); white-space: normal; }
+.code-line { display: flex; padding-right: 14px; }
+.code-line .ln { flex: none; width: 44px; padding-right: 14px; text-align: right; color: var(--muted); user-select: none; }
+.code-line .lc { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Im Chat: Panel sitzt neben dem Verlauf und schiebt ihn nach links; "full" legt es über die ganze Breite. */
+.code-aside.docked { position: relative; top: auto; right: auto; bottom: auto; z-index: auto; flex: none; width: min(620px, 50%); box-shadow: none; }
+.code-aside.docked.full { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: auto; z-index: 50; }
+.code-preview { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
 .tk-com { color: #6b7d8f; font-style: italic; }
 .tk-str { color: #9be9a8; }
 .tk-kw { color: #a46bff; }
@@ -319,6 +324,8 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   .chat-shell { flex-direction: column; gap: 20px; }
   .chat-sidebar { width: 100%; }
   .chat-history { max-height: 200px; }
+  /* Schmale Bildschirme: Panel liegt wieder darüber. */
+  .code-aside.docked { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); z-index: 50; box-shadow: -12px 0 40px rgba(0, 0, 0, 0.4); }
 }
 
 /* Smartphones */
