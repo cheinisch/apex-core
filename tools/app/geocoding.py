@@ -27,6 +27,32 @@ async def geocode(query: str) -> Optional[dict]:
     }
 
 
+async def geocode_photon(query: str, base_url: str) -> Optional[dict]:
+    """Geocoding über Photon (Komoot, OpenStreetMap-Daten). Eigene Instanz über die Einstellungen."""
+    async with httpx.AsyncClient(timeout=8.0, headers=HEADERS) as client:
+        res = await client.get(f"{base_url.rstrip('/')}/api", params={"q": query, "limit": 1})
+        res.raise_for_status()
+        features = res.json().get("features") or []
+    if not features:
+        return None
+    feature = features[0]
+    lon, lat = feature["geometry"]["coordinates"][:2]
+    props = feature.get("properties") or {}
+    parts = [props.get("name"), props.get("city"), props.get("country")]
+    return {
+        "displayName": ", ".join(p for p in parts if p) or query,
+        "lat": float(lat),
+        "lon": float(lon),
+    }
+
+
+async def geocode_with(query: str, provider: str = "nominatim", base_url: Optional[str] = None) -> Optional[dict]:
+    """Geocoding über den gewählten Anbieter: `nominatim` (Standard) oder `photon` (braucht base_url)."""
+    if provider == "photon" and base_url:
+        return await geocode_photon(query, base_url)
+    return await geocode(query)
+
+
 async def regionalschluessel(lat: float, lon: float) -> Optional[str]:
     """Amtlicher Regionalschlüssel (ARS) für Koordinaten, per Nominatim-Reverse-Geocoding über den
     Tag de:regionalschluessel der getroffenen OSM-Verwaltungsgrenze. Nicht jede Grenze trägt den

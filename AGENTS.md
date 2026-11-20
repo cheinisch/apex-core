@@ -47,12 +47,12 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/weather.py      Bright-Sky-Client, übersetzt DWD-Icon in einen deutschen Kurztext
   app/alerts.py        Bright-Sky-Client für DWD-Wetterwarnungen (/alerts)
   app/bund_warnings.py NINA/BBK-Client für MoWaS/KATWARN/BIWAPP/Hochwasser-Warnungen
-  app/geocoding.py    Nominatim-Client (OpenStreetMap): Adresse → {displayName, lat, lon}, Koordinaten → Regionalschlüssel
+  app/geocoding.py    Geocoding: Nominatim-Client (OpenStreetMap) und Photon-Client; `geocode_with(query, provider, base_url)` wählt den Anbieter. Adresse → {displayName, lat, lon}, Koordinaten → Regionalschlüssel
   app/stocks.py       Aktienkurse über Stooq-CSV (kein Key); `GET /stocks?symbol=` (US ohne Zusatz = .us, deutsche Werte z. B. SAP.DE)
   app/planner.py      Aufgabenplaner: Aufgaben als YAML unter `APEX_TASKS_DIR` (eine Datei je Aufgabe), Prüfung der Abläufe, Sortierung, Herkunft `manual`/`agent`; Routen unter `/planner/*`
   app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
-  app/routing.py      Routenplanung über OSRM (`APEX_ROUTING_URL`, Standard öffentlicher Demo-Server, nur driving); `GET /route?from_lat=&from_lon=&to_lat=&to_lon=&routing_url=&profile=` → `{distanceKm, durationMin, profile}`, 404 ohne Route
-  app/route_agent.py  Routen-Agent (Python): Ollama-Schleife mit Werkzeug `get_route` (Nominatim + OSRM); `POST /agents/route` mit `{query, ollama_url, model, timezone, routing_url?, profile?}` → `{answer, model}`
+  app/routing.py      Routenplanung über OSRM (Standard öffentlicher Demo-Server, nur driving) oder Valhalla (`provider=valhalla`, Kostenmodelle auto/bicycle/pedestrian); `GET /route?from_lat=&from_lon=&to_lat=&to_lon=&provider=&routing_url=&profile=` → `{distanceKm, durationMin, profile, provider}`, 404 ohne Route
+  app/route_agent.py  Routen-Agent (Python): Ollama-Schleife mit Werkzeug `get_route` (Geocoder + Routing-Anbieter aus `Services`); `POST /agents/route` mit `{query, ollama_url, model, timezone, routing_provider?, routing_url?, geocoder_provider?, geocoder_url?, profile?}` → `{answer, model}`
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
@@ -303,7 +303,7 @@ Core (`core/src/`):
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
 - `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
-- Routing-Einstellungen: `settings.routingUrl` (OSRM-Adresse, leer = Demo-Server) und `settings.routingProfile` (`driving`/`cycling`/`walking`); Bearbeitung unter „Dienste“ in den Einstellungen.
+- Routing-Einstellungen: `settings.routingProvider` (`osrm`/`valhalla`), `settings.routingUrl` (leer = OSRM-Demo-Server), `settings.routingProfile` (`driving`/`cycling`/`walking`), `settings.geocoderProvider` (`nominatim`/`photon`) und `settings.geocoderUrl` (nur Photon); Bearbeitung unter „Dienste“ in den Einstellungen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
   Gewählte Modelle stehen in den Einstellungen (`vaneChatProvider`, `vaneChatModel`, `vaneEmbedProvider`, `vaneEmbedModel`);
   leer = Vorgabe. Der Core reicht sie mit `vane_url` an den Tools-Dienst weiter.

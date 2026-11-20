@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone as dt_timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -63,14 +64,25 @@ def _json(obj: dict) -> str:
     return json.dumps(obj, ensure_ascii=False)
 
 
-async def _get_route(args: dict, routing_url: str | None, profile: str) -> str:
+@dataclass(frozen=True)
+class Services:
+    """Anbieter und Adressen aus den Einstellungen des Cores."""
+
+    routing_provider: str = "osrm"  # osrm | valhalla
+    routing_url: str | None = None
+    geocoder_provider: str = "nominatim"  # nominatim | photon
+    geocoder_url: str | None = None
+    profile: str = "driving"
+
+
+async def _get_route(args: dict, svc: Services) -> str:
     start = str(args.get("from") or "").strip()
     end = str(args.get("to") or "").strip()
     if not start or not end:
         return _json({"error": "Start und Ziel angeben"})
     try:
-        a = await geocoding.geocode(start)
-        b = await geocoding.geocode(end)
+        a = await geocoding.geocode_with(start, svc.geocoder_provider, svc.geocoder_url)
+        b = await geocoding.geocode_with(end, svc.geocoder_provider, svc.geocoder_url)
     except httpx.HTTPError as exc:  # Geocoder nicht erreichbar: dem Modell als Werkzeugfehler melden
         return _json({"error": f"Geocoding nicht erreichbar: {exc}"})
     if a is None:
@@ -78,7 +90,15 @@ async def _get_route(args: dict, routing_url: str | None, profile: str) -> str:
     if b is None:
         return _json({"error": f'Ziel "{end}" nicht gefunden'})
     try:
-        r = await fetch_route(a["lat"], a["lon"], b["lat"], b["lon"], base_url=routing_url, profile=profile)
+        r = await fetch_route(
+            a["lat"],
+            a["lon"],
+            b["lat"],
+            b["lon"],
+            provider=svc.routing_provider,
+            base_url=svc.routing_url,
+            profile=svc.profile,
+        )
     except NoRoute:
         return _json({"error": "Keine Route gefunden"})
     except httpx.HTTPError as exc:
@@ -92,11 +112,11 @@ async def run_route_agent(
     ollama_url: str,
     model: str,
     timezone: str,
-    routing_url: str | None = None,
-    profile: str = "driving",
+    services: Services | None = None,
 ) -> dict:
-    if profile not in PROFILES:
-        profile = "driving"
+    svc = services or Services()
+    if svc.profile not in PROFILES:
+        svc = replace(svc, profile="driving")
     messages: list[dict] = [
         {"role": "system", "content": f"{SYSTEM} {now_context(timezone)}"},
         {"role": "user", "content": query},
@@ -123,7 +143,7 @@ async def run_route_agent(
                     except json.JSONDecodeError:
                         args = {}
                 if fn.get("name") == "get_route":
-                    content = await _get_route(args, routing_url, profile)
+                    content = await _get_route(args, svc)
                 else:
                     content = _json({"error": f'unbekanntes Werkzeug "{fn.get("name")}"'})
                 messages.append({"role": "tool", "content": content})

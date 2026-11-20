@@ -41,10 +41,16 @@ export interface Settings {
   timezone: string;
   /** Wo fällige Aufgaben angezeigt werden: Telegram, Web-Oberfläche oder beides. */
   taskNotify: 'telegram' | 'web' | 'both';
-  /** OSRM-Adresse für den Routen-Agenten; leer = öffentlicher Demo-Server (nur Auto). */
+  /** Routen-Anbieter: OSRM oder Valhalla. */
+  routingProvider: 'osrm' | 'valhalla';
+  /** Adresse des Routen-Anbieters; leer = öffentlicher Demo-Server (nur OSRM, nur Auto). */
   routingUrl: string;
-  /** OSRM-Profil: Auto, Fahrrad oder zu Fuß. */
+  /** Fortbewegungsart: Auto, Fahrrad oder zu Fuß. */
   routingProfile: 'driving' | 'cycling' | 'walking';
+  /** Geocoder für den Routen-Agenten: Nominatim oder Photon. */
+  geocoderProvider: 'nominatim' | 'photon';
+  /** Adresse des Photon-Servers (nur bei Photon); Nominatim braucht keine Adresse. */
+  geocoderUrl: string;
 }
 
 const DEFAULTS: Settings = {
@@ -68,8 +74,11 @@ const DEFAULTS: Settings = {
   useProfile: true,
   timezone: 'Europe/Berlin',
   taskNotify: 'telegram',
+  routingProvider: 'osrm',
   routingUrl: '',
   routingProfile: 'driving',
+  geocoderProvider: 'nominatim',
+  geocoderUrl: '',
 };
 
 /**

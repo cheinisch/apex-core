@@ -118,14 +118,18 @@ async function runRouteAgentInPython(question: string): Promise<SpecialistResult
   if (!model) throw new Error('Kein Modell gewählt');
   const s = readSettings();
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-  const profile = text(s.routingProfile);
+  const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
+    allowed.includes(v as T) ? (v as T) : fallback;
   return toolsPost<SpecialistResult>('/agents/route', {
     query: question,
     ollama_url: base,
     model,
     timezone: appTimezone(),
+    routing_provider: pick(s.routingProvider, ['osrm', 'valhalla'] as const, 'osrm'),
     routing_url: text(s.routingUrl) || undefined,
-    profile: ['driving', 'cycling', 'walking'].includes(profile) ? profile : 'driving',
+    geocoder_provider: pick(s.geocoderProvider, ['nominatim', 'photon'] as const, 'nominatim'),
+    geocoder_url: text(s.geocoderUrl) || undefined,
+    profile: pick(s.routingProfile, ['driving', 'cycling', 'walking'] as const, 'driving'),
   });
 }
 

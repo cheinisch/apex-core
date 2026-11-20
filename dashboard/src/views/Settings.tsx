@@ -418,36 +418,71 @@ export function Settings() {
   );
 }
 
-/** Routen-Dienst für den Routen-Agenten: Adresse (leer = öffentlicher Demo-Server) und Fortbewegungsart. */
+/** Routen- und Geocoding-Dienste für den Routen-Agenten. Adressen speichern beim Verlassen des Feldes. */
 function RoutingSettings({ s }: { s: Settings }) {
-  const [url, setUrl] = useState(s.routingUrl);
-  useEffect(() => setUrl(s.routingUrl), [s.routingUrl]);
-  const saveUrl = () => {
-    const v = url.trim();
-    if (v !== s.routingUrl) void saveSettings({ routingUrl: v });
+  const [routeUrl, setRouteUrl] = useState(s.routingUrl);
+  const [geoUrl, setGeoUrl] = useState(s.geocoderUrl);
+  useEffect(() => setRouteUrl(s.routingUrl), [s.routingUrl]);
+  useEffect(() => setGeoUrl(s.geocoderUrl), [s.geocoderUrl]);
+  const commit = (key: 'routingUrl' | 'geocoderUrl', value: string) => {
+    const v = value.trim();
+    if (v !== s[key]) void saveSettings({ [key]: v } as Partial<Settings>);
   };
   return (
-    <div className="field">
-      <label className="label" htmlFor="routing-url">Routen-Dienst (OSRM)</label>
-      <input
-        id="routing-url"
-        type="url"
-        value={url}
-        placeholder="leer = öffentlicher Demo-Server"
-        onChange={(e) => setUrl(e.target.value)}
-        onBlur={saveUrl}
-      />
-      <select
-        id="routing-profile"
-        aria-label="Fortbewegungsart"
-        value={s.routingProfile}
-        onChange={(e) => void saveSettings({ routingProfile: e.target.value as Settings['routingProfile'] })}
-      >
-        <option value="driving">Auto</option>
-        <option value="cycling">Fahrrad</option>
-        <option value="walking">zu Fuß</option>
-      </select>
-      <div className="hint">Der öffentliche Demo-Server rechnet nur Auto-Routen. Für Rad und Fußweg eine eigene OSRM-Instanz angeben.</div>
-    </div>
+    <>
+      <div className="field">
+        <label className="label" htmlFor="routing-provider">Routen-Dienst</label>
+        <select
+          id="routing-provider"
+          value={s.routingProvider}
+          onChange={(e) => void saveSettings({ routingProvider: e.target.value as Settings['routingProvider'] })}
+        >
+          <option value="osrm">OSRM</option>
+          <option value="valhalla">Valhalla</option>
+        </select>
+        <input
+          id="routing-url"
+          type="url"
+          value={routeUrl}
+          placeholder={s.routingProvider === 'osrm' ? 'leer = öffentlicher Demo-Server' : 'z. B. http://valhalla:8002'}
+          onChange={(e) => setRouteUrl(e.target.value)}
+          onBlur={() => commit('routingUrl', routeUrl)}
+        />
+        <select
+          id="routing-profile"
+          aria-label="Fortbewegungsart"
+          value={s.routingProfile}
+          onChange={(e) => void saveSettings({ routingProfile: e.target.value as Settings['routingProfile'] })}
+        >
+          <option value="driving">Auto</option>
+          <option value="cycling">Fahrrad</option>
+          <option value="walking">zu Fuß</option>
+        </select>
+        <div className="hint">Der öffentliche OSRM-Demo-Server rechnet nur Auto-Routen. Für Rad und Fußweg eine eigene Instanz angeben.</div>
+      </div>
+
+      <div className="field">
+        <label className="label" htmlFor="geocoder-provider">Geocoder</label>
+        <select
+          id="geocoder-provider"
+          value={s.geocoderProvider}
+          onChange={(e) => void saveSettings({ geocoderProvider: e.target.value as Settings['geocoderProvider'] })}
+        >
+          <option value="nominatim">Nominatim (OpenStreetMap)</option>
+          <option value="photon">Photon</option>
+        </select>
+        {s.geocoderProvider === 'photon' && (
+          <input
+            id="geocoder-url"
+            type="url"
+            value={geoUrl}
+            placeholder="z. B. http://photon:2322"
+            onChange={(e) => setGeoUrl(e.target.value)}
+            onBlur={() => commit('geocoderUrl', geoUrl)}
+          />
+        )}
+        <div className="hint">Photon braucht eine eigene Instanz. Nominatim ist öffentlich und an Nutzungsbedingungen gebunden.</div>
+      </div>
+    </>
   );
 }
