@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { CodeBlockData } from '../lib/markdown';
+import { highlightLines } from '../lib/highlight';
 
-/** Seitenpanel mit dem vollständigen Code einer Chat-Antwort, mit Zeilennummern und Kopieren-Knopf. */
+/** Seitenpanel mit dem vollständigen Code einer Chat-Antwort, mit Syntax-Highlighting, Zeilennummern und Kopieren-Knopf. */
 export function CodeAside({ block, onClose }: { block: CodeBlockData; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const lines = block.code.split('\n');
+  const lines = highlightLines(block.code, block.lang);
 
   async function copy() {
     try {
@@ -26,10 +27,10 @@ export function CodeAside({ block, onClose }: { block: CodeBlockData; onClose: (
       </div>
       <pre className="code-aside-body">
         <code>
-          {lines.map((l, i) => (
+          {lines.map((nodes, i) => (
             <span key={i} className="code-line">
               <span className="ln">{i + 1}</span>
-              {l}
+              {nodes}
             </span>
           ))}
         </code>
