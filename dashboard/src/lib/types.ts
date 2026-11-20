@@ -105,6 +105,13 @@ export interface ProfileAssistReply {
   content: string | null;
 }
 
+/** Nextcloud-Anbindung (CalDAV); ohne Passwort. */
+export interface NextcloudStatus {
+  configured: boolean;
+  url: string;
+  username: string;
+}
+
 export interface Memory {
   id: string;
   title: string;

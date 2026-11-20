@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus } from './types';
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -229,6 +229,22 @@ export const api = {
   },
 
   // --- Einstellungen (liegen im Core in SQLite, nicht im Browser) ---
+
+  /** Nextcloud-Status (ohne Passwort); ohne Core nicht verbunden. */
+  nextcloud: () => get<NextcloudStatus>('/nextcloud', () => ({ configured: false, url: '', username: '' })),
+
+  /** Verbindet Nextcloud: prüft die Zugangsdaten im Core und speichert sie. Wirft bei Fehlern. */
+  connectNextcloud: (input: { url: string; username: string; password: string }) =>
+    coreJson<NextcloudStatus & { calendars: string[] }>('/nextcloud', { method: 'POST', body: JSON.stringify(input) }),
+
+  /** Prüft die gespeicherten Zugangsdaten erneut. Wirft bei Fehlern. */
+  testNextcloud: () => coreJson<{ ok: boolean; calendars: string[] }>('/nextcloud/test', { method: 'POST' }),
+
+  /** Trennt Nextcloud und entfernt die Zugangsdaten im Core. */
+  async disconnectNextcloud(): Promise<void> {
+    if (FORCE_MOCK) return;
+    await fetch(`${BASE}/nextcloud`, { method: 'DELETE' });
+  },
 
   /** „Wissen über mich“ (Markdown im Core); ohne Core leer. */
   profile: () => get<ProfileDoc>('/profile', () => ({ exists: false, content: '', updatedAt: null })),

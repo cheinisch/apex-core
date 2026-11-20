@@ -1,13 +1,14 @@
 import { chatStream, ollamaUrl, type ChatMessage, type ToolDef } from '../ollama.js';
 import { runTool, TOOLS } from '../tools.js';
 import { agentModel, beginRun } from '../agentStatus.js';
+import { CALENDAR_TOOLS, runCalendarTool } from '../calendarTools.js';
 
 /**
  * Fachagenten für Wetter, Aktienkurse und Nachrichten. Jeder hat einen eigenen Systemprompt und nur die
  * Werkzeuge, die er braucht. Sie laufen als eigener Auftrag (kein Verlauf) und liefern eine Antwort auf Deutsch.
  */
 
-export const SPECIALIST_IDS = ['weather', 'warnings', 'stocks', 'news'] as const;
+export const SPECIALIST_IDS = ['weather', 'warnings', 'stocks', 'news', 'calendar'] as const;
 export type SpecialistId = (typeof SPECIALIST_IDS)[number];
 
 /** Datenwerkzeuge für die Fachagenten; sie sind bewusst nicht Teil der Chat-Werkzeuge. */
@@ -40,7 +41,7 @@ const DATA_TOOLS: ToolDef[] = [
   },
 ];
 
-const ALL_TOOLS: ToolDef[] = [...TOOLS, ...DATA_TOOLS];
+const ALL_TOOLS: ToolDef[] = [...TOOLS, ...DATA_TOOLS, ...CALENDAR_TOOLS];
 
 interface Specialist {
   description: string;
@@ -87,6 +88,16 @@ const SPECIALISTS: Record<SpecialistId, Specialist> = {
     ].join(' '),
     tools: ['get_news'],
   },
+  calendar: {
+    description: 'Termine und Aufgaben in Nextcloud abrufen, anlegen oder erledigen. Nur aufrufen, wenn der Nutzer ausdrücklich nach Terminen oder Aufgaben fragt oder etwas davon anlegen will.',
+    system: [
+      'Du bist der Termin- und Aufgaben-Agent von Apex (Nextcloud).',
+      'Nutze für Termine und Aufgaben immer die Werkzeuge, erfinde keine Einträge.',
+      'Lege nur an oder erledige, was der Nutzer ausdrücklich verlangt. Fehlen Titel oder Zeit, frage nach, statt zu raten.',
+      'Antworte auf Deutsch, kurz: Bei Terminen Titel, Datum und Uhrzeit, bei Aufgaben Titel und Fälligkeit. Bei Angelegtem nenne, was genau angelegt wurde.',
+    ].join(' '),
+    tools: ['list_events', 'create_event', 'list_tasks', 'create_task', 'complete_task'],
+  },
 };
 
 export interface SpecialistResult {
@@ -95,6 +106,12 @@ export interface SpecialistResult {
 }
 
 const MAX_ROUNDS = 4;
+
+/** Aktuelles Datum und Uhrzeit in Berlin, damit relative Angaben wie „morgen“ stimmen. */
+function nowContext(): string {
+  const now = new Date().toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `Jetzt ist es ${now} (Ortszeit Berlin). Zeitangaben in Werkzeugaufrufen gelten als Ortszeit Berlin.`;
+}
 
 /** Führt einen Fachagenten aus: Werkzeugrunden, bis das Modell antwortet (höchstens MAX_ROUNDS). */
 export async function runSpecialistAgent(id: SpecialistId, question: string): Promise<SpecialistResult> {
@@ -118,7 +135,7 @@ async function runSpecialist(id: SpecialistId, question: string): Promise<Specia
 
   const tools = ALL_TOOLS.filter((t) => spec.tools.includes(t.function.name));
   const messages: ChatMessage[] = [
-    { role: 'system', content: spec.system },
+    { role: 'system', content: `${spec.system} ${nowContext()}` },
     { role: 'user', content: question },
   ];
 
@@ -135,7 +152,10 @@ async function runSpecialist(id: SpecialistId, question: string): Promise<Specia
 
     messages.push({ role: 'assistant', content: res.text ?? '', tool_calls: res.toolCalls });
     for (const call of res.toolCalls) {
-      messages.push({ role: 'tool', content: await runTool(call.function.name, call.function.arguments) });
+      messages.push({
+        role: 'tool',
+        content: (await runCalendarTool(call.function.name, call.function.arguments)) ?? (await runTool(call.function.name, call.function.arguments)),
+      });
     }
   }
   throw new Error('Zu viele Werkzeugaufrufe in Folge');

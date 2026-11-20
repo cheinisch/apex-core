@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { ProfileDoc, TelegramStatus, VaneStatus } from '../lib/types';
+import type { NextcloudStatus, ProfileDoc, TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
 import { TelegramSettingsModal, type TelegramFeedback } from '../components/TelegramSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
+import { NextcloudSettingsModal } from '../components/NextcloudSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated } from '../lib/settings';
 
 export function Settings() {
@@ -17,6 +18,14 @@ export function Settings() {
   const [vanePort, setVanePort] = useState(s.vanePort);
   const [vaneStatus, setVaneStatus] = useState<VaneConnStatus>({ kind: 'idle' });
   const [vaneInfo, setVaneInfo] = useState<VaneStatus | null>(null);
+  const [ncOpen, setNcOpen] = useState(false);
+  const [nc, setNc] = useState<NextcloudStatus>({ configured: false, url: '', username: '' });
+  const loadNc = useCallback(() => {
+    void api.nextcloud().then(setNc);
+  }, []);
+  useEffect(() => {
+    loadNc();
+  }, [loadNc]);
   const [profile, setProfile] = useState<ProfileDoc>({ exists: false, content: '', updatedAt: null });
   const [profileText, setProfileText] = useState('');
   const [profileStatus, setProfileStatus] = useState('');
@@ -237,6 +246,16 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setTgOpen(true)}>Einstellungen</button>
         </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <div className="label">Nextcloud (Termine &amp; Aufgaben)</div>
+            <div className={`status small ${nc.configured ? 'ok' : ''}`}>
+              {nc.configured ? `Verbunden als ${nc.username} · ${nc.url}` : 'noch nicht gesetzt'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setNcOpen(true)}>Einstellungen</button>
+        </div>
       </section>
 
       <section className="narrow">
@@ -345,6 +364,12 @@ export function Settings() {
         info={vaneInfo}
         onSelect={selectVaneModel}
         onReset={resetVaneModels}
+      />
+      <NextcloudSettingsModal
+        open={ncOpen}
+        onClose={() => setNcOpen(false)}
+        status={nc}
+        onChanged={loadNc}
       />
       <TelegramSettingsModal
         open={tgOpen}

@@ -27,6 +27,8 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings; tasks nur noch Altbestand)
   src/taskStore.ts    Aufgaben als YAML-Dateien unter `data/tasks/<ID>.yml`, inkl. Prüfung von Abläufen
   src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
+  src/nextcloud.ts    Nextcloud über CalDAV (tsdav/ical.js): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zugangsdaten in `settings` (id `nextcloud`)
+  src/calendarTools.ts Werkzeuge des Termin- und Aufgaben-Agenten (list_events, create_event, list_tasks, create_task, complete_task)
   src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
   src/memoryAgent.ts  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
@@ -96,6 +98,10 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/memories`                      | `{title, content, tags?}` → `Memory`   |
 | PATCH   | `/memories/:id`                  | `{title?, content?, tags?}` → `Memory` |
 | DELETE  | `/memories/:id`                  | `204`                                  |
+| GET     | `/nextcloud`                     | `{configured, url, username}` – ohne Passwort |
+| POST    | `/nextcloud`                     | `{url, username, password}` → Status + `calendars`; prüft die Zugangsdaten bei Nextcloud, speichert nur bei Erfolg; 400 bei Eingabefehlern, 502 sonst |
+| POST    | `/nextcloud/test`                | prüft die gespeicherten Zugangsdaten → `{ok, calendars}`; 502 bei Fehler |
+| DELETE  | `/nextcloud`                     | `204`; entfernt die Zugangsdaten |
 | GET     | `/profile`                       | `ProfileDoc` `{exists, content, updatedAt}` (Wissen über mich) |
 | POST    | `/profile/assist`                | `{message, history?}` → `{reply, content}`; `content` ist ein Vorschlag (oder `null`), gespeichert wird erst per PUT; 502 bei Modellfehler |
 | PUT     | `/profile`                       | `{content}` → `ProfileDoc`; leerer Text entfernt die Datei; 400 bei Nicht-Text oder mehr als 20 000 Zeichen |
@@ -182,6 +188,8 @@ Erinnerungen („Wissen“-Ansicht) werden vollständig im Core verwaltet (anleg
 eine YAML-Datei je Eintrag unter `data/memory/<ID>.yml` (`core/src/memoryStore.ts`, Bind-Mount `./data/memory`). Altbestände
 aus der früheren Tabelle `memories` werden beim Start einmalig übernommen (`routes/memories.ts`). Ohne Core nur für die
 laufende Sitzung im Speicher.
+
+Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Termin- und Aufgaben-Agent (`calendar`, Chat-Werkzeug `ask_calendar_agent`) nutzt die Werkzeuge aus `core/src/calendarTools.ts`. Zeitangaben ohne Zeitzone gelten als Ortszeit Berlin. Wiederkehrende Termine erscheinen nur mit ihrem ersten Termin.
 
 „Wissen über mich“ ist eine Markdown-Datei `data/profile.md` (`core/src/profileStore.ts`, Route `routes/profile.ts`), die in den Einstellungen unter „Wissen“ bearbeitet wird. Ist „Wissen über mich im Chat verwenden“ an (`settings.useProfile`, Vorgabe an), hängt `routes/chat.ts` den Inhalt, auf 6 000 Zeichen gekürzt, an den Systemprompt.
 
