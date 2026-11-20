@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Memory, SystemInfo, Task, Weather } from './types';
+import type { ActivityEvent, Agent, Memory, SystemInfo, Task, TelegramStatus, Weather } from './types';
 
 export const agents: Agent[] = [
   { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge', status: 'idle', model: '', lastRun: null },
@@ -8,6 +8,8 @@ export const agents: Agent[] = [
   { id: 'stocks', name: 'Aktien', role: 'Aktienkurse (Stooq)', status: 'idle', model: '', lastRun: null },
   { id: 'news', name: 'Nachrichten', role: 'Meldungen aus RSS- und Atom-Feeds', status: 'idle', model: '', lastRun: null },
 ];
+
+export const telegram: TelegramStatus = { configured: false, chatId: null, botName: null };
 
 export const tasks: Task[] = [
   { id: 't1', time: '19:30', title: 'Feuerwehr', meta: 'Termin · Privat', done: false },
