@@ -266,9 +266,9 @@ export const api = {
   /** Geführter Modus: erste Frage. */
   profileInterviewStart: () => coreJson<ProfileInterviewStep>('/profile/interview/start', { method: 'POST' }),
 
-  /** Geführter Modus: Antwort zur Frage `step` (null = übersprungen); liefert die nächste Frage und ggf. die neue Fassung. */
-  profileInterviewAnswer: (step: number, answer: string | null, draft: string) =>
-    coreJson<ProfileInterviewStep>('/profile/interview/answer', { method: 'POST', body: JSON.stringify({ step, answer, draft }) }),
+  /** Geführter Modus: Antwort zur aktuellen Frage (null = übersprungen); liefert die nächste Frage und ggf. die neue Fassung. */
+  profileInterviewAnswer: (input: { step: number; title: string; question: string; answer: string | null; draft: string; asked: string[] }) =>
+    coreJson<ProfileInterviewStep>('/profile/interview/answer', { method: 'POST', body: JSON.stringify(input) }),
 
   profileAssist: (message: string, history: { role: 'user' | 'assistant'; content: string }[]) =>
     coreJson<ProfileAssistReply>('/profile/assist', { method: 'POST', body: JSON.stringify({ message, history }) }),

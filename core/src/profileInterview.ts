@@ -2,48 +2,59 @@ import { askModel } from './profileAssistant.js';
 import { MAX_PROFILE } from './profileStore.js';
 
 /*
- * Geführter Modus für „Wissen über mich“: Der Core stellt feste Fragen aus dieser Liste, nacheinander.
- * Antworten werden vom Modell in die Markdown-Datei eingearbeitet. Gespeichert wird nichts hier –
- * der Nutzer übernimmt die Fassung selbst mit „Speichern“. Der Zustand (Schritt, Entwurf) liegt beim Dashboard.
+ * Geführter Modus für „Wissen über mich“.
+ * Zuerst feste Grundfragen (Name, Geburtsdatum, …), danach schlägt das Modell bis zu MAX_DYNAMIC weitere
+ * Fragen vor, passend zur bisherigen Datei. Antworten werden vom Modell in die Datei eingearbeitet.
+ * Gespeichert wird hier nichts. Schritt, gestellte Fragen und Entwurf liegen beim Dashboard und
+ * werden bei jeder Anfrage mitgeschickt.
  */
 
 export interface InterviewTopic {
-  id: string;
   title: string;
   question: string;
 }
 
-/** Feste Reihenfolge; bewusst ohne Gesundheit, Finanzen, Religion, Politik und ähnliche Kategorien. */
+/** Feste Grundfragen in fester Reihenfolge. */
 export const TOPICS: InterviewTopic[] = [
-  { id: 'wohnort', title: 'Wohnort', question: 'Wo wohnst du, und seit wann ungefähr?' },
-  { id: 'arbeit', title: 'Arbeit und Projekte', question: 'Was machst du beruflich, und woran arbeitest du gerade?' },
-  { id: 'interessen', title: 'Interessen', question: 'Womit beschäftigst du dich in deiner Freizeit?' },
-  { id: 'alltag', title: 'Alltag und Erreichbarkeit', question: 'Gibt es Zeiten, zu denen du nicht gestört werden möchtest, oder feste Termine, die ich kennen sollte?' },
-  { id: 'stil', title: 'Umgang mit mir', question: 'Wie soll ich mit dir reden, zum Beispiel kurz oder ausführlich, und was soll ich vermeiden?' },
+  { title: 'Name und Anrede', question: 'Wie heißt du, hast du einen Spitznamen, und soll ich dich duzen oder siezen?' },
+  { title: 'Geburtsdatum', question: 'Wann hast du Geburtstag? Tag und Monat genügen, das Jahr nur, wenn du magst.' },
+  { title: 'Wohnort', question: 'Wo wohnst du, und seit wann ungefähr?' },
+  { title: 'Arbeit und Projekte', question: 'Was machst du beruflich, und woran arbeitest du gerade?' },
+  { title: 'Interessen', question: 'Womit beschäftigst du dich in deiner Freizeit?' },
+  { title: 'Alltag und Erreichbarkeit', question: 'Gibt es Zeiten, zu denen du nicht gestört werden möchtest, oder feste Termine, die ich kennen sollte?' },
+  { title: 'Umgang mit mir', question: 'Wie soll ich mit dir reden, zum Beispiel kurz oder ausführlich, und was soll ich vermeiden?' },
 ];
 
+/** Höchstzahl der vom Modell vorgeschlagenen Zusatzfragen. */
+export const MAX_DYNAMIC = 10;
+
 export interface InterviewStep {
-  /** Index der Frage, die als Nächstes gestellt wird (bei `done` die Anzahl der Fragen). */
+  /** Schritt-Nummer dieser Frage (ab 0). */
   step: number;
-  total: number;
   title: string | null;
   question: string | null;
-  /** Neue Fassung der Datei nach der letzten Antwort, oder null, wenn nichts eingearbeitet wurde. */
+  /** Neue Fassung nach der letzten Antwort, oder null, wenn nichts eingearbeitet wurde. */
   content: string | null;
   done: boolean;
 }
 
-function stepAt(i: number, content: string | null): InterviewStep {
-  const total = TOPICS.length;
-  if (i >= total) return { step: total, total, title: null, question: null, content, done: true };
-  return { step: i, total, title: TOPICS[i].title, question: TOPICS[i].question, content, done: false };
+export interface InterviewInput {
+  step: number;
+  title: string;
+  question: string;
+  /** Antwort des Nutzers; null = übersprungen. */
+  answer: string | null;
+  /** Aktuelle Fassung der Datei im Editor. */
+  draft: string;
+  /** Alle bisher gestellten Fragen (gegen Wiederholungen). */
+  asked: string[];
 }
 
 export function startInterview(): InterviewStep {
-  return stepAt(0, null);
+  return { step: 0, title: TOPICS[0].title, question: TOPICS[0].question, content: null, done: false };
 }
 
-const RULES = [
+const RULES_MERGE = [
   'Du pflegst die Datei „Wissen über mich“. Du nimmst die Antwort des Nutzers zu genau einem Thema in die Datei auf.',
   'Übernimm nur, was der Nutzer ausdrücklich sagt. Erfinde nichts und ergänze keine Vermutungen.',
   'Nimm NICHT auf: Gesundheit, Medikamente, Religion, politische Ansichten, sexuelle Orientierung, Herkunft oder Ethnie, Finanzstand, Ausweis-, Konto- oder Kartennummern, Passwörter, Tokens, Zugangsdaten und Angaben über andere Personen.',
@@ -52,22 +63,71 @@ const RULES = [
   'Antworte ausschließlich mit JSON im Format {"content": "vollständige neue Fassung der Datei"}.',
 ].join('\n');
 
-/** Antwort des Nutzers zum Schritt `step` einarbeiten; ohne Antwort (übersprungen) bleibt der Entwurf unverändert. */
-export async function answerInterview(step: number, answer: string | null, draft: string): Promise<InterviewStep> {
-  const topic = TOPICS[step];
-  if (!topic) throw new Error('Ungültiger Schritt');
+const RULES_NEXT = [
+  'Du führst ein Interview, um die Datei „Wissen über mich“ sinnvoll zu ergänzen.',
+  'Schlage genau eine neue, konkrete Frage auf Deutsch vor, die zur bisherigen Datei passt und noch nicht gestellt wurde.',
+  'Frage nicht nach Gesundheit, Medikamenten, Religion, politischen Ansichten, sexueller Orientierung, Herkunft, Finanzen, Zugangsdaten oder anderen Personen.',
+  'Ist nichts Sinnvolles mehr zu fragen, antworte mit {"done": true}.',
+  'Antworte ausschließlich mit JSON: {"title": "kurzer Abschnittstitel", "question": "die Frage"} oder {"done": true}.',
+].join('\n');
+
+/** Antwort zur aktuellen Frage einarbeiten und die nächste Frage bestimmen. */
+export async function answerInterview(input: InterviewInput): Promise<InterviewStep> {
+  let draft = input.draft;
   let content: string | null = null;
-  if (answer && answer.trim()) {
-    const system = [RULES, `Thema: ${topic.title}`].join('\n\n');
-    const user = [
-      `Aktuelle Datei:\n${draft.trim() ? draft : '(noch leer)'}`,
-      `Frage: ${topic.question}`,
-      `Antwort des Nutzers: ${answer.trim()}`,
-    ].join('\n\n');
-    const raw = await askModel(system, [{ role: 'user', content: user }]);
-    content = parseContent(raw);
+  if (input.answer && input.answer.trim()) {
+    content = await merge(input.title, input.question, input.answer.trim(), draft);
+    draft = content;
   }
-  return stepAt(step + 1, content);
+
+  const next = input.step + 1;
+  if (next < TOPICS.length) {
+    return { step: next, title: TOPICS[next].title, question: TOPICS[next].question, content, done: false };
+  }
+  if (next >= TOPICS.length + MAX_DYNAMIC) return finished(next, content);
+
+  const proposal = await proposeNext(draft, input.asked).catch((err) => {
+    console.warn(`Geführter Modus: keine weitere Frage (${(err as Error).message})`);
+    return null;
+  });
+  if (!proposal) return finished(next, content);
+  return { step: next, title: proposal.title, question: proposal.question, content, done: false };
+}
+
+function finished(step: number, content: string | null): InterviewStep {
+  return { step, title: null, question: null, content, done: true };
+}
+
+async function merge(title: string, question: string, answer: string, draft: string): Promise<string> {
+  const system = [RULES_MERGE, `Thema: ${title}`].join('\n\n');
+  const user = [
+    `Aktuelle Datei:\n${draft.trim() ? draft : '(noch leer)'}`,
+    `Frage: ${question}`,
+    `Antwort des Nutzers: ${answer}`,
+  ].join('\n\n');
+  const raw = await askModel(system, [{ role: 'user', content: user }]);
+  return parseContent(raw);
+}
+
+async function proposeNext(draft: string, asked: string[]): Promise<{ title: string; question: string } | null> {
+  const user = [
+    `Aktuelle Datei:\n${draft.trim() ? draft : '(noch leer)'}`,
+    `Bereits gestellte Fragen:\n${asked.length ? asked.map((q) => `- ${q}`).join('\n') : '(keine)'}`,
+  ].join('\n\n');
+  const raw = await askModel(RULES_NEXT, [{ role: 'user', content: user }]);
+  let data: Record<string, unknown>;
+  try {
+    data = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    throw new Error('Die Antwort des Modells war kein lesbares JSON.');
+  }
+  if (data.done === true) return null;
+  const title = typeof data.title === 'string' ? data.title.trim().slice(0, 80) : '';
+  const question = typeof data.question === 'string' ? data.question.trim().slice(0, 300) : '';
+  if (!title || !question) return null;
+  const lower = question.toLocaleLowerCase('de-DE');
+  if (asked.some((q) => q.toLocaleLowerCase('de-DE') === lower)) return null;
+  return { title, question };
 }
 
 function parseContent(raw: string): string {

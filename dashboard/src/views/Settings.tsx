@@ -46,13 +46,14 @@ export function Settings() {
     });
   }, []);
   const profileDirty = profileText !== profile.content;
-  const [interview, setInterview] = useState<ProfileInterviewStep | null>(null);
+  const [interview, setInterview] = useState<(ProfileInterviewStep & { asked: string[] }) | null>(null);
   const [interviewAnswer, setInterviewAnswer] = useState('');
   const [interviewBusy, setInterviewBusy] = useState(false);
   async function startProfileInterview() {
     setInterviewAnswer('');
     try {
-      setInterview(await api.profileInterviewStart());
+      const r = await api.profileInterviewStart();
+      setInterview({ ...r, asked: r.question ? [r.question] : [] });
     } catch (err) {
       setProfileStatus(`Fehler: ${(err as Error).message}`);
     }
@@ -61,12 +62,19 @@ export function Settings() {
     if (!interview || interview.done || interviewBusy) return;
     setInterviewBusy(true);
     try {
-      const r = await api.profileInterviewAnswer(interview.step, skip ? null : interviewAnswer, profileText);
+      const r = await api.profileInterviewAnswer({
+        step: interview.step,
+        title: interview.title ?? '',
+        question: interview.question ?? '',
+        answer: skip ? null : interviewAnswer,
+        draft: profileText,
+        asked: interview.asked,
+      });
       if (r.content !== null) {
         setProfileText(r.content);
         setProfileStatus('Vorschlag im Editor übernommen – noch nicht gespeichert.');
       }
-      setInterview(r);
+      setInterview({ ...r, asked: r.question && !r.done ? [...interview.asked, r.question] : interview.asked });
       setInterviewAnswer('');
     } catch (err) {
       setProfileStatus(`Fehler: ${(err as Error).message}`);
@@ -360,7 +368,7 @@ export function Settings() {
             )}
             {interview && !interview.done && (
               <div className="assist">
-                <div className="label">Frage {interview.step + 1} von {interview.total} · {interview.title}</div>
+                <div className="label">Frage {interview.step + 1} · {interview.title}</div>
                 <div className="status small">{interview.question}</div>
                 <textarea
                   rows={3}
