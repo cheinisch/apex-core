@@ -5,6 +5,7 @@
 import type { ToolDef } from './ollama.js';
 import { readSettings } from './settingsStore.js';
 import { beginRun } from './agentStatus.js';
+import { runCodeAgent } from './agents/code.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
@@ -64,6 +65,23 @@ export const TOOLS: ToolDef[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'write_code',
+      description:
+        'Code für eine Aufgabe schreiben lassen (Skript, HTML-Seite, Funktion, Konfiguration). Der Code wird dem Nutzer ' +
+        'direkt im Chat gezeigt. Nur aufrufen, wenn der Nutzer ausdrücklich Code, ein Skript oder eine Datei schreiben lassen will.',
+      parameters: {
+        type: 'object',
+        properties: {
+          task: { type: 'string', description: 'Genaue Aufgabe mit allen Anforderungen aus der Nutzerfrage' },
+          language: { type: 'string', description: 'Zielsprache, z. B. "html", "javascript", "python", "php", "css"' },
+        },
+        required: ['task'],
+      },
+    },
+  },
 ];
 
 interface GeoHit { displayName: string; lat: number; lon: number }
@@ -117,6 +135,25 @@ export function vaneUrl(): string | undefined {
 
 const geocode = (q: string) => toolsGet<GeoHit>(`/geocode?q=${encodeURIComponent(q)}`);
 
+/**
+ * Startet den Programmier-Agenten. Der Code geht als Markdown zurück an den Chat (`markdown`); das Modell
+ * bekommt nur eine Bestätigung, damit es den Code nicht noch einmal ausschreibt.
+ */
+export async function writeCode(args: Record<string, unknown>): Promise<{ forModel: string; markdown?: string }> {
+  const task = String(args.task ?? '').trim();
+  if (!task) return { forModel: JSON.stringify({ error: 'keine Aufgabe angegeben' }) };
+  const language = typeof args.language === 'string' && args.language.trim() ? args.language.trim() : undefined;
+  try {
+    const out = await runCodeAgent(task, language);
+    return {
+      forModel: JSON.stringify({ status: 'ok', hinweis: 'Der Code steht bereits im Chat. Wiederhole ihn nicht, fasse nur kurz zusammen.' }),
+      markdown: out.answer,
+    };
+  } catch (e) {
+    return { forModel: JSON.stringify({ error: (e as Error).message }) };
+  }
+}
+
 /** Führt einen vom Modell angeforderten Werkzeugaufruf aus; das Ergebnis (JSON-Text) geht zurück ans Modell. */
 export async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
   try {
@@ -155,6 +192,8 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
           throw e;
         }
       }
+      case 'write_code':
+        return (await writeCode(args)).forModel;
       default:
         return JSON.stringify({ error: `unbekanntes Werkzeug "${name}"` });
     }
