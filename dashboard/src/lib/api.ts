@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage } from './types';
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -289,6 +289,26 @@ export const api = {
     const i = mock.memories.findIndex((m) => m.id === id);
     if (i >= 0) mock.memories.splice(i, 1);
   },
+
+  // --- Postfach (IMAP, nur lesend; Zugangsdaten verschlüsselt im Core) ---
+
+  mailStatus: () =>
+    get<MailStatus>('/mail', () => ({ configured: false, keyMissing: false, host: '', port: 993, ssl: true, username: '' })),
+
+  /** Prüft die Zugangsdaten am Postfach und speichert sie nur bei Erfolg. Wirft bei Fehlern. */
+  connectMail: (input: { host: string; port: number; ssl: boolean; username: string; password: string }) =>
+    coreJson<MailStatus & { folders: string[] }>('/mail', { method: 'POST', body: JSON.stringify(input) }),
+
+  async disconnectMail(): Promise<void> {
+    if (FORCE_MOCK) return;
+    await fetch(`${BASE}/mail`, { method: 'DELETE' });
+  },
+
+  /** Neueste Nachrichten im Posteingang. Wirft bei Fehlern (z. B. nicht verbunden). */
+  mailMessages: () => coreJson<MailSummary[]>('/mail/messages'),
+
+  /** Eine Nachricht als Klartext. */
+  mailMessage: (uid: number) => coreJson<MailMessage>(`/mail/messages/${uid}`),
 
   // --- Projekte (SQLite-Index und YAML-Beschreibung im Core) ---
 

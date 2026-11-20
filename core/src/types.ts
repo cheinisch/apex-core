@@ -75,3 +75,31 @@ export interface WeatherCardData {
   hours: { time: string; tempC: number; summary: string; precipMm: number | null }[];
   days: { date: string; minC: number; maxC: number; summary: string; precipMm: number }[];
 }
+
+export interface MailStatus {
+  configured: boolean;
+  /** true, wenn APEX_SECRET_KEY im Core fehlt (dann wird nichts gespeichert). */
+  keyMissing: boolean;
+  host: string;
+  port: number;
+  ssl: boolean;
+  username: string;
+}
+
+export interface MailSummary {
+  uid: number;
+  from: string;
+  subject: string;
+  date: string;
+  unseen: boolean;
+}
+
+export interface MailMessage {
+  uid: number;
+  folder: string;
+  from: string;
+  subject: string;
+  date: string;
+  body: string;
+  truncated: boolean;
+}

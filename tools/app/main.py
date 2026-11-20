@@ -22,6 +22,7 @@ from .caldav_client import (
 from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
+from .mail_client import MailError, list_folders, list_messages, read_message
 from .news import fetch_news
 from .planner import router as planner_router
 from .route_agent import Services, run_route_agent
@@ -317,3 +318,45 @@ def caldav_task_create(body: TaskCreateIn) -> dict:
 def caldav_task_complete(body: TaskCompleteIn) -> dict:
     tz = _zone(body.tz)
     return {"completed": _caldav(complete_task, body.cfg.model_dump(), body.uid, tz)}
+
+
+class MailCfg(BaseModel):
+    host: str = Field(..., min_length=1, max_length=255)
+    port: int = Field(993, ge=1, le=65535)
+    ssl: bool = True
+    username: str = Field(..., min_length=1, max_length=255)
+    password: str = Field(..., min_length=1, max_length=500)
+
+
+class MailListIn(BaseModel):
+    cfg: MailCfg
+    folder: str = Field("INBOX", min_length=1, max_length=200)
+    limit: int = Field(20, ge=1, le=50)
+
+
+class MailReadIn(BaseModel):
+    cfg: MailCfg
+    folder: str = Field("INBOX", min_length=1, max_length=200)
+    uid: int = Field(..., ge=1)
+
+
+def _mail(fn, *args):
+    try:
+        return fn(*args)
+    except MailError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/mail/verify")
+def mail_verify(body: MailCfg) -> dict:
+    return {"folders": _mail(list_folders, body.model_dump())}
+
+
+@app.post("/mail/messages")
+def mail_messages(body: MailListIn) -> dict:
+    return {"messages": _mail(list_messages, body.cfg.model_dump(), body.folder, body.limit)}
+
+
+@app.post("/mail/message")
+def mail_message(body: MailReadIn) -> dict:
+    return _mail(read_message, body.cfg.model_dump(), body.folder, body.uid)

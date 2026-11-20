@@ -446,3 +446,7 @@ button.check { padding: 0; background: none; cursor: pointer; }
 /* Projektzuordnung in Chat und Erinnerungen */
 .chat-project, .mem-project { font-size: 12px; }
 .chat-project { width: 100%; margin: 8px 0; }
+
+/* Postfach */
+.mail-item { width: 100%; text-align: left; cursor: pointer; }
+.mail-body { white-space: pre-wrap; font: inherit; line-height: 1.5; max-height: 60vh; overflow: auto; margin: 0; }

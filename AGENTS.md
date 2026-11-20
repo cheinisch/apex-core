@@ -35,6 +35,8 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/projectStore.ts Projekte: Index in SQLite (Tabellen `projects`, `project_tasks`, Spalte `conversations.project_id`), Beschreibung als YAML unter `data/projects/<ID>.yml`; Fortschritt wird beim Abruf aus den Aufgaben berechnet
   src/plannerClient.ts Zugriff des Cores auf den Aufgabenplaner im Tools-Dienst (Liste lesen, Aufgabe anlegen)
   src/routes/projects.ts Routen `/projects*` (Liste, Detail, Anlegen, Ändern, Löschen, Aufgaben verknüpfen)
+  src/mail.ts         Postfach (IMAP): Zugangsdaten AES-256-GCM verschlüsselt in `settings` (id `mail`), Schlüssel aus `APEX_SECRET_KEY`; Lesen über `tools/` (`/mail/*`)
+  src/routes/mail.ts  Routen `/mail*`: Status, Verbinden (prüft vor dem Speichern), Trennen, Nachrichten lesen
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
   src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt
@@ -58,6 +60,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/routing.py      Routenplanung über OSRM (Standard öffentlicher Demo-Server, nur driving) oder Valhalla (`provider=valhalla`, Kostenmodelle auto/bicycle/pedestrian); `GET /route?from_lat=&from_lon=&to_lat=&to_lon=&provider=&routing_url=&profile=` → `{distanceKm, durationMin, profile, provider}`, 404 ohne Route
   app/route_agent.py  Routen-Agent (Python): Ollama-Schleife mit Werkzeug `get_route` (Geocoder + Routing-Anbieter aus `Services`); `POST /agents/route` mit `{query, ollama_url, model, timezone, routing_provider?, routing_url?, geocoder_provider?, geocoder_url?, profile?, origin_lat?, origin_lon?}` (Standort optional, nur für diese Anfrage) → `{answer, model}`
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
+  app/mail_client.py  Postfach per IMAP, nur lesend (SELECT readonly, BODY.PEEK): Ordner, neueste Nachrichten, Klartext (gekürzt); `POST /mail/verify`, `/mail/messages`, `/mail/message`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
 apex                   CLI (Python-Stdlib, ausführbar): Compose-Wrapper + Tools + Terminal-Chat, siehe unten
@@ -150,6 +153,12 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | DELETE  | `/projects/:id`                  | `204`; löscht die Verknüpfungen und die YAML-Datei, nicht die Aufgaben |
 | POST    | `/projects/:id/tasks/:taskId`    | Aufgabe mit dem Projekt verknüpfen → `Project`; 404 wenn die Aufgabe fehlt |
 | DELETE  | `/projects/:id/tasks/:taskId`    | Verknüpfung lösen → `Project` |
+| GET     | `/mail`                          | `MailStatus` `{configured, keyMissing, host, port, ssl, username}` – ohne Passwort |
+| POST    | `/mail`                          | `{host, port, ssl, username, password}` → `MailStatus` + `folders`; prüft am Server, speichert nur bei Erfolg; 400 bei Eingabe, 503 ohne `APEX_SECRET_KEY`, 502 sonst |
+| POST    | `/mail/test`                     | prüft die gespeicherten Zugangsdaten → `{ok, folders}`; 400 ohne Verbindung, 502 bei Fehler |
+| DELETE  | `/mail`                          | `204`; entfernt die Zugangsdaten |
+| GET     | `/mail/messages?folder=&limit=`  | `MailSummary[]` (neueste zuerst; Standard INBOX, Limit 20, max. 50); 400 ohne Verbindung, 502 sonst |
+| GET     | `/mail/messages/:uid?folder=`    | `MailMessage` mit Klartext (max. 8 000 Zeichen); Nachricht bleibt ungelesen |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -206,6 +215,8 @@ Erinnerungen („Wissen“-Ansicht) werden vollständig im Core verwaltet (anleg
 eine YAML-Datei je Eintrag unter `data/memory/<ID>.yml` (`core/src/memoryStore.ts`, Bind-Mount `./data/memory`). Altbestände
 aus der früheren Tabelle `memories` werden beim Start einmalig übernommen (`routes/memories.ts`). Ohne Core nur für die
 laufende Sitzung im Speicher.
+
+Postfach-Zugangsdaten (Server, Port, Benutzer, Passwort) liegen in der Zeile `mail` der Tabelle `settings`, AES-256-GCM verschlüsselt (`core/src/mail.ts`). Der Schlüssel kommt aus `APEX_SECRET_KEY` (in `.env`, von `docker-compose.yml` an den Core weitergereicht), nie aus der Datenbank. Ohne Schlüssel wird nichts gespeichert. Geht der Schlüssel verloren, sind die gespeicherten Zugangsdaten unbrauchbar und müssen neu eingegeben werden. Der Python-Dienst speichert nichts; er bekommt die Zugangsdaten pro Anfrage.
 
 Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Termin- und Aufgaben-Agent (`calendar`, Chat-Werkzeug `ask_calendar_agent`) nutzt die Werkzeuge aus `core/src/calendarTools.ts`; die CalDAV-Arbeit macht der Python-Dienst `tools/app/caldav_client.py` über die internen Routen `POST /caldav/verify`, `/caldav/events`, `/caldav/events/create`, `/caldav/tasks`, `/caldav/tasks/create` und `/caldav/tasks/complete` (Zugangsdaten und Zeitzone pro Anfrage, nichts gespeichert). Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.ts`). Wiederkehrende Termine erscheinen nur mit ihrem ersten Termin.
 

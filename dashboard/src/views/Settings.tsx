@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { NextcloudStatus, ProfileDoc, TelegramStatus, VaneStatus } from '../lib/types';
+import type { MailStatus, NextcloudStatus, ProfileDoc, TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
@@ -8,6 +8,7 @@ import { TelegramSettingsModal, type TelegramFeedback } from '../components/Tele
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { NextcloudSettingsModal } from '../components/NextcloudSettingsModal';
 import { RoutingSettingsModal, GeocoderSettingsModal } from '../components/RoutingSettingsModal';
+import { MailSettingsModal } from '../components/MailSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated, type Settings } from '../lib/settings';
 
 /** Alle IANA-Zeitzonen des Browsers; fällt auf eine kurze Liste zurück, falls die Browser-Funktion fehlt. */
@@ -30,6 +31,7 @@ export function Settings() {
   const [nc, setNc] = useState<NextcloudStatus>({ configured: false, url: '', username: '' });
   const loadNc = useCallback(() => {
     void api.nextcloud().then(setNc);
+    void api.mailStatus().then(setMail);
   }, []);
   useEffect(() => {
     loadNc();
@@ -93,6 +95,8 @@ export function Settings() {
   const [modalOpen, setModalOpen] = useState(false);
   const [vaneOpen, setVaneOpen] = useState(false);
   const [routingOpen, setRoutingOpen] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);
+  const [mail, setMail] = useState<MailStatus>({ configured: false, keyMissing: false, host: '', port: 993, ssl: true, username: '' });
   const [geocoderOpen, setGeocoderOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [tgOpen, setTgOpen] = useState(false);
@@ -269,6 +273,16 @@ export function Settings() {
 
         <div className="field settings-summary">
           <div className="grow">
+            <div className="label">Postfach (IMAP, nur lesen)</div>
+            <div className={`status small ${mail.configured ? 'ok' : ''}`}>
+              {mail.configured ? `${mail.username} · ${mail.host}:${mail.port}` : 'noch nicht gesetzt'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setMailOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
             <div className="label">Routen-Dienst</div>
             <div className="status small">
               {s.routingProvider === 'osrm' ? 'OSRM' : 'Valhalla'}
@@ -407,6 +421,7 @@ export function Settings() {
         onSelectModel={(name) => saveSettings({ model: name })}
         onToggleAvailable={toggleAvailable}
       />
+      <MailSettingsModal open={mailOpen} onClose={() => setMailOpen(false)} status={mail} onChanged={() => void api.mailStatus().then(setMail)} />
       <RoutingSettingsModal open={routingOpen} onClose={() => setRoutingOpen(false)} s={s} />
       <GeocoderSettingsModal open={geocoderOpen} onClose={() => setGeocoderOpen(false)} s={s} />
       <VaneSettingsModal
