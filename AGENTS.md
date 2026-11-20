@@ -19,7 +19,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/ollama.ts   Typen rund um Ollama (Modelle, Zustand); Zugriffe laufen über den Core
   src/lib/modelStatus.ts Zustand des Chat-Modells aus dem Core (/ollama/status), Punkt-Logik
   src/lib/useChat.ts  Chat-Anzeige für das Übersichts-Widget und die /chat-Seite: hängt sich an /chat/:id/stream
-  src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, System-Prompt), gespeichert im Core (/settings)
+  src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings)
@@ -123,7 +123,7 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   `VOLUME ["/data"]` fest) – `docker compose up -d --build`, ein Image-Update oder `restart` lassen die SQLite-Datei
   unangetastet; nur ein `docker compose down -v` (mit `-v`/`--volumes`) löscht sie. Neue persistente Core-Daten
   gehören also unter `/data`, nie ins Container-Dateisystem daneben.
-- Dashboard-Einstellungen (Ollama-Adresse, Modell, Standort, System-Prompt) liegen seit `GET`/`PATCH /settings`
+- Dashboard-Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt) liegen seit `GET`/`PATCH /settings`
   ebenfalls in dieser SQLite-Datei (Tabelle `settings`, eine Zeile mit `id='app'` und dem Einstellungs-Objekt als
   JSON in `data`) statt im Browser – bewusst so, damit sie einen anderen Browser, ein anderes Gerät oder ein
   geleertes Profil überleben. `dashboard/src/lib/settings.ts` lädt sie beim Start per `GET /settings` nach
@@ -248,7 +248,9 @@ Core (`core/src/`):
 - `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`. Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
-  `APEX_VANE_URL` gehört zum Dienst `apex-tools`; Modelle werden über `GET /api/providers` per Name aufgelöst
+  Die Adresse kommt aus den Einstellungen (`vaneHost` + `vanePort`, IP und Port, im Dashboard unter „Einstellungen“ gesetzt,
+  in der SQLite-Datenbank gespeichert); der Core reicht sie als `vane_url` mit. Ohne Eintrag gilt `APEX_VANE_URL` am Dienst
+  `apex-tools`. Modelle werden über `GET /api/providers` per Name aufgelöst
   (`APEX_VANE_CHAT_PROVIDER`/`APEX_VANE_CHAT_MODEL`, `APEX_VANE_EMBED_PROVIDER`/`APEX_VANE_EMBED_MODEL`).
 
 Dashboard (`dashboard/src/`):
