@@ -7,6 +7,7 @@ import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettin
 import { TelegramSettingsModal, type TelegramFeedback } from '../components/TelegramSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { NextcloudSettingsModal } from '../components/NextcloudSettingsModal';
+import { RoutingSettingsModal, GeocoderSettingsModal } from '../components/RoutingSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated, type Settings } from '../lib/settings';
 
 /** Alle IANA-Zeitzonen des Browsers; fällt auf eine kurze Liste zurück, falls die Browser-Funktion fehlt. */
@@ -91,6 +92,8 @@ export function Settings() {
   const [status, setStatus] = useState<OllamaStatus>({ kind: 'idle' });
   const [modalOpen, setModalOpen] = useState(false);
   const [vaneOpen, setVaneOpen] = useState(false);
+  const [routingOpen, setRoutingOpen] = useState(false);
+  const [geocoderOpen, setGeocoderOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [tgOpen, setTgOpen] = useState(false);
   const [tgStatus, setTgStatus] = useState<TelegramStatus>({ configured: false, chatId: null, botName: null });
@@ -264,7 +267,26 @@ export function Settings() {
           <button type="button" className="btn" onClick={() => setNcOpen(true)}>Einstellungen</button>
         </div>
 
-        <RoutingSettings s={s} />
+        <div className="field settings-summary">
+          <div className="grow">
+            <div className="label">Routen-Dienst</div>
+            <div className="status small">
+              {s.routingProvider === 'osrm' ? 'OSRM' : 'Valhalla'}
+              {s.routingUrl ? ` · ${s.routingUrl}` : ' · öffentlicher Demo-Server'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setRoutingOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <div className="label">Geocoder</div>
+            <div className="status small">
+              {s.geocoderProvider === 'photon' ? `Photon${s.geocoderUrl ? ` · ${s.geocoderUrl}` : ''}` : 'Nominatim (OpenStreetMap)'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setGeocoderOpen(true)}>Einstellungen</button>
+        </div>
       </section>
 
       <section className="narrow">
@@ -385,6 +407,8 @@ export function Settings() {
         onSelectModel={(name) => saveSettings({ model: name })}
         onToggleAvailable={toggleAvailable}
       />
+      <RoutingSettingsModal open={routingOpen} onClose={() => setRoutingOpen(false)} s={s} />
+      <GeocoderSettingsModal open={geocoderOpen} onClose={() => setGeocoderOpen(false)} s={s} />
       <VaneSettingsModal
         open={vaneOpen}
         onClose={() => setVaneOpen(false)}
@@ -415,74 +439,5 @@ export function Settings() {
       />
       <LocationSettingsModal open={locationOpen} onClose={() => setLocationOpen(false)} />
     </div>
-  );
-}
-
-/** Routen- und Geocoding-Dienste für den Routen-Agenten. Adressen speichern beim Verlassen des Feldes. */
-function RoutingSettings({ s }: { s: Settings }) {
-  const [routeUrl, setRouteUrl] = useState(s.routingUrl);
-  const [geoUrl, setGeoUrl] = useState(s.geocoderUrl);
-  useEffect(() => setRouteUrl(s.routingUrl), [s.routingUrl]);
-  useEffect(() => setGeoUrl(s.geocoderUrl), [s.geocoderUrl]);
-  const commit = (key: 'routingUrl' | 'geocoderUrl', value: string) => {
-    const v = value.trim();
-    if (v !== s[key]) void saveSettings({ [key]: v } as Partial<Settings>);
-  };
-  return (
-    <>
-      <div className="field">
-        <label className="label" htmlFor="routing-provider">Routen-Dienst</label>
-        <select
-          id="routing-provider"
-          value={s.routingProvider}
-          onChange={(e) => void saveSettings({ routingProvider: e.target.value as Settings['routingProvider'] })}
-        >
-          <option value="osrm">OSRM</option>
-          <option value="valhalla">Valhalla</option>
-        </select>
-        <input
-          id="routing-url"
-          type="url"
-          value={routeUrl}
-          placeholder={s.routingProvider === 'osrm' ? 'leer = öffentlicher Demo-Server' : 'z. B. http://valhalla:8002'}
-          onChange={(e) => setRouteUrl(e.target.value)}
-          onBlur={() => commit('routingUrl', routeUrl)}
-        />
-        <select
-          id="routing-profile"
-          aria-label="Fortbewegungsart"
-          value={s.routingProfile}
-          onChange={(e) => void saveSettings({ routingProfile: e.target.value as Settings['routingProfile'] })}
-        >
-          <option value="driving">Auto</option>
-          <option value="cycling">Fahrrad</option>
-          <option value="walking">zu Fuß</option>
-        </select>
-        <div className="hint">Der öffentliche OSRM-Demo-Server rechnet nur Auto-Routen. Für Rad und Fußweg eine eigene Instanz angeben.</div>
-      </div>
-
-      <div className="field">
-        <label className="label" htmlFor="geocoder-provider">Geocoder</label>
-        <select
-          id="geocoder-provider"
-          value={s.geocoderProvider}
-          onChange={(e) => void saveSettings({ geocoderProvider: e.target.value as Settings['geocoderProvider'] })}
-        >
-          <option value="nominatim">Nominatim (OpenStreetMap)</option>
-          <option value="photon">Photon</option>
-        </select>
-        {s.geocoderProvider === 'photon' && (
-          <input
-            id="geocoder-url"
-            type="url"
-            value={geoUrl}
-            placeholder="z. B. http://photon:2322"
-            onChange={(e) => setGeoUrl(e.target.value)}
-            onBlur={() => commit('geocoderUrl', geoUrl)}
-          />
-        )}
-        <div className="hint">Photon braucht eine eigene Instanz. Nominatim ist öffentlich und an Nutzungsbedingungen gebunden.</div>
-      </div>
-    </>
   );
 }
