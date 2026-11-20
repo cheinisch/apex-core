@@ -11,7 +11,7 @@ import { Settings } from './views/Settings';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import { useSettings } from './lib/settings';
-import type { CoreState, Weather } from './lib/types';
+import type { CoreState, Warnings, Weather } from './lib/types';
 
 const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'memory', 'system', 'settings'];
 const fromPath = (): View => {
@@ -37,6 +37,13 @@ export default function App() {
   }, [settings.homeLat, settings.homeLon, settings.homeName]);
   const weather = usePoll(loadWeather, 600000);
 
+  // Warnungen nur, wenn ein Standort gesetzt ist; die Übersicht zeigt dann nur an, wenn welche aktiv sind.
+  const loadWarnings = useCallback(async (): Promise<Warnings | null> => {
+    if (settings.homeLat == null || settings.homeLon == null) return null;
+    return api.warnings(settings.homeLat, settings.homeLon);
+  }, [settings.homeLat, settings.homeLon]);
+  const warnings = usePoll(loadWarnings, 600000);
+
   useEffect(() => {
     // "/" zeigt auf die Übersicht, bekommt aber ihre eigene, echte Adresse in der Leiste.
     if (location.pathname === '/') history.replaceState(null, '', '/dashboard');
@@ -54,7 +61,7 @@ export default function App() {
     <div className="app">
       <NavBar view={view} onChange={go} />
       {view === 'dashboard' && (
-        <Overview state={state} setState={setState} agents={agents} tasks={tasks} system={system} weather={weather} onOpenSettings={() => go('settings')} />
+        <Overview state={state} setState={setState} agents={agents} tasks={tasks} system={system} weather={weather} warnings={warnings} onOpenSettings={() => go('settings')} />
       )}
       {view === 'chat' && <ChatPage onState={setState} onOpenSettings={() => go('settings')} />}
       {view === 'agents' && <Agents agents={agents} activity={activity} />}

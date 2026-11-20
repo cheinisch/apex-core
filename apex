@@ -47,6 +47,21 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "check_warnings",
+            "description": (
+                "Aktuelle Wetterwarnungen (DWD) und Bevölkerungsschutz-Warnungen (MoWaS/KATWARN/BIWAPP/"
+                "Hochwasser) für einen Ort abfragen. Leere Liste, wenn keine Warnungen aktiv sind."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"place": {"type": "string", "description": 'Ortsname oder Adresse, z. B. "Geisenheim"'}},
+                "required": ["place"],
+            },
+        },
+    },
 ]
 
 
@@ -122,6 +137,13 @@ def run_tool(name: str, args: dict) -> str:
             if not query:
                 return json.dumps({"error": "keine Adresse angegeben"})
             return json.dumps(api_get(f"/geocode?q={urllib.parse.quote(query)}"))
+        if name == "check_warnings":
+            place = str(args.get("place", "")).strip()
+            if not place:
+                return json.dumps({"error": "kein Ort angegeben"})
+            geo = api_get(f"/geocode?q={urllib.parse.quote(place)}")
+            w = api_get(f"/warnings?lat={geo['lat']}&lon={geo['lon']}")
+            return json.dumps({"place": geo["displayName"], **w})
         return json.dumps({"error": f'unbekanntes Werkzeug "{name}"'})
     except RuntimeError as e:
         return json.dumps({"error": str(e)})
@@ -146,6 +168,26 @@ def cmd_geocode(args):
         print(f"Fehler: {e}", file=sys.stderr)
         sys.exit(1)
     print(f"{r['displayName']} -> {r['lat']}, {r['lon']}")
+
+
+def cmd_warnings(args):
+    ort = " ".join(args.ort)
+    try:
+        geo = api_get(f"/geocode?q={urllib.parse.quote(ort)}")
+        w = api_get(f"/warnings?lat={geo['lat']}&lon={geo['lon']}")
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    dwd, bund = w.get("dwd", []), w.get("bund", [])
+    if not dwd and not bund:
+        print(f"{geo['displayName']}: keine aktiven Warnungen.")
+        return
+    print(f"{geo['displayName']}:")
+    for a in dwd:
+        print(f"  [DWD/{a['severity']}] {a['headline']}")
+    for b in bund:
+        print(f"  [{b['provider']}/{b['severity']}] {b['headline']}")
 
 
 # --- Chat gegen Ollama, mit denselben Werkzeugen wie im Dashboard-Chat --------------
@@ -301,6 +343,10 @@ def main():
     s = sub.add_parser("geocode", help="Adresse in Koordinaten übersetzen")
     s.add_argument("adresse", nargs="+")
     s.set_defaults(func=cmd_geocode)
+
+    s = sub.add_parser("warnings", help="Wetter- und Bevölkerungsschutz-Warnungen für einen Ort abfragen")
+    s.add_argument("ort", nargs="+")
+    s.set_defaults(func=cmd_warnings)
 
     s = sub.add_parser("chat", help="Terminal-Chat gegen Ollama (mit Werkzeugen)")
     s.add_argument("--model", help="überschreibt APEX_MODEL")

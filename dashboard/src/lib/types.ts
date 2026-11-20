@@ -80,3 +80,29 @@ export interface GeocodeResult {
   lat: number;
   lon: number;
 }
+
+/** DWD-Wetterwarnung (Sturm, Starkregen, Frost, ...), über Bright Sky. */
+export interface WeatherAlert {
+  event: string | null;
+  severity: 'minor' | 'moderate' | 'severe' | 'extreme' | null;
+  headline: string;
+  description: string;
+  instruction: string | null;
+  onset: string | null;
+  expires: string | null;
+}
+
+/** Bevölkerungsschutz-Warnung (MoWaS, KATWARN, BIWAPP, Hochwasser-Portal), über NINA/BBK. */
+export interface BundWarning {
+  id: string | null;
+  provider: string | null;
+  severity: string | null;
+  headline: string;
+  sent: string | null;
+  onset: string | null;
+}
+
+export interface Warnings {
+  dwd: WeatherAlert[];
+  bund: BundWarning[];
+}

@@ -7,7 +7,10 @@ Wird nur intern vom Apex-Core aufgerufen (kein öffentlicher Zugriff, kein CORS 
 
 from fastapi import FastAPI, HTTPException, Query
 
+from .alerts import fetch_alerts
+from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
+from .geocoding import regionalschluessel
 from .weather import fetch_weather
 
 app = FastAPI(title="Apex Tools")
@@ -35,3 +38,22 @@ async def geocode(q: str = Query(..., min_length=2)) -> dict:
     if result is None:
         raise HTTPException(status_code=404, detail="Adresse nicht gefunden")
     return result
+
+
+@app.get("/warnings")
+async def warnings(lat: float = Query(...), lon: float = Query(...)) -> dict:
+    try:
+        dwd = await fetch_alerts(lat, lon)
+    except Exception as exc:  # DWD/Bright Sky nicht erreichbar, ...
+        raise HTTPException(status_code=502, detail=f"DWD-Warnungen nicht erreichbar: {exc}") from exc
+
+    bund: list[dict] = []
+    try:
+        ars = await regionalschluessel(lat, lon)
+        if ars:
+            bund = await fetch_bund_warnings(ars)
+    except Exception:
+        pass  # MoWaS/NINA ist ein Best-Effort-Zusatz: ohne auflösbaren Regionalschlüssel oder
+        # bei Fehler bleibt die Liste einfach leer, statt die ganze Anfrage scheitern zu lassen.
+
+    return {"dwd": dwd, "bund": bund}

@@ -9,6 +9,7 @@ import type {
   StoredMessage,
   SystemInfo,
   Task,
+  Warnings,
   Weather,
 } from './types';
 import * as mock from './mock';
@@ -80,6 +81,10 @@ export const api = {
   activity: () => get<ActivityEvent[]>('/activity', () => mock.activity),
   system: () => get<SystemInfo>('/system', mock.system),
   weather: (lat: number, lon: number) => get<Weather>(`/weather?lat=${lat}&lon=${lon}`, () => mock.weather),
+
+  /** DWD- und Bevölkerungsschutz-Warnungen für einen Ort; ohne Core/apex-tools einfach leer. */
+  warnings: (lat: number, lon: number) =>
+    get<Warnings>(`/warnings?lat=${lat}&lon=${lon}`, () => ({ dwd: [], bund: [] })),
 
   /** Adresse → Koordinaten (Nominatim/OpenStreetMap, über apex-tools). Wirft bei "nicht gefunden" oder Fehler. */
   async geocode(query: string): Promise<GeocodeResult> {

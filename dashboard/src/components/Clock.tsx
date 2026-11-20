@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
-import type { Weather } from '../lib/types';
+import type { Warnings, Weather } from '../lib/types';
 
-export function Clock({ weather }: { weather: Weather | null }) {
+const isSevere = (severity: string | null) => /severe|extreme/i.test(severity ?? '');
+
+export function Clock({ weather, warnings }: { weather: Weather | null; warnings?: Warnings | null }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 10000);
     return () => clearInterval(id);
   }, []);
+
+  const items = [
+    ...(warnings?.dwd ?? []).map((a) => ({ severity: a.severity, headline: a.headline })),
+    ...(warnings?.bund ?? []).map((b) => ({ severity: b.severity, headline: b.headline })),
+  ];
+
   return (
     <div>
       <div className="label">Apex · Agentic OS</div>
@@ -20,6 +28,16 @@ export function Clock({ weather }: { weather: Weather | null }) {
           </>
         )}
       </div>
+      {items.length > 0 && (
+        <div className="warnings">
+          {items.slice(0, 3).map((it, i) => (
+            <div key={i} className="warning">
+              <span className={`dot ${isSevere(it.severity) ? 'err' : 'warn'}`} />
+              {it.headline}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -22,13 +22,15 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories)
-  src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts)
+  src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
   Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
-tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter über DWD/Bright Sky, Geocoding über Nominatim)
-  app/main.py         FastAPI-App, Endpunkte (/healthz, /weather, /geocode)
+tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/Warnungen über DWD, Geocoding über Nominatim, Bevölkerungsschutz-Warnungen über NINA/BBK)
+  app/main.py         FastAPI-App, Endpunkte (/healthz, /weather, /geocode, /warnings)
   app/weather.py      Bright-Sky-Client, übersetzt DWD-Icon in einen deutschen Kurztext
-  app/geocoding.py    Nominatim-Client (OpenStreetMap), Adresse → {displayName, lat, lon}
+  app/alerts.py        Bright-Sky-Client für DWD-Wetterwarnungen (/alerts)
+  app/bund_warnings.py NINA/BBK-Client für MoWaS/KATWARN/BIWAPP/Hochwasser-Warnungen
+  app/geocoding.py    Nominatim-Client (OpenStreetMap): Adresse → {displayName, lat, lon}, Koordinaten → Regionalschlüssel
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
 apex                   CLI (Python-Stdlib, ausführbar): Compose-Wrapper + Tools + Terminal-Chat, siehe unten
@@ -80,6 +82,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | DELETE  | `/memories/:id`                  | `204`                                  |
 | GET     | `/weather?lat=&lon=`             | `Weather` (Core reicht an `tools/` durch) |
 | GET     | `/geocode?q=`                    | `GeocodeResult` (Core reicht an `tools/` durch, 404 wenn nichts gefunden) |
+| GET     | `/warnings?lat=&lon=`            | `Warnings` (`{dwd, bund}`, Core reicht an `tools/` durch) |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -117,11 +120,12 @@ löschen (✕, `DELETE /conversations/:id`); `src/lib/useChat.ts` hält Verlauf 
 
 `tools/` ist ein kleiner, bewusst eigenständiger Python-Dienst (FastAPI + httpx, `uvicorn`), für Werkzeuge, die
 Agenten später per Function-Calling aufrufen sollen. Aktuell Wetter (`GET /weather?lat=&lon=`, über
-[Bright Sky](https://brightsky.dev) – ein offener JSON-Wrapper um DWD-Rohdaten, kein API-Key nötig) und Geocoding
+[Bright Sky](https://brightsky.dev) – ein offener JSON-Wrapper um DWD-Rohdaten, kein API-Key nötig), Geocoding
 (`GET /geocode?q=`, über [Nominatim](https://nominatim.org)/OpenStreetMap, ebenfalls kein API-Key, aber Pflicht-
-`User-Agent`). Läuft nur intern im Docker-Netzwerk (`APEX_TOOLS_URL`, Standard `http://apex-tools:8081`); kein
-öffentlicher Port, kein CORS nötig, weil nur der Node-Core die Endpunkte anspricht (`core/src/routes/weather.ts`,
-`geocode.ts`), nicht der Browser direkt.
+`User-Agent`) und Warnungen (`GET /warnings?lat=&lon=`, `app/alerts.py` + `app/bund_warnings.py`, siehe unten).
+Läuft nur intern im Docker-Netzwerk (`APEX_TOOLS_URL`, Standard `http://apex-tools:8081`); kein öffentlicher Port,
+kein CORS nötig, weil nur der Node-Core die Endpunkte anspricht (`core/src/routes/weather.ts`, `geocode.ts`,
+`warnings.ts`), nicht der Browser direkt.
 
 Bewusste Entscheidung, hier Python statt Node zu nutzen: Der Rest des Stacks ist komplett TypeScript, aber geplante
 Agenten (siehe Projekt-Beschreibung oben, v. a. ein Gedächtnis-Agent mit echter Vektorsuche/Embeddings) brauchen
@@ -133,6 +137,25 @@ ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
 Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und eine passende Route im Core unter
 `core/src/routes/`, die nur durchreicht (Muster wie `weather.ts`) – der Browser spricht `tools/` nie direkt an.
 
+## Warnungen
+
+`GET /warnings?lat=&lon=` liefert `{dwd: WeatherAlert[], bund: BundWarning[]}`, aus zwei unabhängigen Quellen:
+
+- **`dwd`** – amtliche DWD-Wetterwarnungen (Sturm, Starkregen, Frost, Glätte, ...) über Bright Skys
+  [`/alerts`](https://brightsky.dev/docs/#get-/alerts) (`app/alerts.py`), direkt per `lat`/`lon`. Felder: `event`,
+  `severity` (`minor`/`moderate`/`severe`/`extreme`), `headline`, `description`, `instruction`, `onset`, `expires`.
+- **`bund`** – Bevölkerungsschutz-Warnungen (MoWaS, KATWARN, BIWAPP, Hochwasser-Portal LHP) über die offizielle
+  NINA/BBK-API (`https://warnung.bund.de/api31/dashboard/<ARS>.json`, `app/bund_warnings.py`). DWD-Einträge daraus
+  werden ausgefiltert (kommen granularer schon über `dwd`). Diese API braucht keinen lat/lon, sondern den
+  12-stelligen amtlichen Regionalschlüssel (ARS) der Gemeinde; den liefert `geocoding.regionalschluessel()` per
+  Nominatim-Reverse-Geocoding (`extratags=1`, Tag `de:regionalschluessel` der getroffenen Verwaltungsgrenze) –
+  trägt die getroffene OSM-Grenze den Tag nicht, bleibt `bund` einfach leer, statt die Anfrage scheitern zu lassen
+  (Best-Effort, anders als `dwd`, dessen Fehler einen echten 502 auslösen).
+
+Im Dashboard zeigt `components/Clock.tsx` eine Warnzeile nur, wenn `warnings` (aus `App.tsx`, für den
+Heimatstandort geladen) tatsächlich Einträge hat – sonst nichts, kein leerer Platzhalter. Im Chat gibt es dafür
+das Werkzeug `check_warnings` (siehe unten), in der CLI `./apex warnings <ort>`.
+
 ## CLI (`./apex`)
 
 Ausführbares Python-Skript im Repo-Root (nur Standardbibliothek, kein `pip install` nötig), eine Oberfläche für
@@ -140,13 +163,14 @@ den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
 
 - `./apex up [--build]` / `down` / `restart <dienst>` / `ps` / `logs [dienst]` / `shell <dienst>` – dünner
   Wrapper um `docker compose`, läuft im Repo-Root (`cwd=ROOT`).
-- `./apex weather <ort>` / `geocode <adresse>` – ruft dieselben Core-Routen auf wie das Dashboard
-  (`GET /geocode`, `GET /weather`), über `APEX_API_URL` (Standard `http://localhost:${CORE_PORT:-8090}`).
+- `./apex weather <ort>` / `geocode <adresse>` / `warnings <ort>` – ruft dieselben Core-Routen auf wie das
+  Dashboard (`GET /geocode`, `GET /weather`, `GET /warnings`), über `APEX_API_URL` (Standard
+  `http://localhost:${CORE_PORT:-8090}`).
 - `./apex chat` – Terminal-Chat gegen Ollama (`OLLAMA_URL` env, Pflicht; Modell über `--model` oder `APEX_MODEL`
-  env), mit denselben Werkzeugen (`get_weather`, `geocode_address`) und derselben Mehrrunden-Logik wie der
-  Dashboard-Chat (`src/lib/useChat.ts`) – bewusst dupliziert, nicht importiert, weil die CLI in Python läuft und
-  der Dashboard-Code in TypeScript/Browser-JS. Legt standardmäßig eine Unterhaltung im Core an (`POST
-  /conversations`), die dann auch unter `/chat` im Dashboard auftaucht; `--no-history` lässt das weg.
+  env), mit denselben Werkzeugen (`get_weather`, `geocode_address`, `check_warnings`) und derselben Mehrrunden-
+  Logik wie der Dashboard-Chat (`src/lib/useChat.ts`) – bewusst dupliziert, nicht importiert, weil die CLI in
+  Python läuft und der Dashboard-Code in TypeScript/Browser-JS. Legt standardmäßig eine Unterhaltung im Core an
+  (`POST /conversations`), die dann auch unter `/chat` im Dashboard auftaucht; `--no-history` lässt das weg.
 
 Da `apex-core` dafür vom Host aus erreichbar sein muss, veröffentlicht `docker-compose.yml` zusätzlich
 `${CORE_PORT:-8090}:8080` auf dem Core-Dienst – nur für CLI/Host-Werkzeuge, das Dashboard spricht intern weiter
@@ -190,9 +214,10 @@ docker-compose.yml wieder einführen – das war bewusst so entschieden.
 ### Werkzeuge im Chat (Function Calling)
 
 Das Modell kann selbst Werkzeuge aufrufen (Ollamas `tools`-Parameter, OpenAI-kompatibles Function-Calling-Format).
-Verfügbare Werkzeuge stehen in `src/lib/tools.ts` (`TOOLS`-Schema + `runTool()`); aktuell `get_weather` und
-`geocode_address`, beide über dieselben Core-Routen wie die Übersicht (`api.weather`/`api.geocode` → Core →
-`apex-tools`). `src/lib/useChat.ts#submit` fährt dafür bis zu 4 Runden Modell → Werkzeug → Modell: verlangt die
+Verfügbare Werkzeuge stehen in `src/lib/tools.ts` (`TOOLS`-Schema + `runTool()`); aktuell `get_weather`,
+`geocode_address` und `check_warnings`, alle über dieselben Core-Routen wie die Übersicht
+(`api.weather`/`api.geocode`/`api.warnings` → Core → `apex-tools`). `src/lib/useChat.ts#submit` fährt dafür bis zu
+4 Runden Modell → Werkzeug → Modell: verlangt die
 Antwort `tool_calls`, wird `runTool()` ausgeführt und das Ergebnis als `role: "tool"`-Nachricht zurück an `/api/chat`
 geschickt, bis das Modell eine normale Textantwort liefert. Unterstützt ein Modell keine Werkzeuge (Ollama meldet
 dann einen Fehler), wird derselbe Chat automatisch einmal ohne `tools` wiederholt, statt mit einer Fehlermeldung
