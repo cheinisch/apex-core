@@ -84,11 +84,21 @@ function chatRules(toolsOn: boolean): string {
   ].filter(Boolean).join(' ');
 }
 
+/** Quellen aus Recherche-Ergebnissen als Markdown-Liste; wird unter die Antwort gehängt. */
+function sourcesBlock(sources: { title: string; url: string }[]): string {
+  const lines = sources.slice(0, 6).map((s) => {
+    const title = (s.title || s.url).replace(/[\[\]]/g, '');
+    return `- [${title}](${s.url})`;
+  });
+  return `\n\n**Quellen**\n${lines.join('\n')}`;
+}
+
 async function runJob(job: Job, model: string, thinking: boolean, effort: Effort, systemPrompt: string, toolsOn: boolean) {
   const base = ollamaUrl();
   const { signal } = job.controller;
   let full = '';
   let error: string | undefined;
+  const sources: { title: string; url: string }[] = [];
 
   try {
     let convo: ChatMessage[] = [
@@ -158,12 +168,31 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
 
       const toolResults: ChatMessage[] = [];
       for (const call of result.toolCalls) {
-        toolResults.push({ role: 'tool', content: await runTool(call.function.name, call.function.arguments) });
+        const content = await runTool(call.function.name, call.function.arguments);
+        toolResults.push({ role: 'tool', content });
+        if (call.function.name === 'research') {
+          try {
+            const found = (JSON.parse(content) as { sources?: { title?: string; url?: string }[] }).sources ?? [];
+            for (const s of found) {
+              if (s.url && /^https?:\/\//.test(s.url) && !sources.some((x) => x.url === s.url)) {
+                sources.push({ title: s.title ?? '', url: s.url });
+              }
+            }
+          } catch {
+            // ungültiges Ergebnis: ohne Quellen weitermachen
+          }
+        }
       }
       convo = [...convo, { role: 'assistant', content: roundText, tool_calls: result.toolCalls }, ...toolResults];
       setPhase(job, thinkNow ? 'thinking' : 'sending');
     }
     if (!resolved) error = 'Zu viele Werkzeugaufrufe in Folge – abgebrochen.';
+    if (resolved && sources.length) {
+      const block = sourcesBlock(sources);
+      full += block;
+      job.text += block;
+      emit(job, { type: 'token', text: block });
+    }
   } catch (err) {
     // Vom Nutzer gestoppt: der bisherige Text wird trotzdem gespeichert, kein Fehler.
     if (!signal.aborted) error = (err as Error).message;
