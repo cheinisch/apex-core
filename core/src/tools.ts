@@ -3,6 +3,7 @@
  * Browser; sie sprechen den internen Tools-Dienst (apex-tools) an.
  */
 import type { ToolDef } from './ollama.js';
+import { vaneSearch } from './vane.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
@@ -29,6 +30,20 @@ export const TOOLS: ToolDef[] = [
       parameters: {
         type: 'object',
         properties: { query: { type: 'string', description: 'Adresse oder Ortsname' } },
+        required: ['query'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'research',
+      description:
+        'Im Internet recherchieren (aktuelle Informationen, Nachrichten, Fakten) und eine Antwort mit Quellen liefern. ' +
+        'Nur aufrufen, wenn der Nutzer ausdrücklich etwas recherchieren oder im Internet nachsehen lassen will.',
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string', description: 'Suchanfrage, möglichst präzise formuliert' } },
         required: ['query'],
       },
     },
@@ -85,6 +100,11 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         const geo = await geocode(place);
         const w = await toolsGet<unknown>(`/warnings?lat=${geo.lat}&lon=${geo.lon}`);
         return JSON.stringify({ place: geo.displayName, ...(w as object) });
+      }
+      case 'research': {
+        const query = String(args.query ?? '').trim();
+        if (!query) return JSON.stringify({ error: 'keine Suchanfrage angegeben' });
+        return JSON.stringify(await vaneSearch(query));
       }
       default:
         return JSON.stringify({ error: `unbekanntes Werkzeug "${name}"` });
