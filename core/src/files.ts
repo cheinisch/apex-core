@@ -13,6 +13,9 @@ const ROOT = process.env.APEX_FILES_DIR ?? './data';
 /** Ordner der Aufgaben-Dateien (YAML, eine Datei je Aufgabe). */
 export const TASKS_DIR = path.join(ROOT, 'tasks');
 
+/** Ordner der Erinnerungen (YAML, eine Datei je Eintrag). */
+export const MEMORY_DIR = path.join(ROOT, 'memory');
+
 /** Ab dieser Zeilenzahl wird ein Codeblock als Datei gespeichert (wie im Chat als Karte gezeigt). */
 export const LONG_CODE_LINES = 25;
 
@@ -30,6 +33,7 @@ export function ensureFileDirs(): void {
   fs.mkdirSync(path.join(ROOT, 'chats'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, 'projects'), { recursive: true });
   fs.mkdirSync(TASKS_DIR, { recursive: true });
+  fs.mkdirSync(MEMORY_DIR, { recursive: true });
 }
 
 /**
