@@ -20,7 +20,9 @@ export const TOPICS: InterviewTopic[] = [
   { title: 'Geburtsdatum', question: 'Wann hast du Geburtstag? Tag und Monat genügen, das Jahr nur, wenn du magst.' },
   { title: 'Wohnort', question: 'Wo wohnst du, und seit wann ungefähr?' },
   { title: 'Arbeit und Projekte', question: 'Was machst du beruflich, und woran arbeitest du gerade?' },
-  { title: 'Interessen', question: 'Womit beschäftigst du dich in deiner Freizeit?' },
+  { title: 'Hobbys', question: 'Welche Hobbys hast du, und wie viel Zeit nehmen sie dir ungefähr?' },
+  { title: 'Interessen', question: 'Welche Themen interessieren dich, wenn du nicht arbeitest, zum Beispiel beim Lesen, Schauen oder Ausprobieren?' },
+  { title: 'Vorlieben', question: 'Was machst du in deiner Freizeit am liebsten, und was gar nicht?' },
   { title: 'Alltag und Erreichbarkeit', question: 'Gibt es Zeiten, zu denen du nicht gestört werden möchtest, oder feste Termine, die ich kennen sollte?' },
   { title: 'Umgang mit mir', question: 'Wie soll ich mit dir reden, zum Beispiel kurz oder ausführlich, und was soll ich vermeiden?' },
 ];
@@ -66,6 +68,8 @@ const RULES_MERGE = [
 const RULES_NEXT = [
   'Du führst ein Interview, um die Datei „Wissen über mich“ sinnvoll zu ergänzen.',
   'Schlage genau eine neue, konkrete Frage auf Deutsch vor, die zur bisherigen Datei passt und noch nicht gestellt wurde.',
+  'Die Fragen dürfen ruhig ins Private gehen: Hobbys, Freizeit, Vorlieben, Ehrenamt, Reisen, Musik, Sport, Essen und Alltag. Fragen zu Arbeit und Projekten nur, wenn die Datei dazu noch deutlich zu wenig enthält.',
+  'Frage nicht nach etwas, das schon in der Datei steht. Vertiefe lieber ein Hobby oder Interesse, das dort nur kurz vorkommt.',
   'Frage nicht nach Gesundheit, Medikamenten, Religion, politischen Ansichten, sexueller Orientierung, Herkunft, Finanzen, Zugangsdaten oder anderen Personen.',
   'Ist nichts Sinnvolles mehr zu fragen, antworte mit {"done": true}.',
   'Antworte ausschließlich mit JSON: {"title": "kurzer Abschnittstitel", "question": "die Frage"} oder {"done": true}.',
