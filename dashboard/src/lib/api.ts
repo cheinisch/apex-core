@@ -164,6 +164,14 @@ export const api = {
     return m;
   },
 
+  // --- Einstellungen (liegen im Core in SQLite, nicht im Browser) ---
+
+  /** Gespeicherte Einstellungen; ohne Core leeres Objekt (Dashboard nutzt dann nur die lokalen Vorgabewerte). */
+  settings: () => get<Record<string, unknown>>('/settings', () => ({})),
+
+  /** Persistiert einen Teil der Einstellungen im Core; ohne Core ein No-Op (Settings bleiben nur für die Sitzung). */
+  saveSettings: (settingsPatch: Record<string, unknown>) => patch<Record<string, unknown>>('/settings', settingsPatch),
+
   async deleteMemory(id: string): Promise<void> {
     if (!FORCE_MOCK) {
       try {

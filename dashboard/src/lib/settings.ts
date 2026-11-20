@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { api } from './api';
 import type { Effort } from './ollama';
 
 export interface Settings {
@@ -22,7 +23,6 @@ export interface Settings {
   homeLon: number | null;
 }
 
-const KEY = 'apex.settings';
 const DEFAULTS: Settings = {
   ollamaUrl: '',
   model: '',
@@ -35,31 +35,43 @@ const DEFAULTS: Settings = {
   homeLon: null,
 };
 
-function load(): Settings {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : DEFAULTS;
-  } catch {
-    return DEFAULTS;
-  }
-}
-
-let current = load();
+/**
+ * Einstellungen liegen im Apex-Core (SQLite, `GET`/`PATCH /settings`), nicht im Browser – so bleiben
+ * sie auch bei einem anderen Gerät, Browser oder geleertem Profil erhalten. Beim Laden hier nur kurz
+ * die Vorgabewerte, bis `hydrate()` die gespeicherten Werte vom Core nachgeladen hat (siehe `hydrated`
+ * unten); ohne erreichbaren Core bleibt es bei den Vorgabewerten, nur für die laufende Sitzung im
+ * Speicher (wie bei Erinnerungen/Unterhaltungen ohne Core auch).
+ */
+let current: Settings = DEFAULTS;
+let hydrated = false;
 const listeners = new Set<() => void>();
+
+function notify() {
+  listeners.forEach((l) => l());
+}
 
 export function getSettings(): Settings {
   return current;
 }
 
+/** Ob die gespeicherten Einstellungen schon vom Core geladen wurden (oder der Versuch abgeschlossen ist). */
+export function settingsHydrated(): boolean {
+  return hydrated;
+}
+
 export function saveSettings(patch: Partial<Settings>) {
   current = { ...current, ...patch };
-  try {
-    localStorage.setItem(KEY, JSON.stringify(current));
-  } catch {
-    /* Speicher nicht verfügbar – Einstellungen gelten nur für diese Sitzung */
-  }
-  listeners.forEach((l) => l());
+  notify();
+  void api.saveSettings(patch);
 }
+
+async function hydrate() {
+  const stored = await api.settings();
+  current = { ...DEFAULTS, ...stored } as Settings;
+  hydrated = true;
+  notify();
+}
+void hydrate();
 
 export function useSettings(): Settings {
   return useSyncExternalStore(
@@ -68,5 +80,15 @@ export function useSettings(): Settings {
       return () => listeners.delete(l);
     },
     getSettings,
+  );
+}
+
+export function useSettingsHydrated(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    settingsHydrated,
   );
 }

@@ -35,6 +35,12 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at);
 
+  CREATE TABLE IF NOT EXISTS settings (
+    id         TEXT PRIMARY KEY DEFAULT 'app',
+    data       TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS memories (
     id         TEXT PRIMARY KEY,
     title      TEXT NOT NULL,

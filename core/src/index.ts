@@ -4,6 +4,7 @@ import './db.js';
 import { geocodeRouter } from './routes/geocode.js';
 import { memoriesRouter } from './routes/memories.js';
 import { messagesRouter } from './routes/messages.js';
+import { settingsRouter } from './routes/settings.js';
 import { warningsRouter } from './routes/warnings.js';
 import { weatherRouter } from './routes/weather.js';
 
@@ -18,6 +19,7 @@ app.use(memoriesRouter);
 app.use(weatherRouter);
 app.use(geocodeRouter);
 app.use(warningsRouter);
+app.use(settingsRouter);
 
 // Noch nicht implementiert: /agents, /tasks, /activity, /system.
 // Das Dashboard zeigt dafür bis dahin Demo-Daten (siehe dashboard/src/lib/mock.ts).

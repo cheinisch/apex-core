@@ -4,7 +4,7 @@ import { saveSettings, useSettings } from '../lib/settings';
 
 type Status = { kind: 'idle' | 'loading' | 'ok' | 'error'; text?: string };
 
-/** Heimatstandort für die Wetteranzeige in der Übersicht (DWD/Bright Sky), nur lokal im Browser gespeichert.
+/** Heimatstandort für die Wetteranzeige in der Übersicht (DWD/Bright Sky), gespeichert im Apex-Core (SQLite).
  * Die Adresse wird per Geocoding (Nominatim/OpenStreetMap, über apex-tools) in Koordinaten übersetzt. */
 export function LocationSettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useSettings();
@@ -100,7 +100,7 @@ export function LocationSettingsModal({ open, onClose }: { open: boolean; onClos
             <input id="home-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Geisenheim" />
           </div>
 
-          <div className="hint">Wird für das Wetter in der Übersicht genutzt (DWD, über Bright Sky) und nur hier lokal im Browser gespeichert.</div>
+          <div className="hint">Wird für das Wetter in der Übersicht genutzt (DWD, über Bright Sky) und im Apex-Core gespeichert.</div>
           <button type="button" className="btn" style={{ marginTop: 16 }} disabled={!name.trim() || lat == null || lon == null} onClick={save}>
             Speichern
           </button>

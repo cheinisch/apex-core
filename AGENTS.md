@@ -18,7 +18,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/types.ts    gemeinsame Typen (Agent, Task, SystemInfo …)
   src/lib/ollama.ts   Client für die Ollama-API (Modelle abrufen, Chat streamen)
   src/lib/useChat.ts  gemeinsame Chat-Logik für das Übersichts-Widget und die /chat-Seite
-  src/lib/settings.ts Einstellungen im Browser gespeichert (Ollama-Adresse, Modell, System-Prompt)
+  src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories)
@@ -83,6 +83,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/weather?lat=&lon=`             | `Weather` (Core reicht an `tools/` durch) |
 | GET     | `/geocode?q=`                    | `GeocodeResult` (Core reicht an `tools/` durch, 404 wenn nichts gefunden) |
 | GET     | `/warnings?lat=&lon=`            | `Warnings` (`{dwd, bund}`, Core reicht an `tools/` durch) |
+| GET     | `/settings`                      | gespeicherte Einstellungen (freies JSON-Objekt, Form gehört dem Dashboard) |
+| PATCH   | `/settings`                      | Teil-Update → gemergtes, gespeichertes Objekt |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -110,9 +112,12 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   `VOLUME ["/data"]` fest) – `docker compose up -d --build`, ein Image-Update oder `restart` lassen die SQLite-Datei
   unangetastet; nur ein `docker compose down -v` (mit `-v`/`--volumes`) löscht sie. Neue persistente Core-Daten
   gehören also unter `/data`, nie ins Container-Dateisystem daneben.
-- Alle Dashboard-Einstellungen (Ollama-Adresse, Modell, Standort, System-Prompt, `settings.ts`) liegen
-  ausschließlich im `localStorage` des Browsers, nicht im Container – das Dashboard-Image ist zustandslos
-  (nginx + statische Dateien), ein Neubau/Update rührt daran gar nicht.
+- Dashboard-Einstellungen (Ollama-Adresse, Modell, Standort, System-Prompt) liegen seit `GET`/`PATCH /settings`
+  ebenfalls in dieser SQLite-Datei (Tabelle `settings`, eine Zeile mit `id='app'` und dem Einstellungs-Objekt als
+  JSON in `data`) statt im Browser – bewusst so, damit sie einen anderen Browser, ein anderes Gerät oder ein
+  geleertes Profil überleben. `dashboard/src/lib/settings.ts` lädt sie beim Start per `GET /settings` nach
+  (`hydrate()`) und schreibt Änderungen per `PATCH /settings` zurück; ohne erreichbaren Core bleibt es bei den
+  Vorgabewerten, nur für die laufende Sitzung im Speicher (kein Fehler, kein Blockieren der Oberfläche).
 
 Jede Chat-Nachricht (Nutzer, Apex, Fehler) wird über `src/lib/api.ts#saveMessage` im Core abgelegt; ohne laufenden
 Core läuft der Chat trotzdem (nur ohne Verlauf über Neuladen hinweg). Erinnerungen („Wissen“-Ansicht) werden
@@ -195,7 +200,7 @@ Der Heimatstandort (Anzeigename + Breiten-/Längengrad, für die Wetterabfrage) 
 ausschließlich im Dashboard unter „Einstellungen" gesetzt (`components/LocationSettingsModal.tsx`). Eingabe ist
 eine Adresse, die per Geocoding (`api.geocode` → `GET /geocode?q=`) in Koordinaten übersetzt wird; „Standort des
 Browsers verwenden" liefert die Koordinaten alternativ direkt über die Geolocation-API, ohne Adresse. Gespeichert
-wird in `settings.ts` im `localStorage` (`homeName`, `homeLat`, `homeLon`) – kein Server speichert ihn. Ohne
+wird über `settings.ts` im Core (`homeName`, `homeLat`, `homeLon`, siehe „Datenbank" oben). Ohne
 gesetzten Standort bleibt das Wetter in der Übersicht einfach
 ausgeblendet (`App.tsx`), es wird nicht geraten.
 
@@ -204,7 +209,8 @@ ausgeblendet (`App.tsx`), es wird nicht geraten.
 Der Chat im Dashboard spricht **direkt vom Browser aus** mit [Ollama](https://ollama.com) – nicht über den Apex-Core,
 und **ohne Umgebungsvariable oder Server-Proxy**. Die Adresse wird ausschließlich vom Nutzer in den Einstellungen
 (`src/views/Settings.tsx` zeigt nur Status + Button „Einstellungen"; Adresse, Verbinden und Modellliste stecken im
-`components/OllamaSettingsModal.tsx`) eingegeben und im `localStorage` gehalten (`src/lib/settings.ts`), Standard ist leer.
+`components/OllamaSettingsModal.tsx`) eingegeben und über `src/lib/settings.ts` im Core gehalten (`GET`/`PATCH
+/settings`, siehe „Datenbank" oben), Standard ist leer.
 Der Zugriff selbst läuft über `src/lib/ollama.ts`:
 
 - `GET {ollamaUrl}/api/tags` – gefundene Modelle abrufen

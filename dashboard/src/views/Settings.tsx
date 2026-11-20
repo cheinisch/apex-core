@@ -2,12 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { listModels, showModel, version, type OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
-import { saveSettings, useSettings } from '../lib/settings';
+import { saveSettings, useSettings, useSettingsHydrated } from '../lib/settings';
 
 export function Settings() {
   const s = useSettings();
+  const hydrated = useSettingsHydrated();
   const [url, setUrl] = useState(s.ollamaUrl);
   const [prompt, setPrompt] = useState(s.systemPrompt);
+
+  // Einstellungen kommen jetzt aus dem Core (SQLite) und sind beim ersten Rendern hier noch nicht
+  // da (siehe lib/settings.ts#hydrate) – sobald sie eintreffen, die Eingabefelder einmal nachziehen.
+  useEffect(() => {
+    if (!hydrated) return;
+    setUrl(s.ollamaUrl);
+    setPrompt(s.systemPrompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [status, setStatus] = useState<OllamaStatus>({ kind: 'idle' });
   const [modalOpen, setModalOpen] = useState(false);
