@@ -1,5 +1,6 @@
 import { chatStream, ollamaUrl, settingsModel, type ChatMessage, type ToolDef } from '../ollama.js';
 import { runTool, TOOLS } from '../tools.js';
+import { beginRun } from '../agentStatus.js';
 
 /**
  * Recherche-Agent: beantwortet eine Frage mit Hilfe der Websuche (Vane über den Tools-Dienst).
@@ -48,6 +49,18 @@ async function complete(base: string, model: string, messages: ChatMessage[], to
 }
 
 export async function runResearchAgent(question: string): Promise<ResearchAgentResult> {
+  const done = beginRun('research', question);
+  try {
+    const result = await runResearch(question);
+    done();
+    return result;
+  } catch (e) {
+    done((e as Error).message);
+    throw e;
+  }
+}
+
+async function runResearch(question: string): Promise<ResearchAgentResult> {
   const base = ollamaUrl();
   const model = settingsModel();
   if (!base) throw new Error('Keine Ollama-Adresse hinterlegt');

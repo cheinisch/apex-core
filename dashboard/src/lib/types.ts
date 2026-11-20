@@ -1,5 +1,12 @@
-export type AgentStatus = 'running' | 'idle' | 'waiting' | 'error';
+export type AgentStatus = 'running' | 'idle' | 'error';
 export type CoreState = 'standby' | 'listening' | 'thinking' | 'acting';
+
+export interface AgentRun {
+  at: string;
+  task: string;
+  ok: boolean;
+  error?: string;
+}
 
 export interface Agent {
   id: string;
@@ -8,6 +15,7 @@ export interface Agent {
   status: AgentStatus;
   task?: string;
   model: string;
+  lastRun: AgentRun | null;
 }
 
 export interface Task {

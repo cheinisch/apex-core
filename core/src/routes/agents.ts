@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { runResearchAgent } from '../agents/research.js';
+import { listAgents } from '../agentStatus.js';
+import { settingsModel } from '../ollama.js';
 
 export const agentsRouter = Router();
+
+/** Status aller Agenten: laufend, bereit oder letzter Lauf fehlgeschlagen. */
+agentsRouter.get('/agents', (_req, res) => res.json(listAgents(settingsModel())));
 
 /** Recherche-Agent: `{query}` → `{answer, sources, model}`; 502, wenn Suche oder Modell scheitert. */
 agentsRouter.post('/agents/research', async (req, res) => {

@@ -32,7 +32,7 @@ app.use(toolsRouter);
 app.use(agentsRouter);
 app.use(systemRouter);
 
-// Noch nicht implementiert: GET /agents, /tasks, /activity (POST /agents/research gibt es schon).
+// Noch nicht implementiert: /tasks, /activity. Agenten: GET /agents, POST /agents/research.
 // Das Dashboard zeigt dafür bis dahin Demo-Daten (siehe dashboard/src/lib/mock.ts).
 
 app.use((_req, res) => res.status(404).json({ error: 'not found' }));

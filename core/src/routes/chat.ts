@@ -12,6 +12,7 @@ import {
   type ToolCall,
 } from '../ollama.js';
 import { runTool, TOOLS } from '../tools.js';
+import { beginRun } from '../agentStatus.js';
 
 /*
  * Chat-Antworten laufen als Hintergrund-Job im Core: Der Job läuft weiter, auch wenn die Oberfläche
@@ -219,7 +220,11 @@ chatRouter.post('/chat/:id', (req, res) => {
   jobs.set(convId, job);
   const effort: Effort = s.effort === 'low' || s.effort === 'high' ? s.effort : 'medium';
   const systemPrompt = typeof s.systemPrompt === 'string' ? s.systemPrompt : '';
-  void runJob(job, model, s.thinking !== false, effort, systemPrompt, toolsOn);
+  const done = beginRun('orchestrator', 'Chat-Antwort');
+  void runJob(job, model, s.thinking !== false, effort, systemPrompt, toolsOn).then(
+    () => done(),
+    (e) => done(String(e)),
+  );
   res.status(202).json({ ok: true });
 });
 

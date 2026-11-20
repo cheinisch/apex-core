@@ -97,6 +97,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/chat/:id/stop`                 | 200; der bisherige Text wird gespeichert |
 | GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `notice`, `error`, `done` |
 | POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather` oder `research` (`{"query": "…"}`); nur zum Testen |
+| GET     | `/agents`                        | `AgentInfo[]`: Status je Agent (`running`/`idle`/`error`), aktuelle Aufgabe, letzter Lauf (`lastRun`) |
 | POST    | `/agents/research`               | Recherche-Agent: `{query}` → `{answer, sources, model}`; Modell sucht über `research` (Vane), 502 bei Fehler |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
 
@@ -104,7 +105,6 @@ Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/l
 
 | Methode | Pfad        | Antwort                 |
 |---------|-------------|-------------------------|
-| GET     | `/agents`   | `Agent[]`               |
 | GET     | `/tasks`    | `Task[]`                |
 | GET     | `/activity` | `ActivityEvent[]`       |
 
