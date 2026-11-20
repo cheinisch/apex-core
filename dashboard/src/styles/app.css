@@ -101,6 +101,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .msg { margin-top: 12px; font-size: 13px; }
 .msg .who { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.15em; color: var(--muted); text-transform: uppercase; }
 .msg .txt { margin-top: 3px; white-space: pre-wrap; word-break: break-word; }
+.msg .txt.md-host { white-space: normal; }
+.md p { margin: 0 0 0.6em; }
+.md p:last-child, .md ul:last-child, .md ol:last-child { margin-bottom: 0; }
+.md ul, .md ol { margin: 0.3em 0 0.6em; padding-left: 1.3em; }
+.md li { margin: 0.2em 0; }
+.md-h { margin: 0.6em 0 0.3em; font-weight: 600; color: var(--text); }
+.md strong { color: var(--text); font-weight: 600; }
+.md em { color: inherit; font-style: italic; }
+.md code { font-family: var(--mono); font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: rgba(79, 214, 255, 0.08); }
 .msg.bot .txt { color: var(--cyan); }
 .msg.err .txt { color: var(--err); }
 .typing { display: inline-flex; gap: 3px; }

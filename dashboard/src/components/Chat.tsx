@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useChat } from '../lib/useChat';
+import { Markdown } from '../lib/markdown';
 import { ChatControls } from './ChatControls';
 import type { CoreState } from '../lib/types';
 
@@ -25,7 +26,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
         {log.map((m) => (
           <div key={m.id} className={`msg ${m.from === 'apex' ? 'bot' : m.from === 'error' ? 'err' : ''}`}>
             <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : 'Apex'} · {time(m.at)}</div>
-            <div className="txt">{m.text || <span className="typing"><i /><i /><i /></span>}</div>
+            <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
           </div>
         ))}
       </div>
