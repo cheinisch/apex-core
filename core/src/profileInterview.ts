@@ -84,18 +84,35 @@ export async function answerInterview(input: InterviewInput): Promise<InterviewS
   if (next < TOPICS.length) {
     return { step: next, title: TOPICS[next].title, question: TOPICS[next].question, content, done: false };
   }
-  if (next >= TOPICS.length + MAX_DYNAMIC) return finished(next, content);
+  if (next >= TOPICS.length + MAX_DYNAMIC) return finish(next, draft, content);
 
   const proposal = await proposeNext(draft, input.asked).catch((err) => {
     console.warn(`Geführter Modus: keine weitere Frage (${(err as Error).message})`);
     return null;
   });
-  if (!proposal) return finished(next, content);
+  if (!proposal) return finish(next, draft, content);
   return { step: next, title: proposal.title, question: proposal.question, content, done: false };
 }
 
-function finished(step: number, content: string | null): InterviewStep {
-  return { step, title: null, question: null, content, done: true };
+const RULES_POLISH = [
+  'Du überarbeitest die Datei „Wissen über mich“ abschließend.',
+  'Ordne sie sinnvoll: klare Abschnitte in sinnvoller Reihenfolge, Doppelungen zusammenführen, Formulierungen kurz und sachlich.',
+  'Behalte jede Angabe des Nutzers. Füge nichts hinzu und lasse nichts weg, außer Doppelungen.',
+  'Entferne Angaben zu Gesundheit, Medikamenten, Religion, politischen Ansichten, sexueller Orientierung, Herkunft, Finanzen, Zugangsdaten und Angaben über andere Personen.',
+  'Antworte ausschließlich mit JSON: {"content": "vollständige überarbeitete Datei"}.',
+].join('\n');
+
+/** Abschluss: Datei am Ende ordnen lassen. Scheitert das, bleibt die bisherige Fassung. */
+async function finish(step: number, draft: string, content: string | null): Promise<InterviewStep> {
+  const base = content ?? draft;
+  if (!base.trim()) return { step, title: null, question: null, content, done: true };
+  const polished = await askModel(RULES_POLISH, [{ role: 'user', content: `Datei:\n${base}` }])
+    .then(parseContent)
+    .catch((err) => {
+      console.warn(`Geführter Modus: Überarbeitung übersprungen (${(err as Error).message})`);
+      return null;
+    });
+  return { step, title: null, question: null, content: polished ?? content, done: true };
 }
 
 async function merge(title: string, question: string, answer: string, draft: string): Promise<string> {
