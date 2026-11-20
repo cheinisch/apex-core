@@ -56,7 +56,7 @@ export function Agents({ agents, activity }: { agents: Agent[] | null; activity:
                   </div>
                 )}
               </div>
-              {a.id === 'research' ? (
+              {['research', 'code'].includes(a.id) ? (
                 <AgentModelSelect id={a.id} name={a.name} />
               ) : (
                 a.model && <span className="mono muted">{a.model}</span>

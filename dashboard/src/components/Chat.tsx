@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useChat } from '../lib/useChat';
-import { Markdown } from '../lib/markdown';
+import { Markdown, type CodeBlockData } from '../lib/markdown';
+import { CodeAside } from './CodeAside';
 import { ChatControls } from './ChatControls';
 import type { CoreState } from '../lib/types';
 
@@ -8,6 +9,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: 
 
 /** Kompaktes Gesprächs-Widget in der Übersicht. Voller Chat mit Historie unter /chat. */
 export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => void; onOpenSettings: () => void }) {
+  const [openCode, setOpenCode] = useState<CodeBlockData | null>(null);
   const { log, text, setText, busy, submit, stop, startNew, settings } = useChat(onState);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -26,7 +28,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
         {log.map((m) => (
           <div key={m.id} className={`msg ${m.from === 'apex' ? 'bot' : m.from === 'error' ? 'err' : ''}`}>
             <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : 'Apex'} · {time(m.at)}</div>
-            <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
+            <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} onOpenCode={setOpenCode} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
           </div>
         ))}
       </div>
@@ -38,6 +40,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
           <button type="submit" aria-label="Senden">➜</button>
         )}
       </form>
+      {openCode && <CodeAside block={openCode} onClose={() => setOpenCode(null)} />}
       <ChatControls settings={settings} onOpenSettings={onOpenSettings} />
     </div>
   );

@@ -99,6 +99,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather` oder `research` (`{"query": "…"}`); nur zum Testen |
 | GET     | `/agents`                        | `AgentInfo[]`: Status je Agent (`running`/`idle`/`error`), aktuelle Aufgabe, letzter Lauf (`lastRun`) |
 | GET     | `/vane/status`                   | `VaneStatus` `{providers, chatModel, embedModel, chat, embed, list}` (`list`: Anbieter mit Chat- und Embedding-Modellen) für die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Vane nicht erreichbar |
+| POST    | `/agents/code`                   | Programmier-Agent: `{task, language?}` → `{answer, model}` (Markdown mit Codeblock, wird nicht ausgeführt); 502 bei Fehler |
 | POST    | `/agents/research`               | Recherche-Agent: `{query}` → `{answer, sources, model}`; Modell sucht über `research` (Vane), 502 bei Fehler |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
 
@@ -285,6 +286,7 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
   echte `<a href="/...">`-Links (Strg/Cmd-Klick, neuer Tab, „Link kopieren" funktionieren), kein Routing nur per
   `onClick`. Nginx (`try_files $uri /index.html;`) und der Vite-Dev-Server liefern für jeden unbekannten Pfad die
   SPA aus, dafür muss also nichts extra konfiguriert werden.
+- Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).
