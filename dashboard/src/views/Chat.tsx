@@ -50,6 +50,11 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [log]);
 
+  // Code-Panel gehört zum Gespräch: bei einem anderen Chat wieder schließen.
+  useEffect(() => {
+    setOpenCode(null);
+  }, [conversationId]);
+
   return (
     <div className="page chat-page">
       <header className="page-head">
