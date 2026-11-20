@@ -9,6 +9,8 @@ export function System({ system }: { system: SystemInfo | null }) {
         <section className="narrow">
           <Bar label="CPU" value={system.cpu} />
           <Bar label="RAM" value={system.ram} />
+          {system.gpu && <Bar label="GPU" value={system.gpu.util} />}
+          {system.gpu && <Bar label="VRAM" value={system.gpu.vram} />}
           <div style={{ height: 20 }} />
           {system.services.map((s) => (
             <div className="row-card" key={s.name}>

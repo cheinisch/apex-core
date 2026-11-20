@@ -5,6 +5,7 @@ import { geocodeRouter } from './routes/geocode.js';
 import { memoriesRouter } from './routes/memories.js';
 import { chatRouter } from './routes/chat.js';
 import { toolsRouter } from './routes/tools.js';
+import { systemRouter, startSystemSampler } from './routes/system.js';
 import { messagesRouter } from './routes/messages.js';
 import { ollamaRouter } from './routes/ollama.js';
 import { settingsRouter } from './routes/settings.js';
@@ -27,8 +28,9 @@ app.use(settingsRouter);
 app.use(ollamaRouter);
 app.use(chatRouter);
 app.use(toolsRouter);
+app.use(systemRouter);
 
-// Noch nicht implementiert: /agents, /tasks, /activity, /system.
+// Noch nicht implementiert: /agents, /tasks, /activity.
 // Das Dashboard zeigt dafür bis dahin Demo-Daten (siehe dashboard/src/lib/mock.ts).
 
 app.use((_req, res) => res.status(404).json({ error: 'not found' }));
@@ -37,4 +39,5 @@ const port = Number(process.env.PORT ?? 8080);
 app.listen(port, () => {
   console.log(`apex-core läuft auf :${port}`);
   startWatch();
+  startSystemSampler();
 });
