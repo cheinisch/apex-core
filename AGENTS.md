@@ -288,5 +288,6 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
   SPA aus, dafür muss also nichts extra konfiguriert werden.
 - Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
+- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats` und `projects`.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).

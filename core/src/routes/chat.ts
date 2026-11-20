@@ -13,6 +13,7 @@ import {
 } from '../ollama.js';
 import { runTool, TOOLS } from '../tools.js';
 import { beginRun } from '../agentStatus.js';
+import { saveLongCode } from '../files.js';
 
 /*
  * Chat-Antworten laufen als Hintergrund-Job im Core: Der Job läuft weiter, auch wenn die Oberfläche
@@ -192,6 +193,15 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       full += block;
       job.text += block;
       emit(job, { type: 'token', text: block });
+    }
+    if (resolved) {
+      const saved = saveLongCode(job.convId, full);
+      if (saved.length) {
+        const note = `\n\n${saved.map((p) => `Datei gespeichert: \`${p}\``).join('\n\n')}`;
+        full += note;
+        job.text += note;
+        emit(job, { type: 'token', text: note });
+      }
     }
   } catch (err) {
     // Vom Nutzer gestoppt: der bisherige Text wird trotzdem gespeichert, kein Fehler.
