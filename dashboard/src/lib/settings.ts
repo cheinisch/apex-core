@@ -41,6 +41,10 @@ export interface Settings {
   timezone: string;
   /** Wo fällige Aufgaben angezeigt werden: Telegram, Web-Oberfläche oder beides. */
   taskNotify: 'telegram' | 'web' | 'both';
+  /** OSRM-Adresse für den Routen-Agenten; leer = öffentlicher Demo-Server (nur Auto). */
+  routingUrl: string;
+  /** OSRM-Profil: Auto, Fahrrad oder zu Fuß. */
+  routingProfile: 'driving' | 'cycling' | 'walking';
 }
 
 const DEFAULTS: Settings = {
@@ -64,6 +68,8 @@ const DEFAULTS: Settings = {
   useProfile: true,
   timezone: 'Europe/Berlin',
   taskNotify: 'telegram',
+  routingUrl: '',
+  routingProfile: 'driving',
 };
 
 /**

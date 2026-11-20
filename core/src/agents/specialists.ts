@@ -1,6 +1,7 @@
 import { chatStream, ollamaUrl, type ChatMessage, type ToolDef } from '../ollama.js';
-import { runTool, TOOLS } from '../tools.js';
+import { runTool, TOOLS, toolsPost } from '../tools.js';
 import { agentModel, beginRun } from '../agentStatus.js';
+import { readSettings } from '../settingsStore.js';
 import { CALENDAR_TOOLS, runCalendarTool } from '../calendarTools.js';
 import { appTimezone } from '../timezone.js';
 
@@ -42,22 +43,6 @@ const DATA_TOOLS: ToolDef[] = [
   },
 ];
 
-DATA_TOOLS.push({
-  type: 'function',
-  function: {
-    name: 'get_route',
-    description: 'Strecke (km) und Fahrzeit (Minuten) mit dem Auto zwischen zwei Orten oder Adressen berechnen.',
-    parameters: {
-      type: 'object',
-      properties: {
-        from: { type: 'string', description: 'Startort oder Adresse, z. B. "Geisenheim" oder "Frankfurt Hauptbahnhof"' },
-        to: { type: 'string', description: 'Zielort oder Adresse' },
-      },
-      required: ['from', 'to'],
-    },
-  },
-});
-
 const ALL_TOOLS: ToolDef[] = [...TOOLS, ...DATA_TOOLS, ...CALENDAR_TOOLS];
 
 interface Specialist {
@@ -66,7 +51,7 @@ interface Specialist {
   tools: string[];
 }
 
-const SPECIALISTS: Record<SpecialistId, Specialist> = {
+const SPECIALISTS: Record<Exclude<SpecialistId, 'route'>, Specialist> = {
   weather: {
     description: 'Aktuelles Wetter für einen Ort (Temperatur, Lage). Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt.',
     system: [
@@ -115,17 +100,34 @@ const SPECIALISTS: Record<SpecialistId, Specialist> = {
     ].join(' '),
     tools: ['list_events', 'create_event', 'list_tasks', 'create_task', 'complete_task'],
   },
-  route: {
-    description: 'Strecke und Fahrzeit mit dem Auto zwischen zwei Orten berechnen. Nur aufrufen, wenn der Nutzer nach einer Route, Entfernung oder Fahrzeit fragt.',
-    system: [
-      'Du bist der Routen-Agent von Apex.',
-      'Berechne Strecken immer mit dem Werkzeug get_route, erfinde keine Entfernungen oder Zeiten.',
-      'Antworte auf Deutsch und kurz: Start, Ziel, Strecke in Kilometern und Fahrzeit in Stunden und Minuten.',
-      'Die Fahrzeit gilt für das Auto ohne Verkehrsstau; weise darauf hin, wenn der Nutzer nach aktuellem Verkehr fragt.',
-    ].join(' '),
-    tools: ['get_route'],
-  },
 };
+
+/** Der Routen-Agent läuft in Python (tools/app/route_agent.py); hier nur die Beschreibung für `ask_route_agent`. */
+const ROUTE_DESCRIPTION =
+  'Strecke und Fahrzeit zwischen zwei Orten berechnen (Profil laut Einstellungen). Nur aufrufen, wenn der Nutzer nach einer Route, Entfernung oder Fahrzeit fragt.';
+
+function descriptionOf(id: SpecialistId): string {
+  return id === 'route' ? ROUTE_DESCRIPTION : SPECIALISTS[id].description;
+}
+
+/** Ruft den Python-Routen-Agenten auf; Ollama-Adresse, Modell und Routing-Einstellungen kommen aus dem Core. */
+async function runRouteAgentInPython(question: string): Promise<SpecialistResult> {
+  const base = ollamaUrl();
+  const model = agentModel('route');
+  if (!base) throw new Error('Keine Ollama-Adresse hinterlegt');
+  if (!model) throw new Error('Kein Modell gewählt');
+  const s = readSettings();
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const profile = text(s.routingProfile);
+  return toolsPost<SpecialistResult>('/agents/route', {
+    query: question,
+    ollama_url: base,
+    model,
+    timezone: appTimezone(),
+    routing_url: text(s.routingUrl) || undefined,
+    profile: ['driving', 'cycling', 'walking'].includes(profile) ? profile : 'driving',
+  });
+}
 
 export interface SpecialistResult {
   answer: string;
@@ -145,7 +147,7 @@ function nowContext(): string {
 export async function runSpecialistAgent(id: SpecialistId, question: string): Promise<SpecialistResult> {
   const done = beginRun(id, question);
   try {
-    const out = await runSpecialist(id, question);
+    const out = id === 'route' ? await runRouteAgentInPython(question) : await runSpecialist(id, question);
     done();
     return out;
   } catch (e) {
@@ -154,7 +156,7 @@ export async function runSpecialistAgent(id: SpecialistId, question: string): Pr
   }
 }
 
-async function runSpecialist(id: SpecialistId, question: string): Promise<SpecialistResult> {
+async function runSpecialist(id: Exclude<SpecialistId, 'route'>, question: string): Promise<SpecialistResult> {
   const spec = SPECIALISTS[id];
   const base = ollamaUrl();
   const model = agentModel(id);
@@ -194,7 +196,7 @@ export const SPECIALIST_TOOLS: ToolDef[] = SPECIALIST_IDS.map((id) => ({
   type: 'function',
   function: {
     name: `ask_${id}_agent`,
-    description: SPECIALISTS[id].description,
+    description: descriptionOf(id),
     parameters: {
       type: 'object',
       properties: { question: { type: 'string', description: 'Frage oder Auftrag an den Agenten, möglichst genau' } },

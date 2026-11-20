@@ -24,6 +24,7 @@ from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
 from .news import fetch_news
 from .planner import router as planner_router
+from .route_agent import run_route_agent
 from .routing import NoRoute, fetch_route
 from .stocks import StockNotFound, fetch_quote
 from .vane import VaneError
@@ -138,13 +139,40 @@ async def route(
     from_lon: float = Query(..., ge=-180, le=180),
     to_lat: float = Query(..., ge=-90, le=90),
     to_lon: float = Query(..., ge=-180, le=180),
+    routing_url: str | None = Query(None, max_length=300, pattern=r"^https?://"),
+    profile: str = Query("driving", pattern=r"^(driving|cycling|walking)$"),
 ) -> dict:
     try:
-        return await fetch_route(from_lat, from_lon, to_lat, to_lon)
+        return await fetch_route(from_lat, from_lon, to_lat, to_lon, base_url=routing_url, profile=profile)
     except NoRoute as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:  # Routendienst nicht erreichbar, ...
         raise HTTPException(status_code=502, detail=f"Routendienst nicht erreichbar: {exc}") from exc
+
+
+class RouteAgentIn(BaseModel):
+    query: str = Field(min_length=2, max_length=500)
+    # Werte aus den Einstellungen des Cores
+    ollama_url: str = Field(max_length=300, pattern=r"^https?://")
+    model: str = Field(min_length=1, max_length=200)
+    timezone: str = Field(default="Europe/Berlin", max_length=64)
+    routing_url: str | None = Field(default=None, max_length=300, pattern=r"^https?://")
+    profile: str = Field(default="driving", pattern=r"^(driving|cycling|walking)$")
+
+
+@app.post("/agents/route")
+async def agent_route(body: RouteAgentIn) -> dict:
+    try:
+        return await run_route_agent(
+            body.query,
+            ollama_url=body.ollama_url,
+            model=body.model,
+            timezone=body.timezone,
+            routing_url=body.routing_url,
+            profile=body.profile,
+        )
+    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
+        raise HTTPException(status_code=502, detail=f"Routen-Agent fehlgeschlagen: {exc}") from exc
 
 
 @app.get("/news")

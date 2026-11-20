@@ -263,6 +263,8 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setNcOpen(true)}>Einstellungen</button>
         </div>
+
+        <RoutingSettings s={s} />
       </section>
 
       <section className="narrow">
@@ -412,6 +414,40 @@ export function Settings() {
         onDisconnect={disconnectTelegram}
       />
       <LocationSettingsModal open={locationOpen} onClose={() => setLocationOpen(false)} />
+    </div>
+  );
+}
+
+/** Routen-Dienst für den Routen-Agenten: Adresse (leer = öffentlicher Demo-Server) und Fortbewegungsart. */
+function RoutingSettings({ s }: { s: Settings }) {
+  const [url, setUrl] = useState(s.routingUrl);
+  useEffect(() => setUrl(s.routingUrl), [s.routingUrl]);
+  const saveUrl = () => {
+    const v = url.trim();
+    if (v !== s.routingUrl) void saveSettings({ routingUrl: v });
+  };
+  return (
+    <div className="field">
+      <label className="label" htmlFor="routing-url">Routen-Dienst (OSRM)</label>
+      <input
+        id="routing-url"
+        type="url"
+        value={url}
+        placeholder="leer = öffentlicher Demo-Server"
+        onChange={(e) => setUrl(e.target.value)}
+        onBlur={saveUrl}
+      />
+      <select
+        id="routing-profile"
+        aria-label="Fortbewegungsart"
+        value={s.routingProfile}
+        onChange={(e) => void saveSettings({ routingProfile: e.target.value as Settings['routingProfile'] })}
+      >
+        <option value="driving">Auto</option>
+        <option value="cycling">Fahrrad</option>
+        <option value="walking">zu Fuß</option>
+      </select>
+      <div className="hint">Der öffentliche Demo-Server rechnet nur Auto-Routen. Für Rad und Fußweg eine eigene OSRM-Instanz angeben.</div>
     </div>
   );
 }

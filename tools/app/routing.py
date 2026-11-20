@@ -18,9 +18,19 @@ class NoRoute(Exception):
     pass
 
 
-async def fetch_route(from_lat: float, from_lon: float, to_lat: float, to_lon: float) -> dict:
-    base = os.environ.get("APEX_ROUTING_URL", DEFAULT_URL).rstrip("/")
-    url = f"{base}/route/v1/driving/{from_lon},{from_lat};{to_lon},{to_lat}"
+async def fetch_route(
+    from_lat: float,
+    from_lon: float,
+    to_lat: float,
+    to_lon: float,
+    *,
+    base_url: str | None = None,
+    profile: str = "driving",
+) -> dict:
+    """`base_url` kommt aus den Einstellungen des Cores; fehlt er, gilt APEX_ROUTING_URL, sonst der Demo-Server.
+    `profile` ist ein OSRM-Profil: driving, cycling oder walking (der Demo-Server kennt nur driving)."""
+    base = (base_url or os.environ.get("APEX_ROUTING_URL") or DEFAULT_URL).rstrip("/")
+    url = f"{base}/route/v1/{profile}/{from_lon},{from_lat};{to_lon},{to_lat}"
     async with httpx.AsyncClient(timeout=10.0, headers=HEADERS) as client:
         r = await client.get(url, params={"overview": "false", "steps": "false"})
         r.raise_for_status()
@@ -31,5 +41,5 @@ async def fetch_route(from_lat: float, from_lon: float, to_lat: float, to_lon: f
     return {
         "distanceKm": round(route["distance"] / 1000, 1),
         "durationMin": round(route["duration"] / 60),
-        "profile": "auto",
+        "profile": profile,
     }
