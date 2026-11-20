@@ -22,7 +22,8 @@ from .caldav_client import (
 from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
-from .mail_client import MailError, list_folders, list_messages, read_message
+from .mail_agent import triage as mail_triage
+from .mail_client import MailError, list_folders, list_messages, list_period, read_message
 from .news import fetch_news
 from .planner import router as planner_router
 from .route_agent import Services, run_route_agent
@@ -360,3 +361,38 @@ def mail_messages(body: MailListIn) -> dict:
 @app.post("/mail/message")
 def mail_message(body: MailReadIn) -> dict:
     return _mail(read_message, body.cfg.model_dump(), body.folder, body.uid)
+
+
+class MailTriageIn(BaseModel):
+    cfg: MailCfg
+    ollama_url: str = Field(..., min_length=1, max_length=500)
+    model: str = Field(..., min_length=1, max_length=200)
+    folder: str = Field("INBOX", min_length=1, max_length=200)
+    limit: int = Field(10, ge=1, le=20)
+    since_uid: int | None = Field(None, ge=0)
+
+
+@app.post("/mail/triage")
+def mail_triage_route(body: MailTriageIn) -> dict:
+    return _mail(
+        mail_triage,
+        body.cfg.model_dump(),
+        body.ollama_url,
+        body.model,
+        body.folder,
+        body.limit,
+        body.since_uid,
+    )
+
+
+class MailPeriodIn(BaseModel):
+    cfg: MailCfg
+    folder: str = Field("INBOX", min_length=1, max_length=200)
+    since: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    before: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    limit: int = Field(30, ge=1, le=50)
+
+
+@app.post("/mail/period")
+def mail_period(body: MailPeriodIn) -> dict:
+    return {"messages": _mail(list_period, body.cfg.model_dump(), body.folder, body.since, body.before, body.limit)}

@@ -9,6 +9,7 @@ import type { WeatherCardData } from './types.js';
 import { addPlannerTask, plannerTasks } from './plannerClient.js';
 import { cleanDescription, cleanName, createProject, linkTask, listProjects, progressOf } from './projectStore.js';
 import { beginRun } from './agentStatus.js';
+import { mailConfig, mailPeriod } from './mail.js';
 import { runCodeAgent } from './agents/code.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
@@ -145,6 +146,24 @@ export const TOOLS: ToolDef[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'check_mail',
+      description:
+        'E-Mails aus dem Postfach des Nutzers auflisten: Absender, Betreff, Datum und ob ungelesen. ' +
+        'Für Fragen wie „was habe ich verpasst“ oder „welche Mails kamen gestern rein“. Ohne Angaben: seit gestern. ' +
+        'Danach die wichtigsten Mails nennen und einordnen. Keine Mailinhalte erfinden; der Text der Mails wird nicht geliefert.',
+      parameters: {
+        type: 'object',
+        properties: {
+          since: { type: 'string', description: 'Erster Tag als YYYY-MM-DD, z. B. "2026-11-19". Weglassen = gestern.' },
+          until: { type: 'string', description: 'Letzter Tag als YYYY-MM-DD, einschließlich. Weglassen = heute.' },
+        },
+        required: [],
+      },
+    },
+  },
 ];
 
 interface GeoHit { displayName: string; lat: number; lon: number }
@@ -258,6 +277,15 @@ export async function weatherTool(args: Record<string, unknown>): Promise<{ forM
   }
 }
 
+const isIsoDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Datum YYYY-MM-DD um n Tage verschieben (ohne Zeitzonenfehler, da mit Mittag UTC gerechnet). */
+function addDays(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
   try {
     switch (name) {
@@ -303,6 +331,19 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       }
       case 'write_code':
         return (await writeCode(args)).forModel;
+      case 'check_mail': {
+        if (!mailConfig()) return JSON.stringify({ error: 'Postfach ist nicht verbunden' });
+        const today = new Date().toLocaleDateString('sv-SE', { timeZone: appTimezone() });
+        const since = isIsoDate(args.since) ? args.since : addDays(today, -1);
+        const until = isIsoDate(args.until) ? args.until : today;
+        const mails = await mailPeriod('INBOX', since, addDays(until, 1), 30);
+        return JSON.stringify({
+          status: 'ok',
+          zeitraum: { von: since, bis: until },
+          anzahl: mails.length,
+          nachrichten: mails.map((m) => ({ von: m.from, betreff: m.subject, datum: m.date, ungelesen: m.unseen })),
+        });
+      }
       case 'create_planner_task': {
         const title = String(args.title ?? '').trim();
         if (!title) return JSON.stringify({ error: 'kein Titel angegeben' });

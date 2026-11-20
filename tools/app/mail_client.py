@@ -8,6 +8,7 @@ import email
 import imaplib
 import re
 import socket
+from datetime import datetime
 from email.header import decode_header, make_header
 from email.policy import default as default_policy
 from typing import Any
@@ -93,6 +94,32 @@ def list_folders(cfg: dict[str, Any]) -> list[str]:
         _logout(conn)
 
 
+def _headers_for(conn: imaplib.IMAP4, uids: list[bytes]) -> list[dict[str, Any]]:
+    """Kopfzeilen zu den UIDs laden (ohne \\Seen zu setzen); neueste zuerst."""
+    uid_set = ",".join(u.decode() for u in uids)
+    status, rows = conn.uid("FETCH", uid_set, "(FLAGS BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
+    if status != "OK" or not rows:
+        raise MailError("Nachrichten konnten nicht gelesen werden")
+    out: list[dict[str, Any]] = []
+    for item in rows:
+        if not isinstance(item, tuple):
+            continue
+        meta, raw = item
+        uid = _UID.search(meta)
+        if not uid:
+            continue
+        flags = _FLAGS.search(meta)
+        out.append(
+            {
+                "uid": int(uid.group(1)),
+                **_headers(raw),
+                "unseen": not (flags and b"\\Seen" in flags.group(1)),
+            }
+        )
+    out.sort(key=lambda m: m["uid"], reverse=True)
+    return out
+
+
 def list_messages(cfg: dict[str, Any], folder: str = "INBOX", limit: int = 20) -> list[dict[str, Any]]:
     """Die neuesten Nachrichten mit Absender, Betreff, Datum; neueste zuerst."""
     conn = _connect(cfg)
@@ -102,28 +129,44 @@ def list_messages(cfg: dict[str, Any], folder: str = "INBOX", limit: int = 20) -
         if status != "OK" or not data or not data[0]:
             return []
         uids = data[0].split()[-limit:]
-        uid_set = ",".join(u.decode() for u in uids)
-        status, rows = conn.uid("FETCH", uid_set, "(FLAGS BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
-        if status != "OK" or not rows:
-            raise MailError("Nachrichten konnten nicht gelesen werden")
-        out: list[dict[str, Any]] = []
-        for item in rows:
-            if not isinstance(item, tuple):
-                continue
-            meta, raw = item
-            uid = _UID.search(meta)
-            if not uid:
-                continue
-            flags = _FLAGS.search(meta)
-            out.append(
-                {
-                    "uid": int(uid.group(1)),
-                    **_headers(raw),
-                    "unseen": not (flags and b"\\Seen" in flags.group(1)),
-                }
-            )
-        out.sort(key=lambda m: m["uid"], reverse=True)
-        return out
+        return _headers_for(conn, uids) if uids else []
+    finally:
+        _logout(conn)
+
+
+_ENGLISH_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _imap_date(iso: str) -> str:
+    """YYYY-MM-DD in das IMAP-Datumsformat TT-Mon-JJJJ (englische Monatsnamen, wie IMAP es verlangt)."""
+    d = datetime.strptime(iso, "%Y-%m-%d").date()
+    return f"{d.day:02d}-{_ENGLISH_MONTHS[d.month - 1]}-{d.year}"
+
+
+def list_period(
+    cfg: dict[str, Any],
+    folder: str = "INBOX",
+    since: str | None = None,
+    before: str | None = None,
+    limit: int = 30,
+) -> list[dict[str, Any]]:
+    """Nachrichten mit Datum ab `since` (einschließlich) bis vor `before` (ausschließlich), YYYY-MM-DD.
+
+    Der Server vergleicht nur Tage; die Uhrzeit spielt keine Rolle. Neueste zuerst, höchstens `limit`.
+    """
+    conn = _connect(cfg)
+    try:
+        _select(conn, folder)
+        criteria: list[str] = []
+        if since:
+            criteria += ["SINCE", _imap_date(since)]
+        if before:
+            criteria += ["BEFORE", _imap_date(before)]
+        status, data = conn.uid("SEARCH", None, *(criteria or ["ALL"]))
+        if status != "OK" or not data or not data[0]:
+            return []
+        uids = data[0].split()[-limit:]
+        return _headers_for(conn, uids) if uids else []
     finally:
         _logout(conn)
 

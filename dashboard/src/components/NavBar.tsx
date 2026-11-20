@@ -5,7 +5,6 @@ const ITEMS: { id: View; label: string }[] = [
   { id: 'chat', label: 'Chat' },
   { id: 'agents', label: 'Agenten' },
   { id: 'tasks', label: 'Aufgaben' },
-  { id: 'mail', label: 'Postfach' },
   { id: 'memory', label: 'Wissen' },
   { id: 'system', label: 'System' },
 ];

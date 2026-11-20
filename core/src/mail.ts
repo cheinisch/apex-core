@@ -118,3 +118,12 @@ export async function listMail(folder: string, limit: number): Promise<{ uid: nu
 export async function readMail(folder: string, uid: number): Promise<{ uid: number; folder: string; from: string; subject: string; date: string; body: string; truncated: boolean }> {
   return callTools('/mail/message', { cfg: requireConfig(), folder, uid });
 }
+
+/** Nachrichten eines Zeitraums (`since` einschließlich, `before` ausschließlich; YYYY-MM-DD). Neueste zuerst. */
+export async function mailPeriod(folder: string, since: string | null, before: string | null, limit: number): Promise<{ uid: number; from: string; subject: string; date: string; unseen: boolean }[]> {
+  const r = await callTools<{ messages: { uid: number; from: string; subject: string; date: string; unseen: boolean }[] }>(
+    '/mail/period',
+    { cfg: requireConfig(), folder, since, before, limit },
+  );
+  return r.messages;
+}

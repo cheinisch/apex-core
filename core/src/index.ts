@@ -23,6 +23,7 @@ import { ensureFileDirs } from './files.js';
 import { startWatch } from './ollamaWatch.js';
 import { startScheduler } from './scheduler.js';
 import { startTelegramInbox } from './telegramInbox.js';
+import { startMailWatch } from './mailWatch.js';
 
 const app = express();
 app.use(cors());
@@ -61,5 +62,6 @@ app.listen(port, () => {
   startWatch();
   startScheduler();
   startTelegramInbox();
+  startMailWatch();
   startSystemSampler();
 });
