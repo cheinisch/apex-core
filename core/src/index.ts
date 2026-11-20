@@ -12,6 +12,7 @@ import { settingsRouter } from './routes/settings.js';
 import { warningsRouter } from './routes/warnings.js';
 import { weatherRouter } from './routes/weather.js';
 import { agentsRouter } from './routes/agents.js';
+import { vaneRouter } from './routes/vane.js';
 import { startWatch } from './ollamaWatch.js';
 
 const app = express();
@@ -30,6 +31,7 @@ app.use(ollamaRouter);
 app.use(chatRouter);
 app.use(toolsRouter);
 app.use(agentsRouter);
+app.use(vaneRouter);
 app.use(systemRouter);
 
 // Noch nicht implementiert: /tasks, /activity. Agenten: GET /agents, POST /agents/research.

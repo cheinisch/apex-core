@@ -8,6 +8,12 @@ export interface AgentRun {
   error?: string;
 }
 
+export interface VaneStatus {
+  providers: number;
+  chatModel: boolean;
+  embedModel: boolean;
+}
+
 export interface Agent {
   id: string;
   name: string;

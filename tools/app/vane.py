@@ -71,3 +71,31 @@ async def search(query: str, vane_url: str | None = None) -> dict:
         meta = s.get("metadata") or {}
         sources.append({"title": meta.get("title", ""), "url": meta.get("url", "")})
     return {"answer": (data.get("message") or "")[:4000], "sources": sources}
+
+
+async def check(vane_url: str | None = None) -> dict:
+    """Prüft die Verbindung zu Vane und ob die konfigurierten Modelle gefunden werden."""
+    base = (vane_url or DEFAULT_VANE_URL).strip().rstrip("/")
+    if not base:
+        raise VaneError("Keine Adresse hinterlegt")
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            res = await client.get(f"{base}/api/providers")
+            res.raise_for_status()
+            providers = res.json().get("providers", [])
+    except Exception as exc:
+        raise VaneError(f"Vane nicht erreichbar unter {base}: {exc}") from exc
+    _providers[base] = providers
+
+    def found(provider_name: str, model: str, kind: str) -> bool:
+        try:
+            _resolve(providers, provider_name, model, kind)
+            return True
+        except VaneError:
+            return False
+
+    return {
+        "providers": len(providers),
+        "chatModel": found(CHAT_PROVIDER, CHAT_MODEL, "chatModels"),
+        "embedModel": found(EMBED_PROVIDER, EMBED_MODEL, "embeddingModels"),
+    }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
+import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated } from '../lib/settings';
 
@@ -12,7 +13,7 @@ export function Settings() {
   const [prompt, setPrompt] = useState(s.systemPrompt);
   const [vaneHost, setVaneHost] = useState(s.vaneHost);
   const [vanePort, setVanePort] = useState(s.vanePort);
-  const [vaneError, setVaneError] = useState('');
+  const [vaneStatus, setVaneStatus] = useState<VaneConnStatus>({ kind: 'idle' });
 
   // Einstellungen kommen jetzt aus dem Core (SQLite) und sind beim ersten Rendern hier noch nicht
   // da (siehe lib/settings.ts#hydrate) – sobald sie eintreffen, die Eingabefelder einmal nachziehen.
@@ -27,6 +28,7 @@ export function Settings() {
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [status, setStatus] = useState<OllamaStatus>({ kind: 'idle' });
   const [modalOpen, setModalOpen] = useState(false);
+  const [vaneOpen, setVaneOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
 
   // Der Core fragt Ollama ab (Adresse kommt aus den gespeicherten Einstellungen).
@@ -45,9 +47,27 @@ export function Settings() {
     }
   }, []);
 
+  // Der Core prüft Vane (Adresse aus den gespeicherten Einstellungen) und meldet, ob die Modelle passen.
+  const checkVane = useCallback(async () => {
+    setVaneStatus({ kind: 'loading', text: 'Prüft …' });
+    try {
+      const v = await api.vaneStatus();
+      const parts = [
+        `Verbunden · ${v.providers} ${v.providers === 1 ? 'Anbieter' : 'Anbieter'}`,
+        v.chatModel ? 'Chat-Modell gefunden' : 'Chat-Modell fehlt',
+        v.embedModel ? 'Embedding-Modell gefunden' : 'Embedding-Modell fehlt',
+      ];
+      setVaneStatus({ kind: v.chatModel && v.embedModel ? 'ok' : 'error', text: parts.join(' · ') });
+    } catch (e) {
+      setVaneStatus({ kind: 'error', text: (e as Error).message });
+    }
+  }, []);
+
   // Beim Öffnen der Seite, sobald die gespeicherten Einstellungen da sind.
   useEffect(() => {
-    if (hydrated && s.ollamaUrl) void load();
+    if (!hydrated) return;
+    if (s.ollamaUrl) void load();
+    if (s.vaneHost) void checkVane();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
@@ -60,21 +80,12 @@ export function Settings() {
     await load();
   }
 
-  async function saveVane(e: React.FormEvent) {
-    e.preventDefault();
+  async function connectVane() {
     const host = vaneHost.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
     const port = vanePort.trim();
-    if (port && !/^\d{1,5}$/.test(port)) {
-      setVaneError('Der Port muss eine Zahl zwischen 1 und 65535 sein.');
-      return;
-    }
-    if (port && (Number(port) < 1 || Number(port) > 65535)) {
-      setVaneError('Der Port muss eine Zahl zwischen 1 und 65535 sein.');
-      return;
-    }
-    setVaneError('');
-    await saveSettings({ vaneHost: host, vanePort: port });
     setVaneHost(host);
+    await saveSettings({ vaneHost: host, vanePort: port });
+    await checkVane();
   }
 
   function toggleAvailable(name: string) {
@@ -102,6 +113,16 @@ export function Settings() {
 
         <div className="field settings-summary">
           <div className="grow">
+            <div className="label">Websuche (Vane)</div>
+            {s.vaneHost
+              ? vaneStatus.text && <div className={`status small ${vaneStatus.kind}`}><span className={`dot ${vaneStatus.kind === 'ok' ? 'ok' : vaneStatus.kind === 'error' ? 'err' : 'warn'}`} />{vaneStatus.text}</div>
+              : <div className="status small">noch nicht gesetzt</div>}
+          </div>
+          <button type="button" className="btn" onClick={() => setVaneOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
             <div className="label">Standort</div>
             <div className="status small">
               {s.homeName ? `${s.homeName} · ${s.homeLat?.toFixed(2)}, ${s.homeLon?.toFixed(2)}` : 'noch nicht gesetzt'}
@@ -109,18 +130,6 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setLocationOpen(true)}>Einstellungen</button>
         </div>
-
-        <form className="field" onSubmit={saveVane}>
-          <label className="label" htmlFor="vane-host">Websuche (Vane)</label>
-          <div className="field-row">
-            <input id="vane-host" value={vaneHost} onChange={(e) => setVaneHost(e.target.value)} placeholder="172.16.2.32" />
-            <input id="vane-port" value={vanePort} onChange={(e) => setVanePort(e.target.value)} placeholder="3000" inputMode="numeric" style={{ flex: '0 0 110px' }} />
-            <button type="submit" className="btn">Speichern</button>
-          </div>
-          <div className="hint">
-            {vaneError ? <span className="err">{vaneError}</span> : 'IP-Adresse und Port der Vane-Instanz. Leer lassen, um die Vorgabe des Tools-Dienstes zu nutzen.'}
-          </div>
-        </form>
 
         <div className="field">
           <label className="label" htmlFor="sys-prompt">System-Prompt</label>
@@ -141,6 +150,16 @@ export function Settings() {
         availableModels={s.availableModels}
         onSelectModel={(name) => saveSettings({ model: name })}
         onToggleAvailable={toggleAvailable}
+      />
+      <VaneSettingsModal
+        open={vaneOpen}
+        onClose={() => setVaneOpen(false)}
+        host={vaneHost}
+        port={vanePort}
+        onHostChange={setVaneHost}
+        onPortChange={setVanePort}
+        onConnect={connectVane}
+        status={vaneStatus}
       />
       <LocationSettingsModal open={locationOpen} onClose={() => setLocationOpen(false)} />
     </div>

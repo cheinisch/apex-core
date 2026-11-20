@@ -68,7 +68,7 @@ export const TOOLS: ToolDef[] = [
 
 interface GeoHit { displayName: string; lat: number; lon: number }
 
-async function toolsGet<T>(path: string): Promise<T> {
+export async function toolsGet<T>(path: string): Promise<T> {
   const r = await fetch(`${TOOLS_URL}${path}`);
   if (r.status === 404) throw new Error('Adresse nicht gefunden');
   if (!r.ok) throw new Error(`Werkzeugdienst antwortet mit ${r.status}`);
@@ -90,7 +90,7 @@ async function toolsPost<T>(path: string, body: unknown): Promise<T> {
 }
 
 /** Vane-Adresse aus den Einstellungen (IP + Port); leer, wenn nichts gesetzt ist. */
-function vaneUrl(): string | undefined {
+export function vaneUrl(): string | undefined {
   const s = readSettings();
   const host = typeof s.vaneHost === 'string' ? s.vaneHost.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '') : '';
   const port = typeof s.vanePort === 'string' ? s.vanePort.trim() : '';
