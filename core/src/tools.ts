@@ -4,6 +4,7 @@
  */
 import type { ToolDef } from './ollama.js';
 import { readSettings } from './settingsStore.js';
+import { beginRun } from './agentStatus.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
@@ -127,7 +128,15 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       case 'research': {
         const query = String(args.query ?? '').trim();
         if (!query) return JSON.stringify({ error: 'keine Suchanfrage angegeben' });
-        return JSON.stringify(await toolsPost('/research', { query, vane_url: vaneUrl() }));
+        const done = beginRun('research', query);
+        try {
+          const out = await toolsPost('/research', { query, vane_url: vaneUrl() });
+          done();
+          return JSON.stringify(out);
+        } catch (e) {
+          done((e as Error).message);
+          throw e;
+        }
       }
       default:
         return JSON.stringify({ error: `unbekanntes Werkzeug "${name}"` });

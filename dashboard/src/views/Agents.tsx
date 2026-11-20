@@ -3,9 +3,15 @@ import type { ActivityEvent, Agent, AgentStatus } from '../lib/types';
 const STATUS: Record<AgentStatus, { label: string; cls: string }> = {
   running: { label: 'aktiv', cls: 'ok' },
   idle: { label: 'bereit', cls: 'idle' },
-  waiting: { label: 'wartet', cls: 'warn' },
   error: { label: 'Fehler', cls: 'err' },
 };
+
+function ago(iso: string): string {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (m < 1) return 'gerade eben';
+  if (m < 60) return `vor ${m} min`;
+  return `vor ${Math.round(m / 60)} h`;
+}
 
 export function Agents({ agents, activity }: { agents: Agent[] | null; activity: ActivityEvent[] | null }) {
   return (
@@ -21,9 +27,14 @@ export function Agents({ agents, activity }: { agents: Agent[] | null; activity:
               <span className={`dot ${STATUS[a.status].cls}`} />
               <div className="grow">
                 <div className="title">{a.name}</div>
-                <div className="sub">{a.task ?? a.role}</div>
+                <div className="sub">{a.status === 'running' && a.task ? `läuft: ${a.task}` : a.role}</div>
+                {a.lastRun && (
+                  <div className="sub">
+                    Letzter Lauf {ago(a.lastRun.at)} · {a.lastRun.ok ? 'ok' : `Fehler: ${a.lastRun.error}`}
+                  </div>
+                )}
               </div>
-              <span className="mono muted">{a.model}</span>
+              {a.model && <span className="mono muted">{a.model}</span>}
               <span className={`tag ${STATUS[a.status].cls}`}>{STATUS[a.status].label}</span>
             </div>
           ))}

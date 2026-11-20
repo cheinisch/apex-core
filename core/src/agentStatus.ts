@@ -1,0 +1,63 @@
+/**
+ * Laufstatus der Agenten im Core. Jeder Lauf meldet sich beim Start an (`beginRun`) und beim Ende ab.
+ * Daraus entstehen `running` (gerade ein Lauf), `error` (letzter Lauf fehlgeschlagen) oder `idle`.
+ * Nur im Speicher: nach einem Neustart des Cores beginnt die Anzeige neu, wie die laufenden Jobs.
+ */
+
+export type AgentId = 'orchestrator' | 'research';
+export type AgentStatus = 'running' | 'idle' | 'error';
+
+export interface AgentRun {
+  at: string;
+  task: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface AgentInfo {
+  id: AgentId;
+  name: string;
+  role: string;
+  status: AgentStatus;
+  task?: string;
+  model: string;
+  lastRun: AgentRun | null;
+}
+
+const DEFS: { id: AgentId; name: string; role: string }[] = [
+  { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge' },
+  { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen' },
+];
+
+const running = new Map<AgentId, { count: number; task: string }>();
+const last = new Map<AgentId, AgentRun>();
+
+/** Meldet einen Lauf an. Die zurückgegebene Funktion meldet ihn ab; ein Fehlertext markiert ihn als fehlgeschlagen. */
+export function beginRun(id: AgentId, task: string): (error?: string) => void {
+  const cur = running.get(id);
+  running.set(id, { count: (cur?.count ?? 0) + 1, task });
+  let finished = false;
+  return (error?: string) => {
+    if (finished) return;
+    finished = true;
+    const c = running.get(id);
+    if (c && c.count > 1) running.set(id, { ...c, count: c.count - 1 });
+    else running.delete(id);
+    last.set(id, { at: new Date().toISOString(), task, ok: !error, ...(error ? { error } : {}) });
+  };
+}
+
+export function listAgents(model: string): AgentInfo[] {
+  return DEFS.map((d) => {
+    const r = running.get(d.id);
+    const lastRun = last.get(d.id) ?? null;
+    const status: AgentStatus = r ? 'running' : lastRun && !lastRun.ok ? 'error' : 'idle';
+    return {
+      ...d,
+      status,
+      ...(r ? { task: r.task } : {}),
+      model,
+      lastRun,
+    };
+  });
+}

@@ -1,11 +1,8 @@
 import type { ActivityEvent, Agent, Memory, SystemInfo, Task, Weather } from './types';
 
 export const agents: Agent[] = [
-  { id: 'orchestrator', name: 'Orchestrator', role: 'Plant und verteilt Aufgaben', status: 'running', task: 'Tagesplanung', model: 'lokal' },
-  { id: 'research', name: 'Recherche', role: 'Websuche und Zusammenfassung', status: 'running', task: 'Lieferanten vergleichen', model: 'online' },
-  { id: 'mail', name: 'Postfach', role: 'E-Mails sichten und sortieren', status: 'idle', model: 'lokal' },
-  { id: 'home', name: 'Haus', role: 'Home Assistant steuern', status: 'waiting', task: 'Wartet auf Freigabe', model: 'lokal' },
-  { id: 'memory', name: 'Gedächtnis', role: 'Wissen speichern und abrufen', status: 'idle', model: 'lokal' },
+  { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge', status: 'idle', model: '', lastRun: null },
+  { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen', status: 'idle', model: '', lastRun: null },
 ];
 
 export const tasks: Task[] = [
