@@ -134,3 +134,10 @@ export interface Warnings {
   dwd: WeatherAlert[];
   bund: BundWarning[];
 }
+
+/** Telegram-Anbindung ohne Token (der bleibt im Core). */
+export interface TelegramStatus {
+  configured: boolean;
+  chatId: string | null;
+  botName: string | null;
+}

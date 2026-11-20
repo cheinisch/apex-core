@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, Warnings, Weather, VaneStatus } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TelegramStatus, Warnings, Weather, VaneStatus } from './types';
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -98,6 +98,12 @@ export const api = {
   agents: () => get<Agent[]>('/agents', () => mock.agents),
   /** Verbindung zu Vane prüfen (über den Core); wirft mit der Fehlermeldung, wenn nicht erreichbar. */
   vaneStatus: () => coreJson<VaneStatus>('/vane/status'),
+  /** Telegram-Status (ohne Token); ohne Core gilt „nicht verbunden“. */
+  telegramStatus: () => get<TelegramStatus>('/telegram/status', () => mock.telegram),
+  telegramConnect: (token: string, chatId: string) =>
+    coreJson<TelegramStatus>('/telegram', { method: 'POST', body: JSON.stringify({ token, chatId }) }),
+  telegramTest: () => coreJson<{ ok: boolean }>('/telegram/test', { method: 'POST' }),
+  telegramDisconnect: () => coreJson<unknown>('/telegram', { method: 'DELETE' }),
   tasks: () => get<Task[]>('/tasks', () => mock.tasks),
   activity: () => get<ActivityEvent[]>('/activity', () => mock.activity),
   system: () => get<SystemInfo>('/system', mock.system),

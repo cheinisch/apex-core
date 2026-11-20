@@ -109,6 +109,10 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/agents/stocks`                 | Aktien-Agent: `{query}` → `{answer, model}`; nutzt `get_stock_quote` (Stooq), 502 bei Fehler |
 | POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (RSS/Atom), 502 bei Fehler |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
+| GET     | `/telegram/status`               | `TelegramStatus` `{configured, chatId, botName}` – ohne Token |
+| POST    | `/telegram`                      | `{token, chatId}` → `TelegramStatus`; prüft den Token bei Telegram (`getMe`), 400 bei ungültiger Eingabe, 502 wenn Telegram scheitert |
+| POST    | `/telegram/test`                 | Testnachricht an den gespeicherten Chat → `{ok}`; 400/502 wie oben |
+| DELETE  | `/telegram`                      | `204`; entfernt Token und Chat-ID |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -139,6 +143,8 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   geleertes Profil überleben. `dashboard/src/lib/settings.ts` lädt sie beim Start per `GET /settings` nach
   (`hydrate()`) und schreibt Änderungen per `PATCH /settings` zurück; ohne erreichbaren Core bleibt es bei den
   Vorgabewerten, nur für die laufende Sitzung im Speicher (kein Fehler, kein Blockieren der Oberfläche).
+- Telegram-Zugangsdaten (Bot-Token, Chat-ID) liegen in einer eigenen Zeile `telegram` derselben Tabelle `settings`
+  (`core/src/telegram.ts`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.
 - Ob der Core erreichbar ist, prüft das Dashboard über `api.healthz()` (`GET /healthz` alle 10 s, in `App.tsx`).
   Ist er nicht erreichbar, erscheint oben rechts der Hinweis „Core offline“ (`.core-offline`). Nicht `isDemo()`
   dafür verwenden: Die noch nicht implementierten Routen (`/agents`, `/tasks`, …) liefern immer 404.
@@ -252,6 +258,7 @@ Core (`core/src/`):
 - `agentStatus.ts` – Laufstatus der Agenten und `agentModel(id)`: Hintergrund-Agenten nutzen `settings.agentModels[id]`, sonst das Chat-Modell. Der Orchestrator nutzt immer das Chat-Modell.
 - `agents/specialists.ts` – Fachagenten `weather`, `warnings`, `stocks`, `news`: je ein Systemprompt und eine feste Werkzeugliste, Werkzeugrunden bis 4. Datenwerkzeuge `get_stock_quote` und `get_news` liegen hier als Schema, die Ausführung in `runTool()`. Im Chat als `ask_weather_agent`, `ask_warnings_agent`, `ask_stocks_agent`, `ask_news_agent`.
 - `routes/ollama.ts` – `GET /ollama/status` (für den Modell-Punkt) und `GET /ollama/models` (für die Einstellungen).
+- `telegram.ts` und `routes/telegram.ts` – Telegram-Bot als Ausgangskanal (`sendTelegram()`), Verbindung in den Einstellungen (`/settings` → Telegram).
 - `routes/chat.ts` – Chat-Jobs (siehe „Datenbank"). Pro Gespräch läuft höchstens eine Antwort. Werkzeugaufrufe: bis zu
   4 Runden Modell → Werkzeug → Modell. Unterstützt ein Modell keine Werkzeuge, wird ohne `tools` erneut versucht.
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);

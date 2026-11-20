@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { VaneStatus } from '../lib/types';
+import type { TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
+import { TelegramSettingsModal, type TelegramFeedback } from '../components/TelegramSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated } from '../lib/settings';
 
@@ -32,6 +33,40 @@ export function Settings() {
   const [modalOpen, setModalOpen] = useState(false);
   const [vaneOpen, setVaneOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [tgOpen, setTgOpen] = useState(false);
+  const [tgStatus, setTgStatus] = useState<TelegramStatus>({ configured: false, chatId: null, botName: null });
+  const [tgFeedback, setTgFeedback] = useState<TelegramFeedback>({ kind: 'idle' });
+
+  useEffect(() => {
+    void api.telegramStatus().then(setTgStatus);
+  }, []);
+
+  async function connectTelegram(token: string, chatId: string) {
+    setTgFeedback({ kind: 'loading', text: 'Prüft …' });
+    try {
+      const st = await api.telegramConnect(token, chatId);
+      setTgStatus(st);
+      setTgFeedback({ kind: 'ok', text: `Verbunden als @${st.botName ?? 'Bot'}` });
+    } catch (e) {
+      setTgFeedback({ kind: 'error', text: (e as Error).message });
+    }
+  }
+
+  async function testTelegram() {
+    setTgFeedback({ kind: 'loading', text: 'Sendet …' });
+    try {
+      await api.telegramTest();
+      setTgFeedback({ kind: 'ok', text: 'Testnachricht gesendet' });
+    } catch (e) {
+      setTgFeedback({ kind: 'error', text: (e as Error).message });
+    }
+  }
+
+  async function disconnectTelegram() {
+    await api.telegramDisconnect();
+    setTgStatus({ configured: false, chatId: null, botName: null });
+    setTgFeedback({ kind: 'idle' });
+  }
 
   // Der Core fragt Ollama ab (Adresse kommt aus den gespeicherten Einstellungen).
   const load = useCallback(async () => {
@@ -141,6 +176,16 @@ export function Settings() {
 
         <div className="field settings-summary">
           <div className="grow">
+            <div className="label">Telegram</div>
+            <div className={`status small ${tgStatus.configured ? 'ok' : ''}`}>
+              {tgStatus.configured ? `Verbunden als @${tgStatus.botName ?? 'Bot'} · Chat ${tgStatus.chatId}` : 'noch nicht gesetzt'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setTgOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
             <div className="label">Standort</div>
             <div className="status small">
               {s.homeName ? `${s.homeName} · ${s.homeLat?.toFixed(2)}, ${s.homeLon?.toFixed(2)}` : 'noch nicht gesetzt'}
@@ -181,6 +226,15 @@ export function Settings() {
         info={vaneInfo}
         onSelect={selectVaneModel}
         onReset={resetVaneModels}
+      />
+      <TelegramSettingsModal
+        open={tgOpen}
+        onClose={() => setTgOpen(false)}
+        status={tgStatus}
+        feedback={tgFeedback}
+        onConnect={connectTelegram}
+        onTest={testTelegram}
+        onDisconnect={disconnectTelegram}
       />
       <LocationSettingsModal open={locationOpen} onClose={() => setLocationOpen(false)} />
     </div>
