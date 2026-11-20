@@ -31,7 +31,7 @@ export function OllamaSettingsModal({
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2>Ollama-Einstellungen</h2>
           <button type="button" className="icon-btn" aria-label="Schließen" onClick={onClose}>✕</button>

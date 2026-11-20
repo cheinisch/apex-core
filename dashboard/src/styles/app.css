@@ -224,12 +224,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   border: 1px solid var(--line); border-radius: 14px; padding: 24px 28px 28px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
+.modal.wide { width: min(900px, 100%); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; }
 .modal-head h2 { font-size: 18px; font-weight: 400; color: #eef9ff; }
 .models { margin-top: 10px; display: flex; flex-direction: column; }
 .model-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 6px; border-radius: 6px; }
 .model-row.on { background: rgba(79, 214, 255, 0.08); }
 .model-row .row-main { display: flex; align-items: center; gap: 12px; padding: 4px 4px; text-align: left; }
+.model-row .row-main > span { white-space: nowrap; flex: none; }
+.model-row .row-main > span.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .model-row .row-main:hover { background: rgba(79, 214, 255, 0.05); }
 .pill {
   flex: none;
