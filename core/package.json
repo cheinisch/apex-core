@@ -13,8 +13,6 @@
     "better-sqlite3": "^11.7.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
-    "ical.js": "^2.2.1",
-    "tsdav": "^2.5.1",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

@@ -1,15 +1,7 @@
 import type { ToolDef } from './ollama.js';
-import {
-  completeTask,
-  createEvent,
-  createTask,
-  listEvents,
-  listTasks,
-  nextcloudConfig,
-  parseLocalTime,
-} from './nextcloud.js';
+import { completeTask, createEvent, createTask, listEvents, listTasks, nextcloudConfig } from './nextcloud.js';
 
-/** Werkzeuge des Termin- und Aufgaben-Agenten (Nextcloud über CalDAV). */
+/** Werkzeuge des Termin- und Aufgaben-Agenten (Nextcloud über CalDAV, Ausführung im Python-Dienst). */
 export const CALENDAR_TOOLS: ToolDef[] = [
   {
     type: 'function',
@@ -98,37 +90,34 @@ export async function runCalendarTool(name: string, args: Record<string, unknown
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
+/** Zeiten gehen unverändert an den Python-Dienst; dort gelten Standardwerte und die Zeitzone. */
 async function dispatch(name: string, args: Record<string, unknown>): Promise<unknown> {
   switch (name) {
-    case 'list_events': {
-      const from = str(args.from) ? parseLocalTime(str(args.from)) : new Date();
-      const to = str(args.to) ? parseLocalTime(str(args.to)) : new Date(from.getTime() + 14 * 86_400_000);
-      return { events: await listEvents(from, to) };
-    }
+    case 'list_events':
+      return listEvents({ from: str(args.from) || undefined, to: str(args.to) || undefined });
     case 'create_event': {
       const title = str(args.title);
-      const startRaw = str(args.start);
-      if (!title || !startRaw) return { error: 'Titel und Startzeit sind erforderlich' };
-      const allDay = args.all_day === true;
-      const start = parseLocalTime(startRaw);
-      if (Number.isNaN(start.getTime())) return { error: 'Startzeit ist ungültig' };
-      const end = str(args.end) ? parseLocalTime(str(args.end)) : new Date(start.getTime() + (allDay ? 86_400_000 : 3_600_000));
-      const created = await createEvent({ title, start, end, allDay, location: str(args.location) || undefined });
-      return { created: true, title, start: start.toISOString(), ...created };
+      const start = str(args.start);
+      if (!title || !start) return { error: 'Titel und Startzeit sind erforderlich' };
+      return createEvent({
+        title,
+        start,
+        end: str(args.end) || undefined,
+        allDay: args.all_day === true,
+        location: str(args.location) || undefined,
+      });
     }
     case 'list_tasks':
-      return { tasks: await listTasks(args.include_done === true) };
+      return listTasks(args.include_done === true);
     case 'create_task': {
       const title = str(args.title);
       if (!title) return { error: 'Titel ist erforderlich' };
-      const due = str(args.due) ? parseLocalTime(str(args.due)) : undefined;
-      const created = await createTask({ title, due });
-      return { created: true, title, ...created };
+      return createTask({ title, due: str(args.due) || undefined });
     }
     case 'complete_task': {
       const uid = str(args.uid);
       if (!uid) return { error: 'uid ist erforderlich' };
-      return { completed: await completeTask(uid) };
+      return completeTask(uid);
     }
   }
   return { error: 'unbekanntes Werkzeug' };

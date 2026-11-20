@@ -2,7 +2,6 @@ import { Router } from 'express';
 import {
   checkNextcloudInput,
   clearNextcloud,
-  davServerUrl,
   nextcloudConfig,
   saveNextcloud,
   verifyNextcloud,
@@ -27,7 +26,7 @@ nextcloudRouter.post('/nextcloud', async (req, res) => {
   if (problem) return res.status(400).json({ error: problem });
   try {
     const calendars = await verifyNextcloud({ url, username, password });
-    saveNextcloud({ url: davServerUrl(url), username, password });
+    saveNextcloud({ url, username, password });
     res.json({ ...status(), calendars });
   } catch (e) {
     res.status(502).json({ error: `Nextcloud nicht erreichbar oder Zugangsdaten falsch (${(e as Error).message})` });

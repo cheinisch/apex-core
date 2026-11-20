@@ -9,6 +9,16 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .alerts import fetch_alerts
+from .caldav_client import (
+    CalDAVError,
+    complete_task,
+    create_event,
+    create_task,
+    list_events,
+    list_tasks,
+    parse_time,
+    verify,
+)
 from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
@@ -125,3 +135,109 @@ async def news(
     limit: int = Query(default=8, ge=1, le=20),
 ) -> dict:
     return {"items": await fetch_news(query.strip() if query else None, limit)}
+
+
+# --- Nextcloud (CalDAV): Zugangsdaten und Zeitzone kommen pro Anfrage vom Core ---
+
+class CalCfg(BaseModel):
+    url: str = Field(..., min_length=8)
+    username: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
+
+
+class CalBase(BaseModel):
+    cfg: CalCfg
+    tz: str = "Europe/Berlin"
+
+
+class EventsIn(CalBase):
+    start: str | None = None
+    end: str | None = None
+
+
+class EventCreateIn(CalBase):
+    title: str = Field(..., min_length=1, max_length=300)
+    start: str
+    end: str | None = None
+    all_day: bool = False
+    location: str | None = Field(None, max_length=300)
+
+
+class TasksIn(CalBase):
+    include_done: bool = False
+
+
+class TaskCreateIn(CalBase):
+    title: str = Field(..., min_length=1, max_length=300)
+    due: str | None = None
+
+
+class TaskCompleteIn(CalBase):
+    uid: str = Field(..., min_length=1, max_length=300)
+
+
+def _zone(tz: str) -> str:
+    from zoneinfo import ZoneInfo
+
+    try:
+        ZoneInfo(tz)
+        return tz
+    except Exception:
+        return "Europe/Berlin"
+
+
+def _caldav(fn, *args):
+    try:
+        return fn(*args)
+    except CalDAVError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/caldav/verify")
+def caldav_verify(body: CalCfg) -> dict:
+    names = _caldav(verify, body.model_dump())
+    return {"calendars": names}
+
+
+@app.post("/caldav/events")
+def caldav_events(body: EventsIn) -> dict:
+    from datetime import datetime, timedelta
+
+    tz = _zone(body.tz)
+    start = parse_time(body.start, tz) if body.start else datetime.now().astimezone()
+    end = parse_time(body.end, tz) if body.end else start + timedelta(days=14)
+    return {"events": _caldav(list_events, body.cfg.model_dump(), start, end, tz)}
+
+
+@app.post("/caldav/events/create")
+def caldav_event_create(body: EventCreateIn) -> dict:
+    from datetime import timedelta
+
+    tz = _zone(body.tz)
+    start = parse_time(body.start, tz)
+    default = timedelta(days=1) if body.all_day else timedelta(hours=1)
+    end = parse_time(body.end, tz) if body.end else start + default
+    if end <= start:
+        raise HTTPException(status_code=400, detail="Das Ende liegt vor dem Beginn")
+    created = _caldav(create_event, body.cfg.model_dump(), body.title, start, end, body.all_day, body.location)
+    return {"created": True, "title": body.title, "start": start.astimezone().isoformat(), **created}
+
+
+@app.post("/caldav/tasks")
+def caldav_tasks(body: TasksIn) -> dict:
+    tz = _zone(body.tz)
+    return {"tasks": _caldav(list_tasks, body.cfg.model_dump(), body.include_done, tz)}
+
+
+@app.post("/caldav/tasks/create")
+def caldav_task_create(body: TaskCreateIn) -> dict:
+    tz = _zone(body.tz)
+    due = parse_time(body.due, tz) if body.due else None
+    created = _caldav(create_task, body.cfg.model_dump(), body.title, due, tz)
+    return {"created": True, "title": body.title, **created}
+
+
+@app.post("/caldav/tasks/complete")
+def caldav_task_complete(body: TaskCompleteIn) -> dict:
+    tz = _zone(body.tz)
+    return {"completed": _caldav(complete_task, body.cfg.model_dump(), body.uid, tz)}

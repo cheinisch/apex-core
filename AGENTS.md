@@ -27,7 +27,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings; tasks nur noch Altbestand)
   src/taskStore.ts    Aufgaben als YAML-Dateien unter `data/tasks/<ID>.yml`, inkl. Prüfung von Abläufen
   src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
-  src/nextcloud.ts    Nextcloud über CalDAV (tsdav/ical.js): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zugangsdaten in `settings` (id `nextcloud`)
+  src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Weiterleitung an `tools/` (`/caldav/*`)
   src/calendarTools.ts Werkzeuge des Termin- und Aufgaben-Agenten (list_events, create_event, list_tasks, create_task, complete_task)
   src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
@@ -48,6 +48,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/bund_warnings.py NINA/BBK-Client für MoWaS/KATWARN/BIWAPP/Hochwasser-Warnungen
   app/geocoding.py    Nominatim-Client (OpenStreetMap): Adresse → {displayName, lat, lon}, Koordinaten → Regionalschlüssel
   app/stocks.py       Aktienkurse über Stooq-CSV (kein Key); `GET /stocks?symbol=` (US ohne Zusatz = .us, deutsche Werte z. B. SAP.DE)
+  app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
@@ -189,7 +190,7 @@ eine YAML-Datei je Eintrag unter `data/memory/<ID>.yml` (`core/src/memoryStore.t
 aus der früheren Tabelle `memories` werden beim Start einmalig übernommen (`routes/memories.ts`). Ohne Core nur für die
 laufende Sitzung im Speicher.
 
-Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Termin- und Aufgaben-Agent (`calendar`, Chat-Werkzeug `ask_calendar_agent`) nutzt die Werkzeuge aus `core/src/calendarTools.ts`. Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.ts`). Wiederkehrende Termine erscheinen nur mit ihrem ersten Termin.
+Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Termin- und Aufgaben-Agent (`calendar`, Chat-Werkzeug `ask_calendar_agent`) nutzt die Werkzeuge aus `core/src/calendarTools.ts`; die CalDAV-Arbeit macht der Python-Dienst `tools/app/caldav_client.py` über die internen Routen `POST /caldav/verify`, `/caldav/events`, `/caldav/events/create`, `/caldav/tasks`, `/caldav/tasks/create` und `/caldav/tasks/complete` (Zugangsdaten und Zeitzone pro Anfrage, nichts gespeichert). Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.ts`). Wiederkehrende Termine erscheinen nur mit ihrem ersten Termin.
 
 „Wissen über mich“ ist eine Markdown-Datei `data/profile.md` (`core/src/profileStore.ts`, Route `routes/profile.ts`), die in den Einstellungen unter „Wissen“ bearbeitet wird. Ist „Wissen über mich im Chat verwenden“ an (`settings.useProfile`, Vorgabe an), hängt `routes/chat.ts` den Inhalt, auf 6 000 Zeichen gekürzt, an den Systemprompt.
 
