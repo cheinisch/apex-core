@@ -247,6 +247,34 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .task-date { background: rgba(79, 214, 255, 0.05); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; color: var(--text); font: inherit; font-size: 13px; }
 .task-date:focus { outline: none; border-color: var(--cyan); }
 .task-actions { display: flex; align-items: center; gap: 16px; margin-top: 22px; }
+
+/* Ablauf-Editor */
+.flow-wrap { margin-top: 48px; padding-top: 28px; border-top: 1px solid rgba(79, 214, 255, 0.1); }
+.flow-head { display: flex; align-items: baseline; gap: 14px; }
+.flow-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.flow-hint { font-size: 12px; color: var(--muted); margin-top: 12px; }
+.flow-canvas { position: relative; width: 100%; margin-top: 14px; border: 1px solid rgba(79, 214, 255, 0.15); border-radius: 8px; overflow: hidden; background-image: radial-gradient(rgba(79, 214, 255, 0.12) 1px, transparent 1px); background-size: 22px 22px; }
+.flow-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.flow-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.flow-empty { position: absolute; inset: 0; display: grid; place-items: center; }
+.flow-node { position: absolute; box-sizing: border-box; cursor: grab; user-select: none; touch-action: none; border: 1px solid rgba(76, 195, 255, 0.22); border-radius: 8px; background: linear-gradient(180deg, rgba(14, 44, 86, 0.9), rgba(6, 20, 43, 0.92)); }
+.flow-node.selected { box-shadow: 0 0 0 1px var(--cyan), 0 0 16px rgba(79, 214, 255, 0.35); }
+.flow-node-body { padding: 8px 14px; }
+.flow-node-group { font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; }
+.flow-node-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-node-sum { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-port { position: absolute; width: 12px; height: 12px; padding: 0; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--cyan); cursor: crosshair; }
+.flow-port.in { left: -7px; top: 50%; transform: translateY(-50%); }
+.flow-port.out { right: -7px; top: 50%; transform: translateY(-50%); }
+.flow-port.out-true { top: 30%; border-color: #3ee0a1; }
+.flow-port.out-false { top: 70%; border-color: #f43f5e; }
+.flow-inspector { margin-top: 16px; padding: 16px 18px; border: 1px solid rgba(79, 214, 255, 0.12); border-radius: 8px; }
+.flow-inspector-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.flow-field { width: 280px; background: rgba(79, 214, 255, 0.05); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; color: var(--text); font: inherit; font-size: 13px; }
+.flow-field:focus { outline: none; border-color: var(--cyan); }
+.flow-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.flow-day { height: 28px; min-width: 34px; border: 1px solid rgba(79, 214, 255, 0.2); border-radius: 6px; color: var(--muted); font-size: 12px; }
+.flow-day.on { border-color: var(--cyan); background: rgba(79, 214, 255, 0.15); color: #eef9ff; }
 .strike { text-decoration: line-through; }
 .empty { color: var(--muted); font-size: 14px; }
 

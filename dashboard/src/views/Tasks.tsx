@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FlowEditor } from '../components/FlowEditor';
 import { api } from '../lib/api';
 import { formatDue, toLocalInput } from '../lib/dueFormat';
-import type { Task } from '../lib/types';
+import type { Task, TaskFlow } from '../lib/types';
 
 type Filter = 'all' | 'open' | 'done';
-interface Draft { title: string; due: string; done: boolean }
+interface Draft { title: string; due: string; done: boolean; flow: TaskFlow }
 
-const EMPTY: Draft = { title: '', due: '', done: false };
+const emptyDraft = (): Draft => ({ title: '', due: '', done: false, flow: { nodes: [], edges: [] } });
 
-/** Aufgabenliste links, Editor rechts – gleicher Aufbau wie „Wissen“. */
+/** Aufgabenliste links, Editor rechts; der Ablauf mit Bausteinen steht darunter. */
 export function Tasks({ tasks }: { tasks: Task[] | null }) {
   const [list, setList] = useState<Task[] | null>(tasks);
   // Ausgewählt ist eine Aufgaben-ID, `'new'` für eine neue Aufgabe oder `null` für keine.
   const [selected, setSelected] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [saving, setSaving] = useState(false);
@@ -36,13 +37,13 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
 
   function open(t: Task) {
     setSelected(t.id);
-    setDraft({ title: t.title, due: toLocalInput(t.due), done: t.done });
+    setDraft({ title: t.title, due: toLocalInput(t.due), done: t.done, flow: t.flow ?? { nodes: [], edges: [] } });
     setError('');
   }
 
   function startNew() {
     setSelected('new');
-    setDraft(EMPTY);
+    setDraft(emptyDraft());
     setError('');
   }
 
@@ -60,10 +61,10 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
     try {
       const due = draft.due ? new Date(draft.due).toISOString() : null;
       if (isNew) {
-        const created = await api.createTask({ title, due });
+        const created = await api.createTask({ title, due, flow: draft.flow });
         setSelected(created.id);
       } else if (current) {
-        await api.updateTask(current.id, { title, due, done: draft.done });
+        await api.updateTask(current.id, { title, due, done: draft.done, flow: draft.flow });
       }
       await reload();
     } catch {
@@ -167,6 +168,12 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
           )}
         </section>
       </div>
+
+      {(isNew || current) && (
+        <div className="flow-wrap">
+          <FlowEditor flow={draft.flow} onChange={(flow) => setDraft((d) => ({ ...d, flow }))} />
+        </div>
+      )}
     </div>
   );
 }
