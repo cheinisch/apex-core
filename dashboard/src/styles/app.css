@@ -450,3 +450,13 @@ button.check { padding: 0; background: none; cursor: pointer; }
 /* Postfach */
 .mail-item { width: 100%; text-align: left; cursor: pointer; }
 .mail-body { white-space: pre-wrap; font: inherit; line-height: 1.5; max-height: 60vh; overflow: auto; margin: 0; }
+
+/* Chat-Seitenleiste: Gruppen nach Projekt */
+.chat-section { margin: 14px 0 2px 4px; }
+.chat-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.chat-group-head { display: flex; align-items: center; gap: 6px; padding: 6px 4px; text-align: left; font-size: 13px; }
+.chat-group-head .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-group-caret { width: 12px; opacity: 0.6; }
+.chat-group-empty, .chat-group-more { font-size: 12px; padding: 4px 10px; text-align: left; background: none; border: none; opacity: 0.6; color: inherit; }
+.chat-menu-sep { font-size: 11px; padding: 6px 10px 2px; opacity: 0.6; }
+.menu button.on { color: var(--cyan); }

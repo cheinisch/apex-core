@@ -3,7 +3,7 @@ import { useChat } from '../lib/useChat';
 import { Markdown, type CodeBlockData } from '../lib/markdown';
 import { CodeAside } from '../components/CodeAside';
 import { ChatControls } from '../components/ChatControls';
-import type { CoreState, Project } from '../lib/types';
+import type { Conversation, CoreState, Project } from '../lib/types';
 import { api } from '../lib/api';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -26,13 +26,110 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
 
   useEffect(() => { api.projects().then(setProjects); }, []);
 
-  const currentProject = conversations?.find((c) => c.id === conversationId)?.projectId ?? '';
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [showAll, setShowAll] = useState<Record<string, boolean>>({});
+  const NONE = '__none';
+  const PREVIEW = 4;
 
-  async function assignProject(value: string) {
-    if (!conversationId) return;
-    await api.setConversationProject(conversationId, value || null);
+  async function assignProject(id: string, projectId: string | null) {
+    setMenuFor(null);
+    await api.setConversationProject(id, projectId);
     await refreshConversations();
   }
+
+  const knownProjects = new Set(projects.map((p) => p.id));
+  const chatsIn = (key: string): Conversation[] =>
+    (conversations ?? []).filter((c) =>
+      key === NONE ? !c.projectId || !knownProjects.has(c.projectId) : c.projectId === key,
+    );
+
+  const renderItem = (c: Conversation) => (
+    <div key={c.id} className={`chat-history-item ${c.id === conversationId ? 'on' : ''}`}>
+      {editing?.id === c.id ? (
+        <input
+          className="chat-history-edit"
+          autoFocus
+          value={editing.value}
+          onChange={(e) => setEditing({ id: c.id, value: e.target.value })}
+          onBlur={commitEdit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitEdit();
+            if (e.key === 'Escape') setEditing(null);
+          }}
+        />
+      ) : (
+        <button className="chat-history-open" onClick={() => loadConversation(c.id)}>
+          <span className="title">{c.title || 'Neues Gespräch'}</span>
+          <span className="mono muted">{day(c.createdAt)}</span>
+        </button>
+      )}
+      {editing?.id !== c.id && (
+        <div className="chat-history-menu">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Optionen"
+            title="Optionen"
+            onClick={() => setMenuFor(menuFor === c.id ? null : c.id)}
+          >
+            ⋯
+          </button>
+          {menuFor === c.id && (
+            <div className="menu" ref={menuRef}>
+              <button type="button" onClick={() => { setEditing({ id: c.id, value: c.title }); setMenuFor(null); }}>Umbenennen</button>
+              {projects.length > 0 && <div className="chat-menu-sep">Projekt</div>}
+              {projects.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={c.projectId === p.id ? 'on' : ''}
+                  onClick={() => void assignProject(c.id, p.id)}
+                >
+                  {c.projectId === p.id ? '✓ ' : ''}{p.name}
+                </button>
+              ))}
+              {c.projectId && <button type="button" onClick={() => void assignProject(c.id, null)}>Aus Projekt lösen</button>}
+              <button type="button" className="danger" onClick={() => { setMenuFor(null); remove(c.id); }}>Löschen</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderGroup = (key: string, label: string) => {
+    const items = chatsIn(key);
+    const open = openGroups[key] !== false;
+    const all = showAll[key] === true;
+    return (
+      <div key={key} className="chat-group">
+        <button
+          type="button"
+          className="chat-group-head"
+          onClick={() => setOpenGroups((g) => ({ ...g, [key]: !open }))}
+        >
+          <span className="chat-group-caret">{open ? '▾' : '▸'}</span>
+          <span className="title">{label}</span>
+          <span className="mono muted">{items.length}</span>
+        </button>
+        {open && (
+          <>
+            {(all ? items : items.slice(0, PREVIEW)).map(renderItem)}
+            {items.length === 0 && <div className="chat-group-empty">Keine Chats</div>}
+            {items.length > PREVIEW && (
+              <button
+                type="button"
+                className="chat-group-more"
+                onClick={() => setShowAll((a) => ({ ...a, [key]: !all }))}
+              >
+                {all ? 'Weniger anzeigen' : 'Alle anzeigen'}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    );
+  };
 
   function commitEdit() {
     if (editing) void renameConversation(editing.id, editing.value);
@@ -76,56 +173,16 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
       <div className="chat-shell">
         <aside className="chat-sidebar">
           <button className="btn chat-new" onClick={startNew}>+ Neues Gespräch</button>
-          {conversationId && (
-            <select className="chat-project" value={currentProject} onChange={(e) => assignProject(e.target.value)} aria-label="Projekt des Gesprächs">
-              <option value="">Kein Projekt</option>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          )}
           <div className="chat-history">
             {conversations === null && <div className="empty">Lädt …</div>}
-            {conversations?.length === 0 && <div className="empty">Noch keine Unterhaltungen.</div>}
-            {conversations?.map((c) => (
-              <div key={c.id} className={`chat-history-item ${c.id === conversationId ? 'on' : ''}`}>
-                {editing?.id === c.id ? (
-                  <input
-                    className="chat-history-edit"
-                    autoFocus
-                    value={editing.value}
-                    onChange={(e) => setEditing({ id: c.id, value: e.target.value })}
-                    onBlur={commitEdit}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitEdit();
-                      if (e.key === 'Escape') setEditing(null);
-                    }}
-                  />
-                ) : (
-                  <button className="chat-history-open" onClick={() => loadConversation(c.id)}>
-                    <span className="title">{c.title || 'Neues Gespräch'}</span>
-                    <span className="mono muted">{day(c.createdAt)}</span>
-                  </button>
-                )}
-                {editing?.id !== c.id && (
-                  <div className="chat-history-menu">
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label="Optionen"
-                      title="Optionen"
-                      onClick={() => setMenuFor(menuFor === c.id ? null : c.id)}
-                    >
-                      ⋯
-                    </button>
-                    {menuFor === c.id && (
-                      <div className="menu" ref={menuRef}>
-                        <button type="button" onClick={() => { setEditing({ id: c.id, value: c.title }); setMenuFor(null); }}>Umbenennen</button>
-                        <button type="button" className="danger" onClick={() => { setMenuFor(null); remove(c.id); }}>Löschen</button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
+            {conversations && (
+              <>
+                {projects.length > 0 && <div className="label chat-section">Projekte</div>}
+                {projects.map((p) => renderGroup(p.id, p.name))}
+                <div className="label chat-section">Chats</div>
+                {renderGroup(NONE, 'Ohne Projekt')}
+              </>
+            )}
           </div>
         </aside>
 

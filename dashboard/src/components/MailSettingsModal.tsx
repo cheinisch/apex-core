@@ -71,21 +71,25 @@ export function MailSettingsModal({ open, onClose, status, onChanged }: Props) {
             <input id="mail-host" value={host} onChange={(e) => setHost(e.target.value)} placeholder="imap.example.de" />
             <input id="mail-port" value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" style={{ flex: '0 0 110px' }} />
           </div>
-          <label className="field-row" style={{ alignItems: 'center', gap: 8 }}>
-            <input type="checkbox" checked={ssl} onChange={(e) => setSsl(e.target.checked)} />
-            <span>Verschlüsselt (TLS, meist Port 993)</span>
-          </label>
+          <div className="field-row" style={{ alignItems: 'center' }}>
+            <input id="mail-ssl" type="checkbox" checked={ssl} onChange={(e) => setSsl(e.target.checked)} style={{ flex: '0 0 auto' }} />
+            <label htmlFor="mail-ssl">Verschlüsselt (TLS, meist Port 993)</label>
+          </div>
           <label className="label" htmlFor="mail-user">Benutzername</label>
-          <input id="mail-user" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
+          <div className="field-row">
+            <input id="mail-user" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
+          </div>
           <label className="label" htmlFor="mail-pass">Passwort</label>
-          <input
-            id="mail-pass"
-            type="password"
-            autoComplete="off"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={status.configured ? 'gespeichert – zum Ersetzen neu eingeben' : ''}
-          />
+          <div className="field-row">
+            <input
+              id="mail-pass"
+              type="password"
+              autoComplete="off"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={status.configured ? 'gespeichert – zum Ersetzen neu eingeben' : ''}
+            />
+          </div>
           <div className="hint">
             Die Zugangsdaten werden im Core verschlüsselt gespeichert (Schlüssel aus `APEX_SECRET_KEY`) und nicht an den
             Browser ausgegeben. Apex liest nur; Nachrichten werden nicht als gelesen markiert.
