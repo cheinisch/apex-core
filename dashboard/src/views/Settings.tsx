@@ -10,6 +10,9 @@ export function Settings() {
   const hydrated = useSettingsHydrated();
   const [url, setUrl] = useState(s.ollamaUrl);
   const [prompt, setPrompt] = useState(s.systemPrompt);
+  const [vaneHost, setVaneHost] = useState(s.vaneHost);
+  const [vanePort, setVanePort] = useState(s.vanePort);
+  const [vaneError, setVaneError] = useState('');
 
   // Einstellungen kommen jetzt aus dem Core (SQLite) und sind beim ersten Rendern hier noch nicht
   // da (siehe lib/settings.ts#hydrate) – sobald sie eintreffen, die Eingabefelder einmal nachziehen.
@@ -17,6 +20,8 @@ export function Settings() {
     if (!hydrated) return;
     setUrl(s.ollamaUrl);
     setPrompt(s.systemPrompt);
+    setVaneHost(s.vaneHost);
+    setVanePort(s.vanePort);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
   const [models, setModels] = useState<OllamaModel[]>([]);
@@ -55,6 +60,23 @@ export function Settings() {
     await load();
   }
 
+  async function saveVane(e: React.FormEvent) {
+    e.preventDefault();
+    const host = vaneHost.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    const port = vanePort.trim();
+    if (port && !/^\d{1,5}$/.test(port)) {
+      setVaneError('Der Port muss eine Zahl zwischen 1 und 65535 sein.');
+      return;
+    }
+    if (port && (Number(port) < 1 || Number(port) > 65535)) {
+      setVaneError('Der Port muss eine Zahl zwischen 1 und 65535 sein.');
+      return;
+    }
+    setVaneError('');
+    await saveSettings({ vaneHost: host, vanePort: port });
+    setVaneHost(host);
+  }
+
   function toggleAvailable(name: string) {
     const next = s.availableModels.includes(name)
       ? s.availableModels.filter((m) => m !== name)
@@ -87,6 +109,18 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setLocationOpen(true)}>Einstellungen</button>
         </div>
+
+        <form className="field" onSubmit={saveVane}>
+          <label className="label" htmlFor="vane-host">Websuche (Vane)</label>
+          <div className="field-row">
+            <input id="vane-host" value={vaneHost} onChange={(e) => setVaneHost(e.target.value)} placeholder="172.16.2.32" />
+            <input id="vane-port" value={vanePort} onChange={(e) => setVanePort(e.target.value)} placeholder="3000" inputMode="numeric" style={{ flex: '0 0 110px' }} />
+            <button type="submit" className="btn">Speichern</button>
+          </div>
+          <div className="hint">
+            {vaneError ? <span className="err">{vaneError}</span> : 'IP-Adresse und Port der Vane-Instanz. Leer lassen, um die Vorgabe des Tools-Dienstes zu nutzen.'}
+          </div>
+        </form>
 
         <div className="field">
           <label className="label" htmlFor="sys-prompt">System-Prompt</label>

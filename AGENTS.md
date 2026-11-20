@@ -165,6 +165,8 @@ nachträglich umzubauen, bekommt `tools/` von Anfang an seinen eigenen Python-Co
 eine externe REST-API anzapfen (wie das Wetter), könnten auch in Node leben – aber alles, was perspektivisch
 ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
 
+Websuche: `POST /research` (`app/vane.py`) fragt die Vane-Instanz (`APEX_VANE_URL`) und gibt `answer` und `sources` zurück. Der Core reicht das über das Werkzeug `research` durch.
+
 Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und eine passende Route im Core unter
 `core/src/routes/`, die nur durchreicht (Muster wie `weather.ts`) – der Browser spricht `tools/` nie direkt an.
 
@@ -245,10 +247,9 @@ Core (`core/src/`):
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
 - `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`. Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
-- `vane.ts` – `research` über Vane (`APEX_VANE_URL`, Standard leer = nicht verfügbar). Modelle werden über `GET /api/providers`
-  per Name aufgelöst: `APEX_VANE_CHAT_PROVIDER` (Standard `MyOllama`), `APEX_VANE_CHAT_MODEL` (`llama3.1:8b`),
-  `APEX_VANE_EMBED_PROVIDER` (`Transformers`), `APEX_VANE_EMBED_MODEL` (`Xenova/all-MiniLM-L6-v2`). Suche: `POST /api/search`
-  mit `chatModel`/`embeddingModel` als `{providerId, key}`, `sources: ["web"]`, `stream: false`.
+- Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
+  `APEX_VANE_URL` gehört zum Dienst `apex-tools`; Modelle werden über `GET /api/providers` per Name aufgelöst
+  (`APEX_VANE_CHAT_PROVIDER`/`APEX_VANE_CHAT_MODEL`, `APEX_VANE_EMBED_PROVIDER`/`APEX_VANE_EMBED_MODEL`).
 
 Dashboard (`dashboard/src/`):
 - `lib/api.ts` – `ollamaStatus()`, `ollamaModels()`, `chatStart()`, `chatStop()`, `chatStream()` (SSE-Parser).
