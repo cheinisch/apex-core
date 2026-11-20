@@ -7,7 +7,7 @@ import { agentModel, beginRun } from '../agentStatus.js';
  * Werkzeuge, die er braucht. Sie laufen als eigener Auftrag (kein Verlauf) und liefern eine Antwort auf Deutsch.
  */
 
-export const SPECIALIST_IDS = ['weather', 'stocks', 'news'] as const;
+export const SPECIALIST_IDS = ['weather', 'warnings', 'stocks', 'news'] as const;
 export type SpecialistId = (typeof SPECIALIST_IDS)[number];
 
 /** Datenwerkzeuge für die Fachagenten; sie sind bewusst nicht Teil der Chat-Werkzeuge. */
@@ -50,13 +50,23 @@ interface Specialist {
 
 const SPECIALISTS: Record<SpecialistId, Specialist> = {
   weather: {
-    description: 'Wetter, Vorhersage und amtliche Warnungen für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.',
+    description: 'Aktuelles Wetter für einen Ort (Temperatur, Lage). Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt.',
     system: [
       'Du bist der Wetter-Agent von Apex.',
-      'Hole Wetter und Warnungen immer mit den Werkzeugen, erfinde keine Werte.',
-      'Antworte auf Deutsch und kurz: zuerst die aktive Warnung, falls eine vorliegt, danach das aktuelle Wetter.',
+      'Hole das Wetter immer mit den Werkzeugen, erfinde keine Werte. Warnungen sind nicht deine Aufgabe.',
+      'Antworte auf Deutsch und kurz: Ort, Temperatur und Beschreibung des aktuellen Wetters.',
     ].join(' '),
-    tools: ['get_weather', 'geocode_address', 'check_warnings'],
+    tools: ['get_weather', 'geocode_address'],
+  },
+  warnings: {
+    description: 'Aktive Wetterwarnungen des DWD und Bevölkerungsschutz-Warnungen (MoWaS, NINA) für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach Warnungen fragt.',
+    system: [
+      'Du bist der Warnungs-Agent von Apex.',
+      'Hole Warnungen immer mit dem Werkzeug check_warnings, erfinde keine Warnungen.',
+      'Antworte auf Deutsch in zwei getrennten Teilen: zuerst die DWD-Wetterwarnungen, danach die Bevölkerungsschutz-Warnungen (bund).',
+      'Ist ein Teil leer, schreibe das ausdrücklich dazu. Nenne bei jeder Warnung Ereignis, Schwere, Gültigkeit und die Handlungsempfehlung, falls vorhanden.',
+    ].join(' '),
+    tools: ['check_warnings', 'geocode_address'],
   },
   stocks: {
     description: 'Aktienkurse abrufen (z. B. AAPL oder SAP.DE). Nur aufrufen, wenn der Nutzer nach einem Kurs fragt.',
