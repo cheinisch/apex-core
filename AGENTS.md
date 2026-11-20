@@ -123,7 +123,6 @@ Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/l
 | Methode | Pfad        | Antwort                 |
 |---------|-------------|-------------------------|
 | GET     | `/activity` | `ActivityEvent[]`       |
-| GET     | `/activity` | `ActivityEvent[]`       |
 
 Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
 Änderungen am Vertrag beide gemeinsam anpassen.
