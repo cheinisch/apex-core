@@ -230,6 +230,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .model-row.on { background: rgba(79, 214, 255, 0.08); }
 .model-row .row-main { display: flex; align-items: center; gap: 12px; padding: 4px 4px; text-align: left; }
 .model-row .row-main:hover { background: rgba(79, 214, 255, 0.05); }
+.pill {
+  flex: none;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(164, 107, 255, 0.4);
+  color: var(--violet);
+  background: rgba(164, 107, 255, 0.08);
+}
 .radio { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--muted); flex: none; }
 .radio.on { border-color: var(--cyan); background: radial-gradient(circle, var(--cyan) 40%, transparent 44%); }
 .checkbox { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--muted); flex: none; }

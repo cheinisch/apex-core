@@ -200,6 +200,9 @@ Der Zugriff selbst läuft über `src/lib/ollama.ts`:
 
 - `GET {ollamaUrl}/api/tags` – gefundene Modelle abrufen
 - `GET {ollamaUrl}/api/version` – Erreichbarkeit/Version prüfen
+- `POST {ollamaUrl}/api/show` – Fähigkeiten eines Modells (`capabilities`, z. B. `tools`/`vision`/`thinking`), pro
+  Modell nach `listModels()` einmal nachgeladen (`showModel()`); erscheinen im Einstellungen-Modal als Pille hinter
+  Parametergröße/Quantisierung/Größe. Ältere Ollama-Versionen ohne `capabilities`-Feld liefern einfach keine Pille.
 - `POST {ollamaUrl}/api/chat` (stream) – Chat-Antwort, tokenweise
 
 In den Einstellungen lassen sich gefundene Modelle einzeln als **verfügbar** markieren (Häkchen je Zeile,

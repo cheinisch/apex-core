@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listModels, version, type OllamaModel } from '../lib/ollama';
+import { listModels, showModel, version, type OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { saveSettings, useSettings } from '../lib/settings';
@@ -22,6 +22,10 @@ export function Settings() {
         kind: 'ok',
         text: `Verbunden${v ? ` · Ollama ${v}` : ''} · ${list.length} ${list.length === 1 ? 'Modell' : 'Modelle'}`,
       });
+      // Fähigkeiten (Werkzeuge/Bilder/Denken) pro Modell nachladen – separat, damit die Liste
+      // sofort steht und nicht auf die (je Modell) langsamere /api/show-Antwort wartet.
+      const caps = await Promise.all(list.map((m) => showModel(target, m.name)));
+      setModels(list.map((m, i) => ({ ...m, capabilities: caps[i] })));
     } catch (e) {
       setModels([]);
       setStatus({ kind: 'error', text: (e as Error).message });

@@ -1,5 +1,12 @@
 import { formatSize, type OllamaModel } from '../lib/ollama';
 
+/** Nur Fähigkeiten, die im Chat tatsächlich etwas bedeuten; "completion"/"insert"/"embedding" sind Basis bzw. hier irrelevant. */
+const CAPABILITY_LABELS: Record<string, string> = {
+  tools: 'Werkzeuge',
+  vision: 'Bilder',
+  thinking: 'Denken',
+};
+
 export type OllamaStatus = { kind: 'idle' | 'loading' | 'ok' | 'error'; text?: string };
 
 interface Props {
@@ -65,6 +72,11 @@ export function OllamaSettingsModal({
                       <span className="grow">{m.name}</span>
                       <span className="mono muted">{[m.details?.parameter_size, m.details?.quantization_level].filter(Boolean).join(' · ')}</span>
                       <span className="mono muted">{formatSize(m.size)}</span>
+                      {(m.capabilities ?? [])
+                        .filter((c) => CAPABILITY_LABELS[c])
+                        .map((c) => (
+                          <span key={c} className="pill">{CAPABILITY_LABELS[c]}</span>
+                        ))}
                     </button>
                   </div>
                 );

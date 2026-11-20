@@ -9,6 +9,8 @@ export interface OllamaModel {
   size: number;
   modified_at: string;
   details?: { parameter_size?: string; quantization_level?: string; family?: string };
+  /** Über /api/show nachgeladen (z. B. ["completion", "tools", "vision"]); fehlt, solange das noch läuft. */
+  capabilities?: string[];
 }
 
 export interface OllamaToolCall {
@@ -46,6 +48,26 @@ export async function listModels(url: string): Promise<OllamaModel[]> {
   if (!res.ok) throw new Error(`Ollama antwortet mit Fehler ${res.status}.`);
   const data = (await res.json()) as { models?: OllamaModel[] };
   return (data.models ?? []).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Fähigkeiten eines Modells (z. B. "tools", "vision", "thinking") über /api/show.
+ * Ältere Ollama-Versionen liefern kein `capabilities`-Feld – dann leeres Array statt Fehler,
+ * damit eine Pille einfach ausbleibt statt den ganzen Modell-Lauf zu blockieren.
+ */
+export async function showModel(url: string, name: string): Promise<string[]> {
+  try {
+    const res = await fetch(`${base(url)}/api/show`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: name }),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { capabilities?: string[] };
+    return data.capabilities ?? [];
+  } catch {
+    return [];
+  }
 }
 
 export async function version(url: string): Promise<string | null> {
