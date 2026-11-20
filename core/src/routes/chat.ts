@@ -11,7 +11,7 @@ import {
   type Effort,
   type ToolCall,
 } from '../ollama.js';
-import { runTool, TOOLS } from '../tools.js';
+import { runTool, TOOLS, writeCode } from '../tools.js';
 import { beginRun } from '../agentStatus.js';
 import { saveLongCode } from '../files.js';
 
@@ -100,6 +100,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   let full = '';
   let error: string | undefined;
   const sources: { title: string; url: string }[] = [];
+  const codeAnswers: string[] = []; // Code aus dem Programmier-Agenten, wird direkt an die Antwort gehängt
 
   try {
     let convo: ChatMessage[] = [
@@ -169,7 +170,14 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
 
       const toolResults: ChatMessage[] = [];
       for (const call of result.toolCalls) {
-        const content = await runTool(call.function.name, call.function.arguments);
+        let content: string;
+        if (call.function.name === 'write_code') {
+          const r = await writeCode(call.function.arguments);
+          content = r.forModel;
+          if (r.markdown) codeAnswers.push(r.markdown);
+        } else {
+          content = await runTool(call.function.name, call.function.arguments);
+        }
         toolResults.push({ role: 'tool', content });
         if (call.function.name === 'research') {
           try {
@@ -188,6 +196,14 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       setPhase(job, thinkNow ? 'thinking' : 'sending');
     }
     if (!resolved) error = 'Zu viele Werkzeugaufrufe in Folge – abgebrochen.';
+    if (resolved) {
+      for (const md of codeAnswers) {
+        const part = `\n\n${md}`;
+        full += part;
+        job.text += part;
+        emit(job, { type: 'token', text: part });
+      }
+    }
     if (resolved && sources.length) {
       const block = sourcesBlock(sources);
       full += block;
