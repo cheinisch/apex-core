@@ -95,7 +95,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/ollama/models`                 | `{version, models}` mit `capabilities`; 502, wenn Ollama nicht erreichbar |
 | POST    | `/chat/:id`                      | `{text, model?, tools?}` → 202; `model` überschreibt das Einstellungs-Modell, `tools: false` schaltet Werkzeuge ab; 409, wenn schon eine Antwort läuft; 400 ohne Modell/Adresse |
 | POST    | `/chat/:id/stop`                 | 200; der bisherige Text wird gespeichert |
-| GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `error`, `done` |
+| GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `notice`, `error`, `done` |
 | POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather`; nur zum Testen |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):

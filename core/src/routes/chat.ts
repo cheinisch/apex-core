@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { readSettings } from '../settingsStore.js';
 import {
+  capabilities,
   chatStream,
   ollamaUrl,
   suggestTitle,
@@ -24,6 +25,7 @@ type JobEvent =
   | { type: 'phase'; phase: Phase }
   | { type: 'token'; text: string }
   | { type: 'tool'; names: string }
+  | { type: 'notice'; message: string }
   | { type: 'error'; message: string }
   | { type: 'done' };
 
@@ -49,6 +51,12 @@ const setPhase = (job: Job, phase: Phase) => {
   job.phase = phase;
   emit(job, { type: 'phase', phase });
 };
+
+/** Hinweis für die Oberfläche (z. B. Werkzeuge nicht verfügbar) – erscheint im Stream, nicht in der Antwort. */
+function notice(job: Job, message: string) {
+  job.text += `${job.text ? '\n\n' : ''}ℹ ${message}`;
+  emit(job, { type: 'notice', message });
+}
 
 function insertMessage(convId: string, role: 'user' | 'assistant' | 'error', content: string, model?: string) {
   db.prepare(
@@ -83,6 +91,16 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
 
     // Werkzeugaufrufe: bis zu 4 Runden Modell → Werkzeug → Modell. Unterstützt das Modell keine
     // Werkzeuge, meldet Ollama einen Fehler – dann ohne Werkzeuge erneut versuchen.
+    // Modell ohne Werkzeug-Unterstützung: gar nicht erst Werkzeuge anbieten, sondern das klar sagen.
+    // Ältere Ollama-Versionen liefern keine Fähigkeiten – dann bleiben Werkzeuge an.
+    if (useTools) {
+      const caps = await capabilities(base, model);
+      if (caps.length > 0 && !caps.includes('tools')) {
+        useTools = false;
+        notice(job, `${model} unterstützt keine Werkzeuge – ohne Werkzeuge geantwortet.`);
+      }
+    }
+
     for (let round = 0; round < 4; round++) {
       let roundText = '';
       let result: { toolCalls?: ToolCall[] };
@@ -107,6 +125,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       } catch (err) {
         if (useTools && /tool/i.test((err as Error).message)) {
           useTools = false;
+          notice(job, `Werkzeuge nicht verfügbar (${(err as Error).message.slice(0, 160)}) – ohne Werkzeuge erneut.`);
           round -= 1; // diese Runde ohne Werkzeuge wiederholen, zählt nicht mit
           continue;
         }

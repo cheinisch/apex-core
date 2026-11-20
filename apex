@@ -163,6 +163,9 @@ def on_chat_event(name: str, data: dict) -> None:
     elif name == "tool":
         print(f"\n  🔧 {data.get('names', '')}")
         print("Apex> ", end="", flush=True)
+    elif name == "notice":
+        print(f"\n  ℹ {data.get('message', '')}")
+        print("Apex> ", end="", flush=True)
     elif name == "error":
         print(f"\nFehler: {data.get('message', '')}", file=sys.stderr)
     elif name == "done":
