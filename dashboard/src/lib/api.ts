@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep } from './types';
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -263,6 +263,13 @@ export const api = {
   profile: () => get<ProfileDoc>('/profile', () => ({ exists: false, content: '', updatedAt: null })),
 
   /** Assistent für „Wissen über mich“: schlägt eine geänderte Fassung vor, speichert nichts. */
+  /** Geführter Modus: erste Frage. */
+  profileInterviewStart: () => coreJson<ProfileInterviewStep>('/profile/interview/start', { method: 'POST' }),
+
+  /** Geführter Modus: Antwort zur Frage `step` (null = übersprungen); liefert die nächste Frage und ggf. die neue Fassung. */
+  profileInterviewAnswer: (step: number, answer: string | null, draft: string) =>
+    coreJson<ProfileInterviewStep>('/profile/interview/answer', { method: 'POST', body: JSON.stringify({ step, answer, draft }) }),
+
   profileAssist: (message: string, history: { role: 'user' | 'assistant'; content: string }[]) =>
     coreJson<ProfileAssistReply>('/profile/assist', { method: 'POST', body: JSON.stringify({ message, history }) }),
 

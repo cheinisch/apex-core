@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { MailStatus, NextcloudStatus, ProfileDoc, TelegramStatus, VaneStatus } from '../lib/types';
+import type { MailStatus, NextcloudStatus, ProfileDoc, ProfileInterviewStep, TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
@@ -46,6 +46,34 @@ export function Settings() {
     });
   }, []);
   const profileDirty = profileText !== profile.content;
+  const [interview, setInterview] = useState<ProfileInterviewStep | null>(null);
+  const [interviewAnswer, setInterviewAnswer] = useState('');
+  const [interviewBusy, setInterviewBusy] = useState(false);
+  async function startProfileInterview() {
+    setInterviewAnswer('');
+    try {
+      setInterview(await api.profileInterviewStart());
+    } catch (err) {
+      setProfileStatus(`Fehler: ${(err as Error).message}`);
+    }
+  }
+  async function answerProfileInterview(skip: boolean) {
+    if (!interview || interview.done || interviewBusy) return;
+    setInterviewBusy(true);
+    try {
+      const r = await api.profileInterviewAnswer(interview.step, skip ? null : interviewAnswer, profileText);
+      if (r.content !== null) {
+        setProfileText(r.content);
+        setProfileStatus('Vorschlag im Editor übernommen – noch nicht gespeichert.');
+      }
+      setInterview(r);
+      setInterviewAnswer('');
+    } catch (err) {
+      setProfileStatus(`Fehler: ${(err as Error).message}`);
+    } finally {
+      setInterviewBusy(false);
+    }
+  }
   const [assistLog, setAssistLog] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
   const [assistInput, setAssistInput] = useState('');
   const [assistBusy, setAssistBusy] = useState(false);
@@ -325,6 +353,35 @@ export function Settings() {
             </span>
           </div>
           <div className="hint">Markdown, wird als data/profile.md auf dem Core gespeichert. Ist „Wissen im Chat verwenden“ an, liest Apex es bei jeder Antwort mit.</div>
+
+          <div className="field">
+            {!interview && (
+              <button type="button" className="btn" onClick={() => void startProfileInterview()}>Geführt einrichten</button>
+            )}
+            {interview && !interview.done && (
+              <div className="assist">
+                <div className="label">Frage {interview.step + 1} von {interview.total} · {interview.title}</div>
+                <div className="status small">{interview.question}</div>
+                <textarea
+                  rows={3}
+                  value={interviewAnswer}
+                  disabled={interviewBusy}
+                  onChange={(e) => setInterviewAnswer(e.target.value)}
+                />
+                <div className="field-row">
+                  <button type="button" className="btn" disabled={interviewBusy || !interviewAnswer.trim()} onClick={() => void answerProfileInterview(false)}>Weiter</button>
+                  <button type="button" className="btn" disabled={interviewBusy} onClick={() => void answerProfileInterview(true)}>Überspringen</button>
+                  <button type="button" className="btn" disabled={interviewBusy} onClick={() => setInterview(null)}>Abbrechen</button>
+                </div>
+              </div>
+            )}
+            {interview?.done && (
+              <div className="assist">
+                <div className="status small">Fertig. Prüfe die Fassung im Editor und klicke auf „Speichern“. Abbrechen behält bereits eingearbeitete Antworten im Editor.</div>
+                <button type="button" className="btn" onClick={() => setInterview(null)}>Schließen</button>
+              </div>
+            )}
+          </div>
 
           <div className="assist">
             <div className="assist-log">

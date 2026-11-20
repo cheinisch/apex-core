@@ -103,3 +103,14 @@ export interface MailMessage {
   body: string;
   truncated: boolean;
 }
+
+export interface ProfileInterviewStep {
+  /** Index der Frage, die als Nächstes gestellt wird (bei `done` die Anzahl der Fragen). */
+  step: number;
+  total: number;
+  title: string | null;
+  question: string | null;
+  /** Neue Fassung nach der letzten Antwort, oder null, wenn nichts eingearbeitet wurde. */
+  content: string | null;
+  done: boolean;
+}

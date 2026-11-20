@@ -28,14 +28,19 @@ const RULES = [
 ].join('\n');
 
 export async function assistProfile(message: string, history: AssistTurn[]): Promise<AssistResult> {
-  const model = settingsModel();
-  if (!model) throw new Error('Kein Modell gewählt – bitte in den Einstellungen als verfügbar markieren.');
   const current = readProfile().content;
   const system = [
     RULES,
     `Aktuelle Fassung der Datei:\n${current.trim() ? current : '(noch leer – die Datei ist noch nicht angelegt)'}`,
   ].join('\n\n');
+  const raw = await askModel(system, [...history, { role: 'user', content: message }]);
+  return parseResult(raw);
+}
 
+/** Ein JSON-Aufruf des Chat-Modells mit Systemprompt; gibt den Rohtext der Antwort zurück. */
+export async function askModel(system: string, turns: AssistTurn[]): Promise<string> {
+  const model = settingsModel();
+  if (!model) throw new Error('Kein Modell gewählt – bitte in den Einstellungen als verfügbar markieren.');
   const res = await fetch(`${ollamaUrl()}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -44,13 +49,13 @@ export async function assistProfile(message: string, history: AssistTurn[]): Pro
       stream: false,
       think: false,
       format: 'json',
-      messages: [{ role: 'system', content: system }, ...history, { role: 'user', content: message }],
+      messages: [{ role: 'system', content: system }, ...turns],
     }),
     signal: AbortSignal.timeout(180_000),
   });
   if (!res.ok) throw new Error(`Ollama-Fehler ${res.status}`);
   const data = (await res.json()) as { message?: { content?: string } };
-  return parseResult(data.message?.content ?? '');
+  return data.message?.content ?? '';
 }
 
 function parseResult(raw: string): AssistResult {
