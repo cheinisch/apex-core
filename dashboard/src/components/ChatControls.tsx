@@ -9,16 +9,15 @@ const EFFORTS: { id: Effort; label: string }[] = [
   { id: 'high', label: 'Hoch' },
 ];
 
-/** Status-Punkt neben der Modellauswahl: fragt Ollama alle 5 s nach geladenen Modellen. */
+/** Status-Punkt neben der Modellauswahl: fragt den Core alle 5 s nach dem Zustand von Ollama. */
 function ModelDot({ settings }: { settings: Settings }) {
   const status = useModelStatus();
   useEffect(() => {
-    void refreshModelStatus(settings.ollamaUrl);
-    if (!settings.ollamaUrl) return;
-    const id = setInterval(() => void refreshModelStatus(settings.ollamaUrl), 5000);
+    void refreshModelStatus();
+    const id = setInterval(() => void refreshModelStatus(), 5000);
     return () => clearInterval(id);
-  }, [settings.ollamaUrl]);
-  const { cls, title } = modelDot(status, settings.model, settings.ollamaUrl);
+  }, []);
+  const { cls, title } = modelDot(status, settings.model);
   return <span className={`dot ${cls}`} title={title} aria-label={title} />;
 }
 

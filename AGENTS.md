@@ -16,12 +16,18 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/api.ts      einzige Stelle für Aufrufe an den Core (/api/*), mit Demo-Fallback
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
   src/lib/types.ts    gemeinsame Typen (Agent, Task, SystemInfo …)
-  src/lib/ollama.ts   Client für die Ollama-API (Modelle abrufen, Chat streamen)
-  src/lib/useChat.ts  gemeinsame Chat-Logik für das Übersichts-Widget und die /chat-Seite
+  src/lib/ollama.ts   Typen rund um Ollama (Modelle, Zustand); Zugriffe laufen über den Core
+  src/lib/modelStatus.ts Zustand des Chat-Modells aus dem Core (/ollama/status), Punkt-Logik
+  src/lib/useChat.ts  Chat-Anzeige für das Übersichts-Widget und die /chat-Seite: hängt sich an /chat/:id/stream
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
-  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories)
+  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings)
+  src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
+  src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
+  src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings)
+  src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
+  src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
   src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
   Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
@@ -85,6 +91,12 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/warnings?lat=&lon=`            | `Warnings` (`{dwd, bund}`, Core reicht an `tools/` durch) |
 | GET     | `/settings`                      | gespeicherte Einstellungen (freies JSON-Objekt, Form gehört dem Dashboard) |
 | PATCH   | `/settings`                      | Teil-Update → gemergtes, gespeichertes Objekt |
+| GET     | `/ollama/status`                 | `{configured, reachable, model, available, loaded, loading, phase}` |
+| GET     | `/ollama/models`                 | `{version, models}` mit `capabilities`; 502, wenn Ollama nicht erreichbar |
+| POST    | `/chat/:id`                      | `{text, model?, tools?}` → 202; `model` überschreibt das Einstellungs-Modell, `tools: false` schaltet Werkzeuge ab; 409, wenn schon eine Antwort läuft; 400 ohne Modell/Adresse |
+| POST    | `/chat/:id/stop`                 | 200; der bisherige Text wird gespeichert |
+| GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `error`, `done` |
+| POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather`; nur zum Testen |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -94,7 +106,6 @@ Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/l
 | GET     | `/tasks`    | `Task[]`                |
 | GET     | `/activity` | `ActivityEvent[]`       |
 | GET     | `/system`   | `SystemInfo`            |
-| POST    | `/chat`     | `{text}` → `ChatMessage`|
 
 Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
 Änderungen am Vertrag beide gemeinsam anpassen.
@@ -122,18 +133,19 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   Ist er nicht erreichbar, erscheint oben rechts der Hinweis „Core offline“ (`.core-offline`). Nicht `isDemo()`
   dafür verwenden: Die noch nicht implementierten Routen (`/agents`, `/tasks`, …) liefern immer 404.
 
-Jede Chat-Nachricht (Nutzer, Apex, Fehler) wird über `src/lib/api.ts#saveMessage` im Core abgelegt; ohne laufenden
-Core läuft der Chat trotzdem (nur ohne Verlauf über Neuladen hinweg). Erinnerungen („Wissen“-Ansicht) werden
-vollständig im Core verwaltet (anlegen, auflisten, löschen); ohne Core nur für die laufende Sitzung im Speicher.
+Chat-Nachrichten (Nutzer, Apex, Fehler) legt der Core selbst ab (`core/src/routes/chat.ts`); das Dashboard schreibt
+sie nicht mehr. Die Antwort läuft als Job im Core, auch wenn niemand zusieht. Laufende Jobs liegen nur im Speicher:
+ein Neustart des Cores bricht eine laufende Antwort ab, ihr Text geht dann verloren. Der Titel einer Unterhaltung wird
+im Core erzeugt, sobald die erste Frage da ist und noch kein Titel gesetzt ist (Ollama, sonst die gekürzte Frage);
+umbenennen per `PATCH /conversations/:id`. Unter `/chat` listet eine Seitenleiste alle Unterhaltungen
+(`GET /conversations`), löschen per `DELETE /conversations/:id`. Das Dashboard merkt sich nur die aktive Unterhaltung
+(`apex.conversationId` im localStorage) und hängt sich per Stream an sie an (`src/lib/useChat.ts`). Ein Seitenwechsel
+ändert an der laufenden Antwort nichts; beim nächsten Öffnen zeigt der Stream den bisherigen Stand. `/neu` bricht eine
+laufende Antwort nicht mehr ab – sie läuft im Core weiter. Abgebrochen wird nur per Stop-Knopf
+(`POST /chat/:id/stop`).
 
-Jede Unterhaltung bekommt bei der ersten Frage automatisch einen passenden Titel: Ollama erzeugt ihn (`src/lib/ollama.ts#suggestTitle`,
-`think: false`, kurzer Prompt), gespeichert wird er per `PATCH /conversations/:id`. Schlägt das fehl (kein Core, Ollama
-nicht erreichbar), wird ersatzweise die gekürzte erste Frage als Titel gesetzt. Unter `/chat` listet eine Seitenleiste
-alle Unterhaltungen (`GET /conversations`) zum Fortsetzen, umzubenennen (Stift-Icon, `PATCH /conversations/:id`) und zu
-löschen (✕, `DELETE /conversations/:id`); `src/lib/useChat.ts` hält Verlauf und aktive Unterhaltung gemeinsam für das
-Übersichts-Widget und die `/chat`-Seite. Der Zustand liegt im Modul (`useSyncExternalStore`), nicht im Komponenten-State:
-Eine laufende Antwort geht beim Wechsel zwischen Übersicht und `/chat` nicht verloren, weil beim Unmount nichts
-abgebrochen wird. Abgebrochen wird nur per Stop-Knopf oder bei expliziten Aktionen (neues/anderes Gespräch).
+Erinnerungen („Wissen“-Ansicht) werden vollständig im Core verwaltet (anlegen, auflisten, löschen); ohne Core nur für die
+laufende Sitzung im Speicher.
 
 ## Tools (Python)
 
@@ -186,11 +198,12 @@ den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
 - `./apex weather <ort>` / `geocode <adresse>` / `warnings <ort>` – ruft dieselben Core-Routen auf wie das
   Dashboard (`GET /geocode`, `GET /weather`, `GET /warnings`), über `APEX_API_URL` (Standard
   `http://localhost:${CORE_PORT:-8090}`).
-- `./apex chat` – Terminal-Chat gegen Ollama (`OLLAMA_URL` env, Pflicht; Modell über `--model` oder `APEX_MODEL`
-  env), mit denselben Werkzeugen (`get_weather`, `geocode_address`, `check_warnings`) und derselben Mehrrunden-
-  Logik wie der Dashboard-Chat (`src/lib/useChat.ts`) – bewusst dupliziert, nicht importiert, weil die CLI in
-  Python läuft und der Dashboard-Code in TypeScript/Browser-JS. Legt standardmäßig eine Unterhaltung im Core an
-  (`POST /conversations`), die dann auch unter `/chat` im Dashboard auftaucht; `--no-history` lässt das weg.
+- `./apex chat [--model m] [--no-tools] [--no-history]` – Terminal-Chat über den Core: legt eine Unterhaltung an
+  (`POST /conversations`), schickt jede Eingabe an `POST /chat/:id` und liest die Antwort aus dem Stream. Modell und
+  Werkzeuge laufen im Core (dieselbe Logik wie im Dashboard). Strg+C bricht eine laufende Antwort ab, die CLI nimmt danach
+  wieder Eingaben an. `--no-history` löscht die Unterhaltung beim Beenden.
+- `./apex tool <name> ['{"place": "Geisenheim"}']` – führt ein Werkzeug direkt über `POST /tools/:name` aus und zeigt das
+  JSON-Ergebnis. So lassen sich `get_weather`, `geocode_address` und `check_warnings` ohne Modell testen.
 
 Da `apex-core` dafür vom Host aus erreichbar sein muss, veröffentlicht `docker-compose.yml` zusätzlich
 `${CORE_PORT:-8090}:8080` auf dem Core-Dienst – nur für CLI/Host-Werkzeuge, das Dashboard spricht intern weiter
@@ -211,59 +224,37 @@ ausgeblendet (`App.tsx`), es wird nicht geraten.
 
 ## Ollama (Chat-Modell)
 
-Der Chat im Dashboard spricht **direkt vom Browser aus** mit [Ollama](https://ollama.com) – nicht über den Apex-Core,
-und **ohne Umgebungsvariable oder Server-Proxy**. Die Adresse wird ausschließlich vom Nutzer in den Einstellungen
-(`src/views/Settings.tsx` zeigt nur Status + Button „Einstellungen"; Adresse, Verbinden und Modellliste stecken im
-`components/OllamaSettingsModal.tsx`) eingegeben und über `src/lib/settings.ts` im Core gehalten (`GET`/`PATCH
-/settings`, siehe „Datenbank" oben), Standard ist leer.
-Der Zugriff selbst läuft über `src/lib/ollama.ts`:
+Ollama spricht ausschließlich der **Apex-Core** an. Das Dashboard ruft nur `/api/*` des Cores auf: kein direkter
+Browser-Zugriff auf Ollama, kein `OLLAMA_ORIGINS` auf dem Ollama-Host, kein Proxy im Dashboard. Die Adresse wird in den
+Einstellungen gesetzt (`settings.ollamaUrl`, gespeichert per `PATCH /settings` im Core, siehe „Datenbank"); als Fallback
+gilt die Umgebungsvariable `OLLAMA_URL` des Cores (in `docker-compose.yml` vorbelegt, standardmäßig leer). Der
+Core-Container muss Ollama unter dieser Adresse erreichen können. Auch der Terminal-Chat `./apex chat` läuft über den Core.
 
-- `GET {ollamaUrl}/api/tags` – gefundene Modelle abrufen
-- `GET {ollamaUrl}/api/version` – Erreichbarkeit/Version prüfen
-- `POST {ollamaUrl}/api/show` – Fähigkeiten eines Modells (`capabilities`, z. B. `tools`/`vision`/`thinking`), pro
-  Modell nach `listModels()` einmal nachgeladen (`showModel()`); erscheinen im Einstellungen-Modal als Pille hinter
-  Parametergröße/Quantisierung/Größe. Ältere Ollama-Versionen ohne `capabilities`-Feld liefern einfach keine Pille.
-- `POST {ollamaUrl}/api/chat` (stream) – Chat-Antwort, tokenweise
+Core (`core/src/`):
+- `ollama.ts` – Client: `/api/tags` (Modelle), `/api/version`, `/api/show` (Fähigkeiten, z. B. `tools`/`vision`/`thinking`),
+  `/api/ps` (geladene Modelle), `/api/generate` ohne Prompt mit `keep_alive` (Vorladen), `/api/chat` (NDJSON, Streaming
+  mit `think` und `tools`), Titel per kurzem Prompt mit `think: false`.
+- `ollamaWatch.ts` – hält das gewählte Modell geladen: 3 s nach dem Start und danach alle 60 s; lädt nach, wenn das
+  Modell verfügbar ist, Ollama erreichbar ist, nichts läuft und das Modell nicht geladen ist. Änderungen der Einstellungen
+  lösen die Prüfung sofort aus. Läuft im Core, also auch ohne offenes Dashboard.
+- `routes/ollama.ts` – `GET /ollama/status` (für den Modell-Punkt) und `GET /ollama/models` (für die Einstellungen).
+- `routes/chat.ts` – Chat-Jobs (siehe „Datenbank"). Pro Gespräch läuft höchstens eine Antwort. Werkzeugaufrufe: bis zu
+  4 Runden Modell → Werkzeug → Modell. Unterstützt ein Modell keine Werkzeuge, wird ohne `tools` erneut versucht.
+  Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
+  Modelle ohne Thinking ignorieren es.
+- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`. Sie greifen
+  über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 
-Neben der Modellauswahl im Chat zeigt ein Punkt den Zustand des Modells (`components/ChatControls.tsx#ModelDot`,
-Logik in `src/lib/modelStatus.ts#modelDot`): rot = Ollama nicht erreichbar, orange = Anfrage läuft, Modell noch
-nicht geladen, lila = Modell denkt, grün = Modell geladen und verfügbar, grau = nicht geladen (lädt beim nächsten
-Senden). Grundlage ist `GET {ollamaUrl}/api/ps` (alle 5 s); die Phase (`sending`/`thinking`/`answering`) setzt
-`useChat.ts` während einer Anfrage.
+Dashboard (`dashboard/src/`):
+- `lib/api.ts` – `ollamaStatus()`, `ollamaModels()`, `chatStart()`, `chatStop()`, `chatStream()` (SSE-Parser).
+- `lib/modelStatus.ts` – Status vom Core, alle 5 s abgefragt (`components/ChatControls.tsx`); die Phase kommt zusätzlich
+  aus dem Chat-Stream. Punkt-Logik in `modelDot()`: rot = Ollama nicht erreichbar, orange = Modell wird geladen bzw.
+  eine Anfrage läuft und das Modell ist noch nicht geladen, lila = Modell denkt, grün = Modell geladen und verfügbar
+  (bzw. antwortet gerade), grau = nicht geladen (der Core lädt es).
 
-Beim Öffnen der Web-UI wird das gewählte Modell vorab geladen (`preloadModel()` in `modelStatus.ts`, ausgelöst einmal
-pro Seitenladen in `App.tsx`, sobald die Einstellungen vom Core da sind): `POST {ollamaUrl}/api/generate` mit
-`{model, keep_alive}` ohne Prompt, was laut Ollama-API nur lädt. Während des Ladens steht der Punkt auf orange.
-Solange das Dashboard offen ist, prüft `App.tsx` alle 60 s per `ensureModelLoaded()` (`modelStatus.ts`), ob das Modell
-noch geladen ist, und lädt es nach, wenn Ollama erreichbar ist und gerade nichts läuft. Das läuft im Browser: ohne
-offene Seite (oder bei gedrosselten Hintergrund-Tabs) passiert nichts. Ein Lauf im Core wäre nur möglich, wenn der
-Core Ollama erreichen darf – das widerspricht der oben festgehaltenen Entscheidung „Ollama direkt vom Browser“.
-
-In den Einstellungen lassen sich gefundene Modelle einzeln als **verfügbar** markieren (Häkchen je Zeile,
-`settings.availableModels`); nur diese erscheinen im Modell-Dropdown im Chat (`components/ChatControls.tsx`), getrennt
-von der reinen Modellwahl. Dort lässt sich außerdem **Denken** an-/ausschalten und bei eingeschaltetem Denken der
-**Aufwand** (niedrig/mittel/hoch) wählen – wird beim Streamen als `think` an `/api/chat` durchgereicht (`false` bzw.
-`"low"`/`"medium"`/`"high"`); Modelle ohne Thinking-Unterstützung ignorieren den Parameter einfach.
-
-Damit der Browser Ollama direkt erreichen darf, muss auf dem Ollama-Host `OLLAMA_ORIGINS` die Adresse des
-Dashboards erlauben (oder `*`). Keinen `/ollama`-Proxy, keine `OLLAMA_URL`-Variable in Dockerfile, nginx, Vite oder
-docker-compose.yml wieder einführen – das war bewusst so entschieden.
-
-### Werkzeuge im Chat (Function Calling)
-
-Das Modell kann selbst Werkzeuge aufrufen (Ollamas `tools`-Parameter, OpenAI-kompatibles Function-Calling-Format).
-Verfügbare Werkzeuge stehen in `src/lib/tools.ts` (`TOOLS`-Schema + `runTool()`); aktuell `get_weather`,
-`geocode_address` und `check_warnings`, alle über dieselben Core-Routen wie die Übersicht
-(`api.weather`/`api.geocode`/`api.warnings` → Core → `apex-tools`). `src/lib/useChat.ts#submit` fährt dafür bis zu
-4 Runden Modell → Werkzeug → Modell: verlangt die
-Antwort `tool_calls`, wird `runTool()` ausgeführt und das Ergebnis als `role: "tool"`-Nachricht zurück an `/api/chat`
-geschickt, bis das Modell eine normale Textantwort liefert. Unterstützt ein Modell keine Werkzeuge (Ollama meldet
-dann einen Fehler), wird derselbe Chat automatisch einmal ohne `tools` wiederholt, statt mit einer Fehlermeldung
-abzubrechen.
-
-Neues Werkzeug: Schema + Fall in `runTool()`s `switch` in `tools.ts` ergänzen – kein weiterer Code nötig, solange es
-eine bestehende `api.*`-Funktion nutzt. Braucht es einen neuen externen Dienst, zuerst eine Route in `tools/` bzw.
-`core/src/routes/` anlegen (siehe oben), dann in `tools.ts` darauf zugreifen.
+In den Einstellungen lassen sich gefundene Modelle einzeln als **verfügbar** markieren (`settings.availableModels`);
+nur diese erscheinen im Modell-Dropdown im Chat. Fähigkeiten werden als Pille hinter Parametergröße, Quantisierung und
+Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach keine Pille.
 
 ## Konventionen
 

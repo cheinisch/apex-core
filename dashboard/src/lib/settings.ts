@@ -3,7 +3,7 @@ import { api } from './api';
 import type { Effort } from './ollama';
 
 export interface Settings {
-  /** Basis-URL von Ollama, z. B. "http://192.168.1.20:11434". Wird nur hier in den Einstellungen hinterlegt. */
+  /** Basis-URL von Ollama, z. B. "http://192.168.1.20:11434". Wird vom Core genutzt, nicht vom Browser. */
   ollamaUrl: string;
   /** Gewähltes Modell, z. B. "llama3.2:3b" */
   model: string;
@@ -40,7 +40,7 @@ const DEFAULTS: Settings = {
  * sie auch bei einem anderen Gerät, Browser oder geleertem Profil erhalten. Beim Laden hier nur kurz
  * die Vorgabewerte, bis `hydrate()` die gespeicherten Werte vom Core nachgeladen hat (siehe `hydrated`
  * unten); ohne erreichbaren Core bleibt es bei den Vorgabewerten, nur für die laufende Sitzung im
- * Speicher (wie bei Erinnerungen/Unterhaltungen ohne Core auch).
+ * Speicher.
  */
 let current: Settings = DEFAULTS;
 let hydrated = false;
@@ -59,10 +59,14 @@ export function settingsHydrated(): boolean {
   return hydrated;
 }
 
-export function saveSettings(patch: Partial<Settings>) {
+/**
+ * Speichert einen Teil der Einstellungen. Das Promise löst erst auf, wenn der Core sie übernommen hat –
+ * wichtig, wo danach Ollama mit der neuen Adresse abgefragt wird.
+ */
+export function saveSettings(patch: Partial<Settings>): Promise<void> {
   current = { ...current, ...patch };
   notify();
-  void api.saveSettings(patch);
+  return api.saveSettings(patch).then(() => undefined);
 }
 
 async function hydrate() {
