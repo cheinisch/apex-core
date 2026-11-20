@@ -24,6 +24,22 @@ function update(patch: Partial<ModelStatus>) {
   listeners.forEach((l) => l());
 }
 
+export function getModelStatus(): ModelStatus {
+  return state;
+}
+
+/**
+ * Prüft frisch, ob das Modell geladen ist, und lädt es nur nach, wenn Ollama erreichbar ist und gerade
+ * nichts läuft (kein Senden, kein Laden). Gedacht für einen regelmäßigen Aufruf, solange das Dashboard offen ist.
+ */
+export async function ensureModelLoaded(url: string, model: string) {
+  if (!url || !model) return;
+  await refreshModelStatus(url);
+  const s = getModelStatus();
+  if (s.reachable !== true || s.phase !== 'idle' || s.loadedNames.includes(model)) return;
+  await preloadModel(url, model);
+}
+
 export function setModelPhase(phase: ModelPhase) {
   if (state.phase !== phase) update({ phase });
 }

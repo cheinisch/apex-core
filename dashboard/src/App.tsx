@@ -11,7 +11,7 @@ import { Settings } from './views/Settings';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import { useSettings, useSettingsHydrated } from './lib/settings';
-import { preloadModel } from './lib/modelStatus';
+import { ensureModelLoaded, preloadModel } from './lib/modelStatus';
 import type { CoreState, Warnings, Weather } from './lib/types';
 
 const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'memory', 'system', 'settings'];
@@ -34,6 +34,14 @@ export default function App() {
     preloaded.current = true;
     void preloadModel(settings.ollamaUrl, settings.model);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, settings.ollamaUrl, settings.model, settings.availableModels]);
+
+  // Solange die Seite offen ist: alle 60 s prüfen, ob das Modell noch geladen ist (Ollama entlädt es nach
+  // Leerlauf), und ggf. nachladen. Läuft im Browser – ohne offenes Dashboard passiert hier nichts.
+  useEffect(() => {
+    if (!hydrated || !settings.ollamaUrl || !settings.model || !settings.availableModels.includes(settings.model)) return;
+    const id = setInterval(() => void ensureModelLoaded(settings.ollamaUrl, settings.model), 60000);
+    return () => clearInterval(id);
   }, [hydrated, settings.ollamaUrl, settings.model, settings.availableModels]);
 
   const coreOnline = usePoll(api.healthz, 10000);

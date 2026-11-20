@@ -234,6 +234,10 @@ Senden). Grundlage ist `GET {ollamaUrl}/api/ps` (alle 5 s); die Phase (`sending`
 Beim Öffnen der Web-UI wird das gewählte Modell vorab geladen (`preloadModel()` in `modelStatus.ts`, ausgelöst einmal
 pro Seitenladen in `App.tsx`, sobald die Einstellungen vom Core da sind): `POST {ollamaUrl}/api/generate` mit
 `{model, keep_alive}` ohne Prompt, was laut Ollama-API nur lädt. Während des Ladens steht der Punkt auf orange.
+Solange das Dashboard offen ist, prüft `App.tsx` alle 60 s per `ensureModelLoaded()` (`modelStatus.ts`), ob das Modell
+noch geladen ist, und lädt es nach, wenn Ollama erreichbar ist und gerade nichts läuft. Das läuft im Browser: ohne
+offene Seite (oder bei gedrosselten Hintergrund-Tabs) passiert nichts. Ein Lauf im Core wäre nur möglich, wenn der
+Core Ollama erreichen darf – das widerspricht der oben festgehaltenen Entscheidung „Ollama direkt vom Browser“.
 
 In den Einstellungen lassen sich gefundene Modelle einzeln als **verfügbar** markieren (Häkchen je Zeile,
 `settings.availableModels`); nur diese erscheinen im Modell-Dropdown im Chat (`components/ChatControls.tsx`), getrennt
