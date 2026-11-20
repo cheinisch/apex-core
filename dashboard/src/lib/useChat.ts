@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { chat, suggestTitle, type OllamaMessage } from './ollama';
+import { chat, suggestTitle, type OllamaMessage, type OllamaToolCall } from './ollama';
 import { useSettings } from './settings';
+import { runTool, TOOLS } from './tools';
 import type { Conversation, CoreState } from './types';
 
 export interface ChatMsg {
@@ -125,18 +126,52 @@ export function useChat(onState?: (s: CoreState) => void) {
     let first = true;
     let full = '';
     try {
-      await chat(
-        settings.ollamaUrl,
-        settings.model,
-        messages,
-        (tok) => {
-          if (first) { onState?.('acting'); first = false; }
-          full += tok;
-          setLog((l) => l.map((m) => (m.id === reply.id ? { ...m, text: m.text + tok } : m)));
-        },
-        abort.current.signal,
-        settings.thinking ? settings.effort : false,
-      );
+      // Werkzeugaufrufe (Function Calling): bis zu 4 Runden Modell → Werkzeug → Modell.
+      // Unterstützt das Modell keine Werkzeuge, meldet Ollama einen Fehler – dann ohne
+      // Werkzeuge erneut versuchen, statt den Chat mit einer Fehlermeldung abzubrechen.
+      let convoMessages: OllamaMessage[] = messages;
+      let useTools = true;
+      let resolved = false;
+      for (let round = 0; round < 4; round++) {
+        let roundText = '';
+        let result: { toolCalls?: OllamaToolCall[] };
+        try {
+          result = await chat(
+            settings.ollamaUrl,
+            settings.model,
+            convoMessages,
+            (tok) => {
+              if (first) { onState?.('acting'); first = false; }
+              roundText += tok;
+              full += tok;
+              setLog((l) => l.map((m) => (m.id === reply.id ? { ...m, text: m.text + tok } : m)));
+            },
+            abort.current.signal,
+            settings.thinking ? settings.effort : false,
+            useTools ? TOOLS : undefined,
+          );
+        } catch (err) {
+          if (useTools && /tool/i.test((err as Error).message)) {
+            useTools = false;
+            round -= 1; // diese Runde ohne Werkzeuge wiederholen, zählt nicht mit
+            continue;
+          }
+          throw err;
+        }
+        if (!result.toolCalls?.length) { resolved = true; break; }
+
+        const names = result.toolCalls.map((c) => c.function.name).join(', ');
+        setLog((l) => l.map((m) => (m.id === reply.id ? { ...m, text: `${m.text}${m.text ? '\n\n' : ''}🔧 ${names} …` } : m)));
+
+        const toolResults: OllamaMessage[] = [];
+        for (const call of result.toolCalls) {
+          toolResults.push({ role: 'tool', content: await runTool(call.function.name, call.function.arguments) });
+        }
+        convoMessages = [...convoMessages, { role: 'assistant', content: roundText, tool_calls: result.toolCalls }, ...toolResults];
+      }
+      if (!resolved) {
+        setLog((l) => [...l, { id: crypto.randomUUID(), from: 'error', text: 'Zu viele Werkzeugaufrufe in Folge – abgebrochen.', at: new Date().toISOString() }]);
+      }
       if (full && convId.current) void api.saveMessage(convId.current, 'assistant', full, settings.model);
     } catch (err) {
       const message = (err as Error).message;

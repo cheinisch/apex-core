@@ -11,9 +11,24 @@ export interface OllamaModel {
   details?: { parameter_size?: string; quantization_level?: string; family?: string };
 }
 
+export interface OllamaToolCall {
+  function: { name: string; arguments: Record<string, unknown> };
+}
+
 export interface OllamaMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  tool_calls?: OllamaToolCall[];
+}
+
+/** Werkzeug-Beschreibung im Ollama/OpenAI-Function-Calling-Format (JSON Schema für die Parameter). */
+export interface OllamaTool {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
 }
 
 /** Denkaufwand für Modelle mit einstellbarem "Thinking" (z. B. gpt-oss, qwen3, deepseek-r1). */
@@ -47,6 +62,11 @@ export async function version(url: string): Promise<string | null> {
  * Streamt eine Chat-Antwort; onToken bekommt jedes neue Textstück.
  * `think` steuert das Denken unterstützender Modelle: false schaltet es aus,
  * ein Aufwand (low/medium/high) schaltet es mit entsprechender Tiefe ein.
+ * `tools` beschreibt verfügbare Werkzeuge (Function Calling); unterstützt das Modell
+ * das nicht, liefert Ollama einen Fehler – der Aufrufer fängt das ab und versucht es
+ * ohne Werkzeuge erneut (siehe useChat.ts).
+ * Entscheidet sich das Modell für einen Werkzeugaufruf, bricht das Streaming ohne
+ * Text ab und gibt die angeforderten Aufrufe zurück, statt sie zu beantworten.
  */
 export async function chat(
   url: string,
@@ -55,17 +75,24 @@ export async function chat(
   onToken: (t: string) => void,
   signal?: AbortSignal,
   think?: Effort | false,
-): Promise<void> {
+  tools?: OllamaTool[],
+): Promise<{ toolCalls?: OllamaToolCall[] }> {
   let res: Response;
   try {
     res = await fetch(`${base(url)}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: true, ...(think !== undefined ? { think } : {}) }),
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: true,
+        ...(think !== undefined ? { think } : {}),
+        ...(tools?.length ? { tools } : {}),
+      }),
       signal,
     });
   } catch (e) {
-    if ((e as Error).name === 'AbortError') return;
+    if ((e as Error).name === 'AbortError') return {};
     throw new Error('Ollama nicht erreichbar.');
   }
   if (!res.ok || !res.body) {
@@ -76,6 +103,7 @@ export async function chat(
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = '';
+  let toolCalls: OllamaToolCall[] | undefined;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -84,11 +112,13 @@ export async function chat(
     buf = lines.pop() ?? '';
     for (const line of lines) {
       if (!line.trim()) continue;
-      const msg = JSON.parse(line) as { message?: { content?: string }; error?: string };
+      const msg = JSON.parse(line) as { message?: { content?: string; tool_calls?: OllamaToolCall[] }; error?: string };
       if (msg.error) throw new Error(msg.error);
       if (msg.message?.content) onToken(msg.message.content);
+      if (msg.message?.tool_calls?.length) toolCalls = msg.message.tool_calls;
     }
   }
+  return { toolCalls };
 }
 
 /** Lässt aus der ersten Frage eines Gesprächs einen kurzen, passenden Titel erzeugen. */

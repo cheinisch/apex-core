@@ -164,6 +164,21 @@ Damit der Browser Ollama direkt erreichen darf, muss auf dem Ollama-Host `OLLAMA
 Dashboards erlauben (oder `*`). Keinen `/ollama`-Proxy, keine `OLLAMA_URL`-Variable in Dockerfile, nginx, Vite oder
 docker-compose.yml wieder einführen – das war bewusst so entschieden.
 
+### Werkzeuge im Chat (Function Calling)
+
+Das Modell kann selbst Werkzeuge aufrufen (Ollamas `tools`-Parameter, OpenAI-kompatibles Function-Calling-Format).
+Verfügbare Werkzeuge stehen in `src/lib/tools.ts` (`TOOLS`-Schema + `runTool()`); aktuell `get_weather` und
+`geocode_address`, beide über dieselben Core-Routen wie die Übersicht (`api.weather`/`api.geocode` → Core →
+`apex-tools`). `src/lib/useChat.ts#submit` fährt dafür bis zu 4 Runden Modell → Werkzeug → Modell: verlangt die
+Antwort `tool_calls`, wird `runTool()` ausgeführt und das Ergebnis als `role: "tool"`-Nachricht zurück an `/api/chat`
+geschickt, bis das Modell eine normale Textantwort liefert. Unterstützt ein Modell keine Werkzeuge (Ollama meldet
+dann einen Fehler), wird derselbe Chat automatisch einmal ohne `tools` wiederholt, statt mit einer Fehlermeldung
+abzubrechen.
+
+Neues Werkzeug: Schema + Fall in `runTool()`s `switch` in `tools.ts` ergänzen – kein weiterer Code nötig, solange es
+eine bestehende `api.*`-Funktion nutzt. Braucht es einen neuen externen Dienst, zuerst eine Route in `tools/` bzw.
+`core/src/routes/` anlegen (siehe oben), dann in `tools.ts` darauf zugreifen.
+
 ## Konventionen
 
 - UI-Texte auf **Deutsch**, Code und Bezeichner auf Englisch.
