@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc } from './types';
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -229,6 +229,13 @@ export const api = {
   },
 
   // --- Einstellungen (liegen im Core in SQLite, nicht im Browser) ---
+
+  /** „Wissen über mich“ (Markdown im Core); ohne Core leer. */
+  profile: () => get<ProfileDoc>('/profile', () => ({ exists: false, content: '', updatedAt: null })),
+
+  /** Speichert „Wissen über mich“; leerer Text entfernt die Datei im Core. Wirft bei Fehlern. */
+  saveProfile: (content: string) =>
+    coreJson<ProfileDoc>('/profile', { method: 'PUT', body: JSON.stringify({ content }) }),
 
   /** Gespeicherte Einstellungen; ohne Core leeres Objekt (Dashboard nutzt dann nur die lokalen Vorgabewerte). */
   settings: () => get<Record<string, unknown>>('/settings', () => ({})),

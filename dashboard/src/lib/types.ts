@@ -92,6 +92,13 @@ export interface StoredMessage {
   createdAt: string;
 }
 
+/** „Wissen über mich“ (data/profile.md im Core). */
+export interface ProfileDoc {
+  exists: boolean;
+  content: string;
+  updatedAt: string | null;
+}
+
 export interface Memory {
   id: string;
   title: string;

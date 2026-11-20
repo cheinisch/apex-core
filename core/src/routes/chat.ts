@@ -15,6 +15,8 @@ import { runTool, TOOLS, writeCode } from '../tools.js';
 import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
 import { beginRun } from '../agentStatus.js';
 import { saveLongCode } from '../files.js';
+import { autoMemoryEnabled, reviewExchange } from '../memoryAgent.js';
+import { readProfile } from '../profileStore.js';
 
 /*
  * Chat-Antworten laufen als Hintergrund-Job im Core: Der Job läuft weiter, auch wenn die Oberfläche
@@ -88,6 +90,14 @@ function chatRules(toolsOn: boolean): string {
   ].filter(Boolean).join(' ');
 }
 
+/** „Wissen über mich“ für den Systemprompt; nur wenn in den Einstellungen eingeschaltet. */
+function profileBlock(): string {
+  if (readSettings().useProfile === false) return '';
+  const text = readProfile().content.trim();
+  if (!text) return '';
+  return `Wissen über den Nutzer (vom Nutzer selbst gepflegt; nutze es nur, wenn es zur Frage passt):\n${text.slice(0, 6000)}`;
+}
+
 /** Quellen aus Recherche-Ergebnissen als Markdown-Liste; wird unter die Antwort gehängt. */
 function sourcesBlock(sources: { title: string; url: string }[]): string {
   const lines = sources.slice(0, 6).map((s) => {
@@ -107,7 +117,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
 
   try {
     let convo: ChatMessage[] = [
-      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt].filter(Boolean).join('\n\n') },
+      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt, profileBlock()].filter(Boolean).join('\n\n') },
       ...historyFor(job.convId),
     ];
     let first = true;
@@ -230,6 +240,11 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   }
 
   if (full) insertMessage(job.convId, 'assistant', full, model);
+  // Gedächtnis-Agent: prüft den Austausch im Hintergrund, blockiert die Oberfläche nicht.
+  if (full && !error && autoMemoryEnabled()) {
+    const asked = (historyFor(job.convId).filter((m) => m.role === 'user').pop()?.content ?? '').trim();
+    if (asked) void reviewExchange(asked, full);
+  }
   if (error) {
     insertMessage(job.convId, 'error', error);
     emit(job, { type: 'error', message: error });

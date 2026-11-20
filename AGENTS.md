@@ -27,6 +27,8 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings; tasks nur noch Altbestand)
   src/taskStore.ts    Aufgaben als YAML-Dateien unter `data/tasks/<ID>.yml`, inkl. Prüfung von Abläufen
   src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
+  src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
+  src/memoryAgent.ts  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code)
@@ -93,6 +95,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/memories`                      | `{title, content, tags?}` → `Memory`   |
 | PATCH   | `/memories/:id`                  | `{title?, content?, tags?}` → `Memory` |
 | DELETE  | `/memories/:id`                  | `204`                                  |
+| GET     | `/profile`                       | `ProfileDoc` `{exists, content, updatedAt}` (Wissen über mich) |
+| PUT     | `/profile`                       | `{content}` → `ProfileDoc`; leerer Text entfernt die Datei; 400 bei Nicht-Text oder mehr als 20 000 Zeichen |
 | GET     | `/weather?lat=&lon=`             | `Weather` (Core reicht an `tools/` durch) |
 | GET     | `/geocode?q=`                    | `GeocodeResult` (Core reicht an `tools/` durch, 404 wenn nichts gefunden) |
 | GET     | `/warnings?lat=&lon=`            | `Warnings` (`{dwd, bund}`, Core reicht an `tools/` durch) |
@@ -176,6 +180,8 @@ Erinnerungen („Wissen“-Ansicht) werden vollständig im Core verwaltet (anleg
 eine YAML-Datei je Eintrag unter `data/memory/<ID>.yml` (`core/src/memoryStore.ts`, Bind-Mount `./data/memory`). Altbestände
 aus der früheren Tabelle `memories` werden beim Start einmalig übernommen (`routes/memories.ts`). Ohne Core nur für die
 laufende Sitzung im Speicher.
+
+„Wissen über mich“ ist eine Markdown-Datei `data/profile.md` (`core/src/profileStore.ts`, Route `routes/profile.ts`), die in den Einstellungen unter „Wissen“ bearbeitet wird. Ist „Wissen über mich im Chat verwenden“ an (`settings.useProfile`, Vorgabe an), hängt `routes/chat.ts` den Inhalt, auf 6 000 Zeichen gekürzt, an den Systemprompt.
 
 ## Tools (Python)
 
@@ -317,6 +323,6 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
   SPA aus, dafür muss also nichts extra konfiguriert werden.
 - Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
-- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`), `memory/` die Erinnerungen. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
+- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).

@@ -33,6 +33,10 @@ export interface Settings {
   vaneEmbedModel: string;
   /** Modell je Agent (Schlüssel = Agent-ID); fehlt ein Eintrag, gilt das Chat-Modell. */
   agentModels: Record<string, string>;
+  /** Gedächtnis-Agent: nach jeder Antwort prüfen, ob etwas Wichtiges gespeichert werden soll. */
+  autoMemory: boolean;
+  /** „Wissen über mich“ im Chat-Kontext verwenden. */
+  useProfile: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -52,6 +56,8 @@ const DEFAULTS: Settings = {
   vaneEmbedProvider: '',
   vaneEmbedModel: '',
   agentModels: {},
+  autoMemory: true,
+  useProfile: true,
 };
 
 /**

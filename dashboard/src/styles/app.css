@@ -407,3 +407,5 @@ button.check { padding: 0; background: none; cursor: pointer; }
 
   .demo { left: 16px; }
 }
+
+.profile-doc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; min-height: 180px; }

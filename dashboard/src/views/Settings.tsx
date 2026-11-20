@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { TelegramStatus, VaneStatus } from '../lib/types';
+import type { ProfileDoc, TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
@@ -17,6 +17,26 @@ export function Settings() {
   const [vanePort, setVanePort] = useState(s.vanePort);
   const [vaneStatus, setVaneStatus] = useState<VaneConnStatus>({ kind: 'idle' });
   const [vaneInfo, setVaneInfo] = useState<VaneStatus | null>(null);
+  const [profile, setProfile] = useState<ProfileDoc>({ exists: false, content: '', updatedAt: null });
+  const [profileText, setProfileText] = useState('');
+  const [profileStatus, setProfileStatus] = useState('');
+  useEffect(() => {
+    void api.profile().then((d) => {
+      setProfile(d);
+      setProfileText(d.content);
+    });
+  }, []);
+  const profileDirty = profileText !== profile.content;
+  async function saveProfile() {
+    try {
+      const d = await api.saveProfile(profileText);
+      setProfile(d);
+      setProfileText(d.content);
+      setProfileStatus(d.exists ? 'Gespeichert.' : 'Leer gespeichert – Datei entfernt.');
+    } catch (err) {
+      setProfileStatus(`Nicht gespeichert: ${(err as Error).message}`);
+    }
+  }
 
   // Einstellungen kommen jetzt aus dem Core (SQLite) und sind beim ersten Rendern hier noch nicht
   // da (siehe lib/settings.ts#hydrate) – sobald sie eintreffen, die Eingabefelder einmal nachziehen.
@@ -151,11 +171,12 @@ export function Settings() {
   return (
     <div className="page">
       <header className="page-head">
-        <div className="label">Einstellungen</div>
-        <h1>Modelle</h1>
+        <h1>Einstellungen</h1>
       </header>
 
       <section className="narrow">
+        <h2 className="label">Modelle</h2>
+
         <div className="field settings-summary">
           <div className="grow">
             <div className="label">Ollama</div>
@@ -163,6 +184,16 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setModalOpen(true)}>Einstellungen</button>
         </div>
+
+        <div className="field">
+          <label className="label" htmlFor="sys-prompt">System-Prompt</label>
+          <textarea id="sys-prompt" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onBlur={() => saveSettings({ systemPrompt: prompt })} />
+          <div className="hint">Wird jedem Gespräch vorangestellt. Gespeichert beim Verlassen des Feldes.</div>
+        </div>
+      </section>
+
+      <section className="narrow">
+        <h2 className="label">Dienste</h2>
 
         <div className="field settings-summary">
           <div className="grow">
@@ -183,6 +214,55 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setTgOpen(true)}>Einstellungen</button>
         </div>
+      </section>
+
+      <section className="narrow">
+        <h2 className="label">Wissen</h2>
+
+        <div className="field">
+          <label className="label" htmlFor="profile-md">Wissen über mich</label>
+          <textarea
+            id="profile-md"
+            className="profile-doc"
+            rows={10}
+            value={profileText}
+            placeholder={'# Über mich\n\n- Name: …\n- Wohnort: …\n- Vorlieben: …'}
+            onChange={(e) => setProfileText(e.target.value)}
+          />
+          <div className="field-row">
+            <button type="button" className="btn" disabled={!profileDirty} onClick={() => void saveProfile()}>
+              {profile.exists ? 'Speichern' : 'Anlegen'}
+            </button>
+            <span className="status small">
+              {profileStatus || (profile.exists ? `Datei vorhanden · zuletzt geändert ${new Date(profile.updatedAt ?? '').toLocaleString('de-DE')}` : 'noch nicht angelegt')}
+            </span>
+          </div>
+          <div className="hint">Markdown, wird als data/profile.md auf dem Core gespeichert. Ist „Wissen im Chat verwenden“ an, liest Apex es bei jeder Antwort mit.</div>
+        </div>
+
+        <div className="field">
+          <span className="label">Lokales Wissen</span>
+          <label className="status small" htmlFor="auto-memory">
+            <input
+              id="auto-memory"
+              type="checkbox"
+              checked={s.autoMemory}
+              onChange={(e) => saveSettings({ autoMemory: e.target.checked })}
+            />{' '}
+            Wichtiges aus Gesprächen automatisch speichern
+          </label>
+          <br />
+          <label className="status small" htmlFor="use-profile">
+            <input
+              id="use-profile"
+              type="checkbox"
+              checked={s.useProfile}
+              onChange={(e) => saveSettings({ useProfile: e.target.checked })}
+            />{' '}
+            „Wissen über mich“ im Chat verwenden
+          </label>
+          <div className="hint">Der Gedächtnis-Agent prüft jede Antwort und legt nur dauerhaft Wichtiges in „Wissen“ ab. Gesundheits-, Finanz- und Zugangsdaten werden nicht gespeichert.</div>
+        </div>
 
         <div className="field settings-summary">
           <div className="grow">
@@ -192,12 +272,6 @@ export function Settings() {
             </div>
           </div>
           <button type="button" className="btn" onClick={() => setLocationOpen(true)}>Einstellungen</button>
-        </div>
-
-        <div className="field">
-          <label className="label" htmlFor="sys-prompt">System-Prompt</label>
-          <textarea id="sys-prompt" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onBlur={() => saveSettings({ systemPrompt: prompt })} />
-          <div className="hint">Wird jedem Gespräch vorangestellt. Gespeichert beim Verlassen des Feldes.</div>
         </div>
       </section>
 

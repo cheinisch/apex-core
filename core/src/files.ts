@@ -16,6 +16,9 @@ export const TASKS_DIR = path.join(ROOT, 'tasks');
 /** Ordner der Erinnerungen (YAML, eine Datei je Eintrag). */
 export const MEMORY_DIR = path.join(ROOT, 'memory');
 
+/** Wissen über den Nutzer als Markdown-Datei (von der Einstellungsseite bearbeitet). */
+export const PROFILE_FILE = path.join(ROOT, 'profile.md');
+
 /** Ab dieser Zeilenzahl wird ein Codeblock als Datei gespeichert (wie im Chat als Karte gezeigt). */
 export const LONG_CODE_LINES = 25;
 
