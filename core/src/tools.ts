@@ -3,7 +3,7 @@
  * Browser; sie sprechen den internen Tools-Dienst (apex-tools) an.
  */
 import type { ToolDef } from './ollama.js';
-import { vaneSearch } from './vane.js';
+import { readSettings } from './settingsStore.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
@@ -74,6 +74,29 @@ async function toolsGet<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
+async function toolsPost<T>(path: string, body: unknown): Promise<T> {
+  const r = await fetch(`${TOOLS_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(130000),
+  });
+  if (!r.ok) {
+    const detail = await r.json().then((j) => (j as { detail?: string }).detail).catch(() => undefined);
+    throw new Error(detail ?? `Werkzeugdienst antwortet mit ${r.status}`);
+  }
+  return (await r.json()) as T;
+}
+
+/** Vane-Adresse aus den Einstellungen (IP + Port); leer, wenn nichts gesetzt ist. */
+function vaneUrl(): string | undefined {
+  const s = readSettings();
+  const host = typeof s.vaneHost === 'string' ? s.vaneHost.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '') : '';
+  const port = typeof s.vanePort === 'string' ? s.vanePort.trim() : '';
+  if (!host) return undefined;
+  return `http://${host}${port ? `:${port}` : ''}`;
+}
+
 const geocode = (q: string) => toolsGet<GeoHit>(`/geocode?q=${encodeURIComponent(q)}`);
 
 /** Führt einen vom Modell angeforderten Werkzeugaufruf aus; das Ergebnis (JSON-Text) geht zurück ans Modell. */
@@ -104,7 +127,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       case 'research': {
         const query = String(args.query ?? '').trim();
         if (!query) return JSON.stringify({ error: 'keine Suchanfrage angegeben' });
-        return JSON.stringify(await vaneSearch(query));
+        return JSON.stringify(await toolsPost('/research', { query, vane_url: vaneUrl() }));
       }
       default:
         return JSON.stringify({ error: `unbekanntes Werkzeug "${name}"` });

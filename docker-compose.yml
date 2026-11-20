@@ -44,8 +44,6 @@ services:
       APEX_TOOLS_URL: http://apex-tools:8081
       # Ollama-Adresse, falls nicht über das Dashboard gesetzt (Einstellungen haben Vorrang)
       OLLAMA_URL: ${OLLAMA_URL:-}
-      # Vane für das Werkzeug research (z. B. http://172.16.2.32:3000); leer = nicht verfügbar
-      APEX_VANE_URL: ${APEX_VANE_URL:-}
     volumes:
       - apex-data:/data
     networks:
@@ -58,6 +56,9 @@ services:
       context: ./tools
     container_name: apex-tools
     restart: unless-stopped
+    environment:
+      # Vane für das Werkzeug research (z. B. http://172.16.2.32:3000); leer = nicht verfügbar
+      APEX_VANE_URL: ${APEX_VANE_URL:-}
     networks:
       - apex
 

@@ -21,6 +21,10 @@ export interface Settings {
   homeLat: number | null;
   /** Längengrad des Heimatstandorts, für die Wetterabfrage. */
   homeLon: number | null;
+  /** IP-Adresse oder Hostname der Vane-Instanz (Websuche), z. B. "172.16.2.32". */
+  vaneHost: string;
+  /** Port der Vane-Instanz, z. B. "3000". Leer = Standardport der Adresse. */
+  vanePort: string;
 }
 
 const DEFAULTS: Settings = {
@@ -33,6 +37,8 @@ const DEFAULTS: Settings = {
   homeName: '',
   homeLat: null,
   homeLon: null,
+  vaneHost: '',
+  vanePort: '',
 };
 
 /**

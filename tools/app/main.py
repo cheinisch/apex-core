@@ -6,11 +6,14 @@ spätere ML-lastige Tools (Embeddings etc.) nicht nachträglich umgezogen werden
 Wird nur intern vom Apex-Core aufgerufen (kein öffentlicher Zugriff, kein CORS nötig)."""
 
 from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from .alerts import fetch_alerts
 from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
+from .vane import VaneError
+from .vane import search as vane_search
 from .weather import fetch_weather
 
 app = FastAPI(title="Apex Tools")
@@ -38,6 +41,20 @@ async def geocode(q: str = Query(..., min_length=2)) -> dict:
     if result is None:
         raise HTTPException(status_code=404, detail="Adresse nicht gefunden")
     return result
+
+
+class ResearchIn(BaseModel):
+    query: str = Field(min_length=2, max_length=500)
+    # Vane-Adresse aus den Einstellungen des Cores; fehlt sie, gilt APEX_VANE_URL
+    vane_url: str | None = Field(default=None, max_length=300, pattern=r'^https?://')
+
+
+@app.post("/research")
+async def research(body: ResearchIn) -> dict:
+    try:
+        return await vane_search(body.query, body.vane_url)
+    except VaneError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.get("/warnings")
