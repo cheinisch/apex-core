@@ -106,6 +106,9 @@ function attach(id: string) {
         case 'token':
           setLive((liveText ?? '') + String(data.text));
           break;
+        case 'notice':
+          setLive(`${liveText ?? ''}${liveText ? '\n\n' : ''}ℹ ${String(data.message)}`);
+          break;
         case 'tool':
           setLive(`${liveText ?? ''}${liveText ? '\n\n' : ''}🔧 ${String(data.names)} …`);
           break;
