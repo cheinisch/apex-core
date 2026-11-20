@@ -26,7 +26,7 @@ export default function App() {
 
   const coreOnline = usePoll(api.healthz, 10000);
 
-  const agents = usePoll(api.agents);
+  const agents = usePoll(api.agents, 5000);
   const tasks = usePoll(api.tasks, 30000);
   const activity = usePoll(api.activity, 5000);
   const system = usePoll(api.system, 5000);
