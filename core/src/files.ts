@@ -5,9 +5,13 @@ import path from 'node:path';
  * Dateien aus Chats und Projekten, für den Host sichtbar unter `data/`:
  *   chats/<Chat-ID>/<Zeitstempel>-<Nr>.<ext>   lange Codeblöcke (ab 25 Zeilen) aus Antworten
  *   projects/                                  Platz für Projekte (noch ungenutzt)
+ *   tasks/<Aufgaben-ID>.yml                    Aufgaben und ihre Abläufe (siehe routes/tasks.ts)
  * Der Wurzelordner kommt aus APEX_FILES_DIR (Container: /data, sonst ./data).
  */
 const ROOT = process.env.APEX_FILES_DIR ?? './data';
+
+/** Ordner der Aufgaben-Dateien (YAML, eine Datei je Aufgabe). */
+export const TASKS_DIR = path.join(ROOT, 'tasks');
 
 /** Ab dieser Zeilenzahl wird ein Codeblock als Datei gespeichert (wie im Chat als Karte gezeigt). */
 export const LONG_CODE_LINES = 25;
@@ -25,6 +29,7 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export function ensureFileDirs(): void {
   fs.mkdirSync(path.join(ROOT, 'chats'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, 'projects'), { recursive: true });
+  fs.mkdirSync(TASKS_DIR, { recursive: true });
 }
 
 /**
