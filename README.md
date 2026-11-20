@@ -44,6 +44,20 @@ docker compose up -d --build  # lokal bauen
 Das Dashboard läuft dann auf http://localhost:8080 und spricht intern mit `apex-core`. Die SQLite-Datenbank liegt
 im Volume `apex-data`.
 
+## CLI (`./apex`)
+
+```bash
+./apex up --build          # Stack bauen und starten
+./apex weather Geisenheim  # Wetter über dieselbe Core-Route wie das Dashboard
+./apex geocode "Hauptstraße 1, Geisenheim"
+export OLLAMA_URL=http://localhost:11434 APEX_MODEL=llama3.1
+./apex chat                # Terminal-Chat, inkl. Function Calling (Wetter/Geocoding)
+./apex logs apex-core      # Logs/Shell/Restart je Dienst, Wrapper um docker compose
+```
+
+Reines Python-Standardbibliotheks-Skript, kein Setup nötig. Braucht einen vom Host erreichbaren Core
+(`CORE_PORT`, Standard `8090`, siehe `.env.example`). Details in [AGENTS.md](./AGENTS.md).
+
 ### Docker
 
 ```bash

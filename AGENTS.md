@@ -31,6 +31,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter �
   app/geocoding.py    Nominatim-Client (OpenStreetMap), Adresse → {displayName, lat, lon}
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
+apex                   CLI (Python-Stdlib, ausführbar): Compose-Wrapper + Tools + Terminal-Chat, siehe unten
 .github/workflows/    CI: baut die Docker-Images auf manuellen Start und veröffentlicht sie nach GHCR
 ```
 
@@ -131,6 +132,28 @@ ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
 
 Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und eine passende Route im Core unter
 `core/src/routes/`, die nur durchreicht (Muster wie `weather.ts`) – der Browser spricht `tools/` nie direkt an.
+
+## CLI (`./apex`)
+
+Ausführbares Python-Skript im Repo-Root (nur Standardbibliothek, kein `pip install` nötig), eine Oberfläche für
+den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
+
+- `./apex up [--build]` / `down` / `restart <dienst>` / `ps` / `logs [dienst]` / `shell <dienst>` – dünner
+  Wrapper um `docker compose`, läuft im Repo-Root (`cwd=ROOT`).
+- `./apex weather <ort>` / `geocode <adresse>` – ruft dieselben Core-Routen auf wie das Dashboard
+  (`GET /geocode`, `GET /weather`), über `APEX_API_URL` (Standard `http://localhost:${CORE_PORT:-8090}`).
+- `./apex chat` – Terminal-Chat gegen Ollama (`OLLAMA_URL` env, Pflicht; Modell über `--model` oder `APEX_MODEL`
+  env), mit denselben Werkzeugen (`get_weather`, `geocode_address`) und derselben Mehrrunden-Logik wie der
+  Dashboard-Chat (`src/lib/useChat.ts`) – bewusst dupliziert, nicht importiert, weil die CLI in Python läuft und
+  der Dashboard-Code in TypeScript/Browser-JS. Legt standardmäßig eine Unterhaltung im Core an (`POST
+  /conversations`), die dann auch unter `/chat` im Dashboard auftaucht; `--no-history` lässt das weg.
+
+Da `apex-core` dafür vom Host aus erreichbar sein muss, veröffentlicht `docker-compose.yml` zusätzlich
+`${CORE_PORT:-8090}:8080` auf dem Core-Dienst – nur für CLI/Host-Werkzeuge, das Dashboard spricht intern weiter
+über `APEX_API_URL`/den Docker-Netzwerknamen mit ihm.
+
+Neuer Befehl: eigene `cmd_*`-Funktion plus `sub.add_parser(...)` in `apex` ergänzen – reine REST-Anfragen reichen
+die bestehenden `api_get`/`api_post`-Helfer durch.
 
 ## Standort
 
