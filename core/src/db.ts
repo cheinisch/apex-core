@@ -52,6 +52,23 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_memories_created ON memories(created_at);
 
+  CREATE TABLE IF NOT EXISTS projects (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'aktiv',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_projects_created ON projects(created_at);
+
+  CREATE TABLE IF NOT EXISTS project_tasks (
+    project_id TEXT NOT NULL,
+    task_id    TEXT NOT NULL,
+    added_at   TEXT NOT NULL,
+    PRIMARY KEY (project_id, task_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_project_tasks_task ON project_tasks(task_id);
+
   CREATE TABLE IF NOT EXISTS tasks (
     id         TEXT PRIMARY KEY,
     title      TEXT NOT NULL,
@@ -62,6 +79,11 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due);
 `);
+
+// Migration: Chats können einem Projekt zugeordnet sein (siehe projectStore.ts).
+if (!(db.prepare('PRAGMA table_info(conversations)').all() as { name: string }[]).some((c) => c.name === 'project_id')) {
+  db.exec('ALTER TABLE conversations ADD COLUMN project_id TEXT');
+}
 
 // Migration: Ablauf (Bausteine und Verbindungen) als JSON-Spalte, für bestehende Datenbanken nachgerüstet.
 if (!(db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).some((c) => c.name === 'flow')) {

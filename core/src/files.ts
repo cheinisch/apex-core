@@ -13,6 +13,9 @@ const ROOT = process.env.APEX_FILES_DIR ?? './data';
 /** Ordner der Aufgaben-Dateien (YAML, eine Datei je Aufgabe). */
 export const TASKS_DIR = path.join(ROOT, 'tasks'); // Dateien schreibt der Python-Dienst tools/ (APEX_TASKS_DIR)
 
+/** Ordner der Projekt-Beschreibungen (YAML, eine Datei je Projekt; Verwaltung in SQLite, siehe projectStore.ts). */
+export const PROJECTS_DIR = path.join(ROOT, 'projects');
+
 /** Ordner der Erinnerungen (YAML, eine Datei je Eintrag). */
 export const MEMORY_DIR = path.join(ROOT, 'memory');
 

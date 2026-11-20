@@ -3,7 +3,8 @@ import { useChat } from '../lib/useChat';
 import { Markdown, type CodeBlockData } from '../lib/markdown';
 import { CodeAside } from '../components/CodeAside';
 import { ChatControls } from '../components/ChatControls';
-import type { CoreState } from '../lib/types';
+import type { CoreState, Project } from '../lib/types';
+import { api } from '../lib/api';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: 'short' });
@@ -21,6 +22,17 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
   const menuRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+
+  useEffect(() => { api.projects().then(setProjects); }, []);
+
+  const currentProject = conversations?.find((c) => c.id === conversationId)?.projectId ?? '';
+
+  async function assignProject(value: string) {
+    if (!conversationId) return;
+    await api.setConversationProject(conversationId, value || null);
+    await refreshConversations();
+  }
 
   function commitEdit() {
     if (editing) void renameConversation(editing.id, editing.value);
@@ -64,6 +76,12 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
       <div className="chat-shell">
         <aside className="chat-sidebar">
           <button className="btn chat-new" onClick={startNew}>+ Neues Gespräch</button>
+          {conversationId && (
+            <select className="chat-project" value={currentProject} onChange={(e) => assignProject(e.target.value)} aria-label="Projekt des Gesprächs">
+              <option value="">Kein Projekt</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
           <div className="chat-history">
             {conversations === null && <div className="empty">Lädt …</div>}
             {conversations?.length === 0 && <div className="empty">Noch keine Unterhaltungen.</div>}

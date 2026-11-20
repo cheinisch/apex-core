@@ -11,6 +11,8 @@ export interface Conversation {
   id: string;
   title: string;
   createdAt: string;
+  /** Projekt, zu dem der Chat gehört (sonst `null`). */
+  projectId?: string | null;
 }
 
 export interface Message {
@@ -30,6 +32,8 @@ export interface Memory {
   source: string;
   createdAt: string;
   updatedAt: string;
+  /** Projekt, dem die Erinnerung gehört; `null` = global. */
+  projectId?: string | null;
 }
 
 /** Baustein eines Ablaufs (Vertrag wie dashboard/src/lib/types.ts). */

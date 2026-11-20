@@ -17,6 +17,8 @@ import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
 import { beginRun } from '../agentStatus.js';
 import { saveLongCode } from '../files.js';
 import { autoMemoryEnabled, reviewExchange } from '../memoryAgent.js';
+import { getProject } from '../projectStore.js';
+import { memoriesForContext } from '../memoryStore.js';
 import { readProfile } from '../profileStore.js';
 
 /*
@@ -104,6 +106,33 @@ function profileBlock(): string {
   return `Wissen über den Nutzer (vom Nutzer selbst gepflegt; nutze es nur, wenn es zur Frage passt):\n${text.slice(0, 6000)}`;
 }
 
+/** Projekt des Chats (oder `null`). */
+function projectIdOf(convId: string): string | null {
+  const row = db.prepare('SELECT project_id FROM conversations WHERE id = ?').get(convId) as
+    | { project_id: string | null }
+    | undefined;
+  return row?.project_id ?? null;
+}
+
+/** Projekt und Erinnerungen für den Systemprompt: die globalen plus die des Projekts. Begrenzt auf 4 000 Zeichen. */
+function contextBlock(convId: string): string {
+  const pid = projectIdOf(convId);
+  const parts: string[] = [];
+  const project = pid ? getProject(pid) : null;
+  if (project) {
+    const desc = project.description ? ` Beschreibung: ${project.description.slice(0, 2000)}` : '';
+    parts.push(`Der Chat gehört zum Projekt „${project.name}“ (Status: ${project.status}).${desc}`);
+  }
+  let memText = '';
+  for (const m of memoriesForContext(pid).slice(0, 30)) {
+    const line = `- ${m.title}: ${m.content.slice(0, 300)}`;
+    if (memText.length + line.length > 4000) break;
+    memText += `${line}\n`;
+  }
+  if (memText) parts.push(`Erinnerungen des Nutzers (nutze sie nur, wenn sie zur Frage passen):\n${memText.trimEnd()}`);
+  return parts.join('\n\n');
+}
+
 /** Quellen aus Recherche-Ergebnissen als Markdown-Liste; wird unter die Antwort gehängt. */
 function sourcesBlock(sources: { title: string; url: string }[]): string {
   const lines = sources.slice(0, 6).map((s) => {
@@ -124,7 +153,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
 
   try {
     let convo: ChatMessage[] = [
-      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt, profileBlock()].filter(Boolean).join('\n\n') },
+      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt, profileBlock(), contextBlock(job.convId)].filter(Boolean).join('\n\n') },
       ...historyFor(job.convId),
     ];
     let first = true;
@@ -260,7 +289,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   // Gedächtnis-Agent: prüft den Austausch im Hintergrund, blockiert die Oberfläche nicht.
   if (full && !error && autoMemoryEnabled()) {
     const asked = (historyFor(job.convId).filter((m) => m.role === 'user').pop()?.content ?? '').trim();
-    if (asked) void reviewExchange(asked, full);
+    if (asked) void reviewExchange(asked, full, projectIdOf(job.convId));
   }
   if (error) {
     insertMessage(job.convId, 'error', error);

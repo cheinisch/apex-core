@@ -88,7 +88,7 @@ async function askModel(base: string, model: string, user: string): Promise<stri
 }
 
 /** Prüft einen abgeschlossenen Austausch und speichert ggf. eine Erinnerung. */
-export async function reviewExchange(userText: string, answerText: string): Promise<Memory | null> {
+export async function reviewExchange(userText: string, answerText: string, projectId: string | null = null): Promise<Memory | null> {
   const done = beginRun('memory', 'Prüft Gespräch auf Wichtiges');
   try {
     const existing = listMemories();
@@ -130,6 +130,7 @@ export async function reviewExchange(userText: string, answerText: string): Prom
       source: 'auto',
       createdAt: now,
       updatedAt: now,
+      projectId,
     };
     writeMemory(memory);
     done();

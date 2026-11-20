@@ -5,6 +5,7 @@ import { Overview } from './views/Overview';
 import { ChatPage } from './views/Chat';
 import { Agents } from './views/Agents';
 import { Tasks } from './views/Tasks';
+import { Projects } from './views/Projects';
 import { Memory } from './views/Memory';
 import { System } from './views/System';
 import { Settings } from './views/Settings';
@@ -13,7 +14,7 @@ import { usePoll } from './lib/usePoll';
 import { useSettings } from './lib/settings';
 import type { CoreState, Warnings, Weather } from './lib/types';
 
-const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'memory', 'system', 'settings'];
+const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'projects', 'memory', 'system', 'settings'];
 const fromPath = (): View => {
   const v = location.pathname.replace(/^\/+/, '').split('/')[0] as View;
   return VIEWS.includes(v) ? v : 'dashboard';
@@ -68,6 +69,15 @@ export default function App() {
       {view === 'chat' && <ChatPage onState={setState} onOpenSettings={() => go('settings')} />}
       {view === 'agents' && <Agents agents={agents} activity={activity} />}
       {view === 'tasks' && <Tasks tasks={tasks} />}
+      {view === 'projects' && (
+        <Projects
+          tasks={tasks}
+          onOpenChat={(id) => {
+            localStorage.setItem('apex.conversationId', id);
+            go('chat');
+          }}
+        />
+      )}
       {view === 'memory' && <Memory />}
       {view === 'system' && <System system={system} />}
       {view === 'settings' && <Settings />}

@@ -1,10 +1,11 @@
-export type View = 'dashboard' | 'chat' | 'agents' | 'tasks' | 'memory' | 'system' | 'settings';
+export type View = 'dashboard' | 'chat' | 'agents' | 'tasks' | 'projects' | 'memory' | 'system' | 'settings';
 
 const ITEMS: { id: View; label: string }[] = [
   { id: 'dashboard', label: 'Übersicht' },
   { id: 'chat', label: 'Chat' },
   { id: 'agents', label: 'Agenten' },
   { id: 'tasks', label: 'Aufgaben' },
+  { id: 'projects', label: 'Projekte' },
   { id: 'memory', label: 'Wissen' },
   { id: 'system', label: 'System' },
 ];

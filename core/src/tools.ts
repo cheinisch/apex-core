@@ -6,6 +6,8 @@ import type { ToolDef } from './ollama.js';
 import { readSettings } from './settingsStore.js';
 import { appTimezone } from './timezone.js';
 import type { WeatherCardData } from './types.js';
+import { addPlannerTask, plannerTasks } from './plannerClient.js';
+import { cleanDescription, cleanName, createProject, linkTask, listProjects, progressOf } from './projectStore.js';
 import { beginRun } from './agentStatus.js';
 import { runCodeAgent } from './agents/code.js';
 
@@ -82,6 +84,44 @@ export const TOOLS: ToolDef[] = [
           language: { type: 'string', description: 'Zielsprache, z. B. "html", "javascript", "python", "php", "css"' },
         },
         required: ['task'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_projects',
+      description: 'Alle Projekte des Nutzers mit Status und Fortschritt auflisten. Nur aufrufen, wenn der Nutzer nach seinen Projekten fragt.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_project',
+      description: 'Ein neues Projekt (Vorhaben mit mehreren Aufgaben) anlegen. Nur aufrufen, wenn der Nutzer ausdrücklich ein Projekt anlegen möchte.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Name des Projekts, z. B. "Umbau Werkstatt"' },
+          description: { type: 'string', description: 'Kurze Beschreibung, optional' },
+        },
+        required: ['name'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'add_task_to_project',
+      description: 'Eine Aufgabe einem Projekt zuordnen. Gibt es die Aufgabe im Aufgabenplaner noch nicht, wird sie angelegt.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Name oder ID des Projekts' },
+          task: { type: 'string', description: 'Titel der Aufgabe' },
+        },
+        required: ['project', 'task'],
       },
     },
   },
@@ -274,6 +314,35 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
           source: 'agent',
         });
         return JSON.stringify({ status: 'ok', id: task.id, title: task.title, due: task.due });
+      }
+      case 'list_projects': {
+        const tasks = new Map((await plannerTasks()).map((t) => [t.id, t]));
+        return JSON.stringify({
+          projekte: listProjects().map((p) => {
+            const pr = progressOf(p.taskIds, tasks);
+            return { id: p.id, name: p.name, status: p.status, fortschritt: `${pr.done} von ${pr.total} erledigt` };
+          }),
+        });
+      }
+      case 'create_project': {
+        const name = cleanName(args.name);
+        if (!name) return JSON.stringify({ error: 'kein Name angegeben' });
+        const description = cleanDescription(args.description) ?? '';
+        const p = createProject({ name, description, status: 'aktiv' });
+        return JSON.stringify({ status: 'ok', id: p.id, name: p.name });
+      }
+      case 'add_task_to_project': {
+        const ref = String(args.project ?? '').trim();
+        const title = String(args.task ?? '').trim();
+        if (!ref || !title) return JSON.stringify({ error: 'Projekt und Aufgabe angeben' });
+        const all = listProjects();
+        const project = all.find((p) => p.id === ref) ?? all.find((p) => p.name.toLowerCase() === ref.toLowerCase());
+        if (!project) return JSON.stringify({ error: `Projekt "${ref}" nicht gefunden`, vorhandene: all.map((p) => p.name) });
+        // Vorhandene offene Aufgabe mit gleichem Titel wiederverwenden, sonst im Planer anlegen.
+        const open = (await plannerTasks()).find((t) => !t.done && t.title.toLowerCase() === title.toLowerCase());
+        const task = open ?? (await addPlannerTask(title));
+        linkTask(project.id, task.id);
+        return JSON.stringify({ status: 'ok', projekt: project.name, aufgabe: task.title, neu: !open });
       }
       default:
         return JSON.stringify({ error: `unbekanntes Werkzeug "${name}"` });

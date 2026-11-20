@@ -18,7 +18,7 @@ function readFile(file: string): Memory | null {
   try {
     const data = parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown> | null;
     if (!data || typeof data !== 'object') throw new Error('kein Objekt');
-    const { id, title, content, tags, source, createdAt, updatedAt } = data;
+    const { id, title, content, tags, source, createdAt, updatedAt, projectId } = data;
     if (typeof id !== 'string' || !isSafeMemoryId(id)) throw new Error('ungültige id');
     if (typeof title !== 'string' || typeof content !== 'string') throw new Error('ungültige Felder');
     return {
@@ -29,11 +29,17 @@ function readFile(file: string): Memory | null {
       source: typeof source === 'string' ? source : 'manual',
       createdAt: String(createdAt ?? ''),
       updatedAt: String(updatedAt ?? ''),
+      projectId: typeof projectId === 'string' && projectId ? projectId : null,
     };
   } catch (err) {
     console.warn(`Erinnerung übersprungen (${path.basename(file)}): ${(err as Error).message}`);
     return null;
   }
+}
+
+/** Erinnerungen für einen Chat: die globalen plus die des Projekts (ohne Projekt nur die globalen). */
+export function memoriesForContext(projectId: string | null): Memory[] {
+  return listMemories().filter((m) => !m.projectId || m.projectId === projectId);
 }
 
 /** Alle Erinnerungen, neueste zuerst. */
@@ -61,7 +67,7 @@ export function writeMemory(m: Memory): void {
   fs.writeFileSync(
     tmp,
     stringify(
-      { id: m.id, title: m.title, content: m.content, tags: m.tags, source: m.source, createdAt: m.createdAt, updatedAt: m.updatedAt },
+      { id: m.id, title: m.title, content: m.content, tags: m.tags, source: m.source, createdAt: m.createdAt, updatedAt: m.updatedAt, projectId: m.projectId ?? null },
       { lineWidth: 0 },
     ),
   );

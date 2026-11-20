@@ -17,6 +17,7 @@ import { agentsRouter } from './routes/agents.js';
 import { vaneRouter } from './routes/vane.js';
 import { telegramRouter } from './routes/telegram.js';
 import { tasksRouter } from './routes/tasks.js';
+import { projectsRouter } from './routes/projects.js';
 import { ensureFileDirs } from './files.js';
 import { startWatch } from './ollamaWatch.js';
 import { startScheduler } from './scheduler.js';
@@ -43,6 +44,7 @@ app.use(agentsRouter);
 app.use(vaneRouter);
 app.use(telegramRouter);
 app.use(tasksRouter);
+app.use(projectsRouter);
 app.use(systemRouter);
 
 // Noch nicht implementiert: /activity. Agenten: GET /agents, POST /agents/research.

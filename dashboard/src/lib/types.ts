@@ -81,6 +81,8 @@ export interface Conversation {
   id: string;
   title: string;
   createdAt: string;
+  /** Projekt, zu dem der Chat gehört (sonst `null`). */
+  projectId?: string | null;
 }
 
 export interface StoredMessage {
@@ -120,6 +122,8 @@ export interface Memory {
   source: string;
   createdAt: string;
   updatedAt: string;
+  /** Projekt, dem die Erinnerung gehört; `null` = global. */
+  projectId?: string | null;
 }
 
 export interface ActivityEvent {
@@ -192,4 +196,19 @@ export interface WeatherCardData {
   current: { tempC: number; summary: string; windKmh: number | null; humidity: number | null };
   hours: { time: string; tempC: number; summary: string; precipMm: number | null }[];
   days: { date: string; minC: number; maxC: number; summary: string; precipMm: number }[];
+}
+
+export type ProjectStatus = 'aktiv' | 'pausiert' | 'abgeschlossen';
+
+/** Projekt (Vertrag wie core/src/projectStore.ts). Beschreibung und Aufgaben stehen nur im Detail. */
+export interface Project {
+  id: string;
+  name: string;
+  status: ProjectStatus;
+  taskIds: string[];
+  progress: { done: number; total: number };
+  createdAt: string;
+  updatedAt: string;
+  description?: string;
+  tasks?: Task[];
 }

@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Memory, SystemInfo, Task, TelegramStatus, Weather } from './types';
+import type { ActivityEvent, Agent, Memory, Project, SystemInfo, Task, TelegramStatus, Weather } from './types';
 
 export const agents: Agent[] = [
   { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge', status: 'idle', model: '', lastRun: null },
@@ -18,6 +18,20 @@ const iso = new Date().toISOString();
 export const tasks: Task[] = [
   { id: 't1', title: 'Feuerwehr', due: today.toISOString(), done: false, flow: { nodes: [], edges: [] }, createdAt: iso, updatedAt: iso },
   { id: 't2', title: 'Backup des NAS prüfen', due: null, done: true, flow: { nodes: [], edges: [] }, createdAt: iso, updatedAt: iso },
+];
+
+export const projects: Project[] = [
+  {
+    id: 'p1',
+    name: 'Umbau Werkstatt',
+    status: 'aktiv',
+    taskIds: ['t2'],
+    progress: { done: 1, total: 1 },
+    description: 'Regal und Stromanschluss',
+    tasks: [tasks[1]],
+    createdAt: iso,
+    updatedAt: iso,
+  },
 ];
 
 export const activity: ActivityEvent[] = [

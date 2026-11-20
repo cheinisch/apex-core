@@ -32,6 +32,9 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
   src/memoryAgent.ts  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
+  src/projectStore.ts Projekte: Index in SQLite (Tabellen `projects`, `project_tasks`, Spalte `conversations.project_id`), Beschreibung als YAML unter `data/projects/<ID>.yml`; Fortschritt wird beim Abruf aus den Aufgaben berechnet
+  src/plannerClient.ts Zugriff des Cores auf den Aufgabenplaner im Tools-Dienst (Liste lesen, Aufgabe anlegen)
+  src/routes/projects.ts Routen `/projects*` (Liste, Detail, Anlegen, Ändern, Löschen, Aufgaben verknüpfen)
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
   src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt
@@ -94,7 +97,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 
 | Methode | Pfad                            | Antwort                              |
 |---------|----------------------------------|---------------------------------------|
-| POST    | `/conversations`                 | `Conversation`                         |
+| POST    | `/conversations`                 | `{title?, projectId?}` → `Conversation` (`projectId` ordnet den Chat einem Projekt zu) |
 | GET     | `/conversations`                 | `Conversation[]`                       |
 | PATCH   | `/conversations/:id`             | `{title}` → `Conversation`             |
 | DELETE  | `/conversations/:id`             | `204` (Nachrichten per Cascade mitgelöscht) |
@@ -140,6 +143,13 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/tasks`                         | `{title, due?, flow?}` (`due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
 | PATCH   | `/tasks/:id`                     | `{title?, due?, done?, flow?}` → `Task`, 404 wenn unbekannt, 400 bei ungültigem Ablauf |
 | DELETE  | `/tasks/:id`                     | `204`                                  |
+| GET     | `/projects`                      | `Project[]` mit `progress` (aus den Aufgaben berechnet) |
+| POST    | `/projects`                      | `{name, description?, status?}` → `Project`, 201; 400 bei ungültigen Feldern |
+| GET     | `/projects/:id`                  | `Project` mit `description` und `tasks`, 404 wenn unbekannt |
+| PATCH   | `/projects/:id`                  | `{name?, description?, status?}` → `Project` |
+| DELETE  | `/projects/:id`                  | `204`; löscht die Verknüpfungen und die YAML-Datei, nicht die Aufgaben |
+| POST    | `/projects/:id/tasks/:taskId`    | Aufgabe mit dem Projekt verknüpfen → `Project`; 404 wenn die Aufgabe fehlt |
+| DELETE  | `/projects/:id/tasks/:taskId`    | Verknüpfung lösen → `Project` |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 

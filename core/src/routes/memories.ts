@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db.js';
 import { getMemory, listMemories, removeMemory, writeMemory } from '../memoryStore.js';
+import { getProject } from '../projectStore.js';
 import type { Memory } from '../types.js';
 
 export const memoriesRouter = Router();
@@ -55,9 +56,12 @@ memoriesRouter.get('/memories', (req, res) => {
 });
 
 memoriesRouter.post('/memories', (req, res) => {
-  const { title, content, tags } = req.body ?? {};
+  const { title, content, tags, projectId } = req.body ?? {};
   if (typeof title !== 'string' || !title.trim() || typeof content !== 'string' || !content.trim()) {
     return res.status(400).json({ error: 'title und content sind erforderlich' });
+  }
+  if (projectId != null && (typeof projectId !== 'string' || !getProject(projectId))) {
+    return res.status(400).json({ error: 'Projekt nicht gefunden' });
   }
   const now = new Date().toISOString();
   const memory: Memory = {
@@ -68,6 +72,7 @@ memoriesRouter.post('/memories', (req, res) => {
     source: 'manual',
     createdAt: now,
     updatedAt: now,
+    projectId: typeof projectId === 'string' ? projectId : null,
   };
   writeMemory(memory);
   res.status(201).json(memory);
@@ -77,12 +82,16 @@ memoriesRouter.patch('/memories/:id', (req, res) => {
   const existing = getMemory(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Erinnerung nicht gefunden' });
 
-  const { title, content, tags } = req.body ?? {};
+  const { title, content, tags, projectId } = req.body ?? {};
+  if (projectId !== undefined && projectId !== null && (typeof projectId !== 'string' || !getProject(projectId))) {
+    return res.status(400).json({ error: 'Projekt nicht gefunden' });
+  }
   const updated: Memory = {
     ...existing,
     title: typeof title === 'string' && title.trim() ? title.trim() : existing.title,
     content: typeof content === 'string' && content.trim() ? content.trim() : existing.content,
     tags: Array.isArray(tags) ? tags.filter((t) => typeof t === 'string') : existing.tags,
+    projectId: projectId === undefined ? existing.projectId ?? null : (projectId as string | null),
     updatedAt: new Date().toISOString(),
   };
   writeMemory(updated);

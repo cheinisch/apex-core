@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus } from './types';
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -202,6 +202,10 @@ export const api = {
   updateConversationTitle: (conversationId: string, title: string) =>
     patch<Conversation>(`/conversations/${conversationId}`, { title }),
 
+  /** Ordnet einen Chat einem Projekt zu (`null` = kein Projekt). */
+  setConversationProject: (conversationId: string, projectId: string | null) =>
+    patch<Conversation>(`/conversations/${conversationId}`, { projectId }),
+
   /** Löscht eine Unterhaltung samt ihrer Nachrichten. */
   async deleteConversation(conversationId: string): Promise<void> {
     if (FORCE_MOCK) return;
@@ -219,13 +223,22 @@ export const api = {
 
   memories: () => get<Memory[]>('/memories', () => mock.memories),
 
-  async createMemory(input: { title: string; content: string; tags: string[] }): Promise<Memory> {
+  async createMemory(input: { title: string; content: string; tags: string[]; projectId?: string | null }): Promise<Memory> {
     const saved = await post<Memory>('/memories', input);
     if (saved) return saved;
     const now = new Date().toISOString();
     const m: Memory = { id: crypto.randomUUID(), ...input, source: 'manual', createdAt: now, updatedAt: now };
     mock.memories.unshift(m);
     return m;
+  },
+
+  /** Ordnet eine Erinnerung einem Projekt zu (`null` = global). */
+  async setMemoryProject(id: string, projectId: string | null): Promise<Memory | null> {
+    const saved = await patch<Memory>(`/memories/${id}`, { projectId });
+    if (saved) return saved;
+    const m = mock.memories.find((x) => x.id === id);
+    if (m) m.projectId = projectId;
+    return m ?? null;
   },
 
   // --- Einstellungen (liegen im Core in SQLite, nicht im Browser) ---
@@ -276,6 +289,89 @@ export const api = {
     const i = mock.memories.findIndex((m) => m.id === id);
     if (i >= 0) mock.memories.splice(i, 1);
   },
+
+  // --- Projekte (SQLite-Index und YAML-Beschreibung im Core) ---
+
+  projects: () => get<Project[]>('/projects', () => mock.projects),
+  project: (id: string) => get<Project | null>(`/projects/${id}`, () => mock.projects.find((p) => p.id === id) ?? null),
+
+  async createProject(input: { name: string; description?: string; status?: ProjectStatus }): Promise<Project> {
+    const saved = await post<Project>('/projects', input);
+    if (saved) return saved;
+    const now = new Date().toISOString();
+    const p: Project = {
+      id: crypto.randomUUID(),
+      name: input.name,
+      status: input.status ?? 'aktiv',
+      taskIds: [],
+      progress: { done: 0, total: 0 },
+      description: input.description ?? '',
+      tasks: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    mock.projects.unshift(p);
+    return p;
+  },
+
+  async updateProject(id: string, patchBody: { name?: string; status?: ProjectStatus; description?: string }): Promise<Project | null> {
+    const saved = await patch<Project>(`/projects/${id}`, patchBody);
+    if (saved) return saved;
+    const p = mock.projects.find((x) => x.id === id);
+    if (p) Object.assign(p, patchBody, { updatedAt: new Date().toISOString() });
+    return p ?? null;
+  },
+
+  async deleteProject(id: string): Promise<void> {
+    if (!FORCE_MOCK) {
+      try {
+        const res = await fetch(`${BASE}/projects/${id}`, { method: 'DELETE' });
+        online = res.ok || res.status === 404;
+        if (online) return;
+      } catch {
+        online = false;
+      }
+    }
+    const i = mock.projects.findIndex((p) => p.id === id);
+    if (i >= 0) mock.projects.splice(i, 1);
+  },
+
+  async linkProjectTask(projectId: string, taskId: string): Promise<Project | null> {
+    const saved = await post<Project>(`/projects/${projectId}/tasks/${taskId}`, {});
+    if (saved) return saved;
+    const p = mock.projects.find((x) => x.id === projectId);
+    const t = mock.tasks.find((x) => x.id === taskId);
+    if (p && t && !p.taskIds.includes(taskId)) {
+      p.taskIds.push(taskId);
+      p.tasks = [...(p.tasks ?? []), t];
+      p.progress = { done: p.tasks.filter((x) => x.done).length, total: p.tasks.length };
+    }
+    return p ?? null;
+  },
+
+  async unlinkProjectTask(projectId: string, taskId: string): Promise<Project | null> {
+    if (!FORCE_MOCK) {
+      try {
+        const res = await fetch(`${BASE}/projects/${projectId}/tasks/${taskId}`, { method: 'DELETE' });
+        if (res.ok) {
+          online = true;
+          return (await res.json()) as Project;
+        }
+      } catch {
+        online = false;
+      }
+    }
+    const p = mock.projects.find((x) => x.id === projectId);
+    if (p) {
+      p.taskIds = p.taskIds.filter((x) => x !== taskId);
+      p.tasks = (p.tasks ?? []).filter((t) => t.id !== taskId);
+      p.progress = { done: p.tasks.filter((t) => t.done).length, total: p.tasks.length };
+    }
+    return p ?? null;
+  },
+
+  /** Neuer Chat, der zum Projekt gehört. */
+  createProjectChat: (projectId: string, title: string) => post<Conversation>('/conversations', { title, projectId }),
 
   // --- Aufgaben (Taskplaner) ---
 
