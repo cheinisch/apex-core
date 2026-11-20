@@ -24,6 +24,7 @@ from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
 from .news import fetch_news
 from .planner import router as planner_router
+from .routing import NoRoute, fetch_route
 from .stocks import StockNotFound, fetch_quote
 from .vane import VaneError
 from .vane import check as vane_check
@@ -129,6 +130,21 @@ async def stocks(symbol: str = Query(..., min_length=1, max_length=15)) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # Stooq nicht erreichbar, ...
         raise HTTPException(status_code=502, detail=f"Kursdienst nicht erreichbar: {exc}") from exc
+
+
+@app.get("/route")
+async def route(
+    from_lat: float = Query(..., ge=-90, le=90),
+    from_lon: float = Query(..., ge=-180, le=180),
+    to_lat: float = Query(..., ge=-90, le=90),
+    to_lon: float = Query(..., ge=-180, le=180),
+) -> dict:
+    try:
+        return await fetch_route(from_lat, from_lon, to_lat, to_lon)
+    except NoRoute as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:  # Routendienst nicht erreichbar, ...
+        raise HTTPException(status_code=502, detail=f"Routendienst nicht erreichbar: {exc}") from exc
 
 
 @app.get("/news")

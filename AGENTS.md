@@ -36,7 +36,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
   src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
-  src/agents/specialists.ts Fachagenten Wetter, Aktien, Nachrichten (eigener Lauf, eigenes Modell, eigene Werkzeugliste; Chat-Werkzeuge `ask_<id>_agent`)
+  src/agents/specialists.ts Fachagenten Wetter, Warnungen, Aktien, Nachrichten, Termine/Aufgaben, Routen (eigener Lauf, eigenes Modell, eigene Werkzeugliste; Chat-Werkzeuge `ask_<id>_agent`)
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
   src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts)
@@ -51,6 +51,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/stocks.py       Aktienkurse über Stooq-CSV (kein Key); `GET /stocks?symbol=` (US ohne Zusatz = .us, deutsche Werte z. B. SAP.DE)
   app/planner.py      Aufgabenplaner: Aufgaben als YAML unter `APEX_TASKS_DIR` (eine Datei je Aufgabe), Prüfung der Abläufe, Sortierung, Herkunft `manual`/`agent`; Routen unter `/planner/*`
   app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
+  app/routing.py      Routenplanung über OSRM (`APEX_ROUTING_URL`, Standard öffentlicher Demo-Server, nur Auto); `GET /route?from_lat=&from_lon=&to_lat=&to_lon=` → `{distanceKm, durationMin, profile}`, 404 ohne Route
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
@@ -127,6 +128,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/agents/warnings`               | Warnungs-Agent: `{query}` → `{answer, model}`; nutzt `check_warnings` (DWD und MoWaS/NINA getrennt), 502 bei Fehler |
 | POST    | `/agents/stocks`                 | Aktien-Agent: `{query}` → `{answer, model}`; nutzt `get_stock_quote` (Stooq), 502 bei Fehler |
 | POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (RSS/Atom), 502 bei Fehler |
+| POST    | `/agents/route`                  | Routen-Agent: `{query}` → `{answer, model}`; nutzt `get_route` (Geocoding + OSRM, Auto), 502 bei Fehler |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
 | GET     | `/telegram/status`               | `TelegramStatus` `{configured, chatId, botName}` – ohne Token |
 | POST    | `/telegram`                      | `{token, chatId}` → `TelegramStatus`; prüft den Token bei Telegram (`getMe`), 400 bei ungültiger Eingabe, 502 wenn Telegram scheitert |
@@ -298,7 +300,7 @@ Core (`core/src/`):
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
   Modelle ohne Thinking ignorieren es. Sobald ein Werkzeug aufgerufen wurde, läuft die Antwort des Jobs ohne Denken weiter.
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
-- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
+- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote`, `get_news` und `get_route` (nur für die Fachagenten; `get_route` löst Start und Ziel per Nominatim auf und fragt dann `/route` im Tools-Dienst ab). Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
   Gewählte Modelle stehen in den Einstellungen (`vaneChatProvider`, `vaneChatModel`, `vaneEmbedProvider`, `vaneEmbedModel`);

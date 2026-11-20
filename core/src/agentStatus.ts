@@ -7,7 +7,7 @@
 import { settingsModel } from './ollama.js';
 import { readSettings } from './settingsStore.js';
 
-export type AgentId = 'orchestrator' | 'research' | 'code' | 'weather' | 'warnings' | 'stocks' | 'news' | 'memory' | 'calendar';
+export type AgentId = 'orchestrator' | 'research' | 'code' | 'weather' | 'warnings' | 'stocks' | 'news' | 'memory' | 'calendar' | 'route';
 export type AgentStatus = 'running' | 'idle' | 'error';
 
 export interface AgentRun {
@@ -36,6 +36,7 @@ const DEFS: { id: AgentId; name: string; role: string }[] = [
   { id: 'stocks', name: 'Aktien', role: 'Aktienkurse (Stooq)' },
   { id: 'news', name: 'Nachrichten', role: 'Meldungen aus RSS- und Atom-Feeds' },
   { id: 'calendar', name: 'Termine & Aufgaben', role: 'Nextcloud-Termine und -Aufgaben abrufen, anlegen und erledigen' },
+  { id: 'route', name: 'Routen', role: 'Strecke und Fahrzeit mit dem Auto zwischen zwei Orten (OSRM)' },
   { id: 'memory', name: 'Gedächtnis', role: 'Prüft Gespräche auf Wichtiges und speichert es in der Wissen-Ansicht' },
 ];
 

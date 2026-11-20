@@ -230,6 +230,16 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       }
       case 'write_code':
         return (await writeCode(args)).forModel;
+      case 'get_route': {
+        const from = String(args.from ?? '').trim();
+        const to = String(args.to ?? '').trim();
+        if (!from || !to) return JSON.stringify({ error: 'Start und Ziel angeben' });
+        const [a, b] = await Promise.all([geocode(from), geocode(to)]);
+        const r = await toolsGet<{ distanceKm: number; durationMin: number }>(
+          `/route?from_lat=${a.lat}&from_lon=${a.lon}&to_lat=${b.lat}&to_lon=${b.lon}`,
+        );
+        return JSON.stringify({ from: a.displayName, to: b.displayName, ...r });
+      }
       case 'create_planner_task': {
         const title = String(args.title ?? '').trim();
         if (!title) return JSON.stringify({ error: 'kein Titel angegeben' });

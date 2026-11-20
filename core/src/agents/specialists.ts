@@ -9,7 +9,7 @@ import { appTimezone } from '../timezone.js';
  * Werkzeuge, die er braucht. Sie laufen als eigener Auftrag (kein Verlauf) und liefern eine Antwort auf Deutsch.
  */
 
-export const SPECIALIST_IDS = ['weather', 'warnings', 'stocks', 'news', 'calendar'] as const;
+export const SPECIALIST_IDS = ['weather', 'warnings', 'stocks', 'news', 'calendar', 'route'] as const;
 export type SpecialistId = (typeof SPECIALIST_IDS)[number];
 
 /** Datenwerkzeuge für die Fachagenten; sie sind bewusst nicht Teil der Chat-Werkzeuge. */
@@ -41,6 +41,22 @@ const DATA_TOOLS: ToolDef[] = [
     },
   },
 ];
+
+DATA_TOOLS.push({
+  type: 'function',
+  function: {
+    name: 'get_route',
+    description: 'Strecke (km) und Fahrzeit (Minuten) mit dem Auto zwischen zwei Orten oder Adressen berechnen.',
+    parameters: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Startort oder Adresse, z. B. "Geisenheim" oder "Frankfurt Hauptbahnhof"' },
+        to: { type: 'string', description: 'Zielort oder Adresse' },
+      },
+      required: ['from', 'to'],
+    },
+  },
+});
 
 const ALL_TOOLS: ToolDef[] = [...TOOLS, ...DATA_TOOLS, ...CALENDAR_TOOLS];
 
@@ -98,6 +114,16 @@ const SPECIALISTS: Record<SpecialistId, Specialist> = {
       'Antworte auf Deutsch, kurz: Bei Terminen Titel, Datum und Uhrzeit, bei Aufgaben Titel und Fälligkeit. Bei Angelegtem nenne, was genau angelegt wurde.',
     ].join(' '),
     tools: ['list_events', 'create_event', 'list_tasks', 'create_task', 'complete_task'],
+  },
+  route: {
+    description: 'Strecke und Fahrzeit mit dem Auto zwischen zwei Orten berechnen. Nur aufrufen, wenn der Nutzer nach einer Route, Entfernung oder Fahrzeit fragt.',
+    system: [
+      'Du bist der Routen-Agent von Apex.',
+      'Berechne Strecken immer mit dem Werkzeug get_route, erfinde keine Entfernungen oder Zeiten.',
+      'Antworte auf Deutsch und kurz: Start, Ziel, Strecke in Kilometern und Fahrzeit in Stunden und Minuten.',
+      'Die Fahrzeit gilt für das Auto ohne Verkehrsstau; weise darauf hin, wenn der Nutzer nach aktuellem Verkehr fragt.',
+    ].join(' '),
+    tools: ['get_route'],
   },
 };
 
