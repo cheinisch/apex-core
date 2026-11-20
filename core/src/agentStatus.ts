@@ -7,7 +7,7 @@
 import { settingsModel } from './ollama.js';
 import { readSettings } from './settingsStore.js';
 
-export type AgentId = 'orchestrator' | 'research' | 'code';
+export type AgentId = 'orchestrator' | 'research' | 'code' | 'weather' | 'stocks' | 'news';
 export type AgentStatus = 'running' | 'idle' | 'error';
 
 export interface AgentRun {
@@ -31,6 +31,9 @@ const DEFS: { id: AgentId; name: string; role: string }[] = [
   { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge' },
   { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen' },
   { id: 'code', name: 'Programmierer', role: 'Schreibt Code zu einer Aufgabe, ohne ihn auszuführen' },
+  { id: 'weather', name: 'Wetter', role: 'Wetter und amtliche Warnungen für einen Ort' },
+  { id: 'stocks', name: 'Aktien', role: 'Aktienkurse (Stooq)' },
+  { id: 'news', name: 'Nachrichten', role: 'Meldungen aus RSS- und Atom-Feeds' },
 ];
 
 const running = new Map<AgentId, { count: number; task: string }>();

@@ -26,6 +26,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code)
+  src/agents/specialists.ts Fachagenten Wetter, Aktien, Nachrichten (eigener Lauf, eigenes Modell, eigene Werkzeugliste; Chat-Werkzeuge `ask_<id>_agent`)
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
   src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts)
@@ -37,6 +38,8 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/alerts.py        Bright-Sky-Client für DWD-Wetterwarnungen (/alerts)
   app/bund_warnings.py NINA/BBK-Client für MoWaS/KATWARN/BIWAPP/Hochwasser-Warnungen
   app/geocoding.py    Nominatim-Client (OpenStreetMap): Adresse → {displayName, lat, lon}, Koordinaten → Regionalschlüssel
+  app/stocks.py       Aktienkurse über Stooq-CSV (kein Key); `GET /stocks?symbol=` (US ohne Zusatz = .us, deutsche Werte z. B. SAP.DE)
+  app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
 apex                   CLI (Python-Stdlib, ausführbar): Compose-Wrapper + Tools + Terminal-Chat, siehe unten
@@ -101,6 +104,9 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/vane/status`                   | `VaneStatus` `{providers, chatModel, embedModel, chat, embed, list}` (`list`: Anbieter mit Chat- und Embedding-Modellen) für die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Vane nicht erreichbar |
 | POST    | `/agents/code`                   | Programmier-Agent: `{task, language?}` → `{answer, model}` (Markdown mit Codeblock, wird nicht ausgeführt); 502 bei Fehler |
 | POST    | `/agents/research`               | Recherche-Agent: `{query}` → `{answer, sources, model}`; Modell sucht über `research` (Vane), 502 bei Fehler |
+| POST    | `/agents/weather`                | Wetter-Agent: `{query}` → `{answer, model}`; nutzt `get_weather`, `geocode_address`, `check_warnings`, 502 bei Fehler |
+| POST    | `/agents/stocks`                 | Aktien-Agent: `{query}` → `{answer, model}`; nutzt `get_stock_quote` (Stooq), 502 bei Fehler |
+| POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (RSS/Atom), 502 bei Fehler |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
@@ -243,13 +249,14 @@ Core (`core/src/`):
   Modell verfügbar ist, Ollama erreichbar ist, nichts läuft und das Modell nicht geladen ist. Änderungen der Einstellungen
   lösen die Prüfung sofort aus. Läuft im Core, also auch ohne offenes Dashboard.
 - `agentStatus.ts` – Laufstatus der Agenten und `agentModel(id)`: Hintergrund-Agenten nutzen `settings.agentModels[id]`, sonst das Chat-Modell. Der Orchestrator nutzt immer das Chat-Modell.
+- `agents/specialists.ts` – Fachagenten `weather`, `stocks`, `news`: je ein Systemprompt und eine feste Werkzeugliste, Werkzeugrunden bis 4. Datenwerkzeuge `get_stock_quote` und `get_news` liegen hier als Schema, die Ausführung in `runTool()`. Im Chat als `ask_weather_agent`, `ask_stocks_agent`, `ask_news_agent`.
 - `routes/ollama.ts` – `GET /ollama/status` (für den Modell-Punkt) und `GET /ollama/models` (für die Einstellungen).
 - `routes/chat.ts` – Chat-Jobs (siehe „Datenbank"). Pro Gespräch läuft höchstens eine Antwort. Werkzeugaufrufe: bis zu
   4 Runden Modell → Werkzeug → Modell. Unterstützt ein Modell keine Werkzeuge, wird ohne `tools` erneut versucht.
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
   Modelle ohne Thinking ignorieren es. Sobald ein Werkzeug aufgerufen wurde, läuft die Antwort des Jobs ohne Denken weiter.
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
-- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung). Sie greifen
+- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
   Gewählte Modelle stehen in den Einstellungen (`vaneChatProvider`, `vaneChatModel`, `vaneEmbedProvider`, `vaneEmbedModel`);

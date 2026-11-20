@@ -12,6 +12,8 @@ from .alerts import fetch_alerts
 from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
+from .news import fetch_news
+from .stocks import StockNotFound, fetch_quote
 from .vane import VaneError
 from .vane import check as vane_check
 from .vane import search as vane_search
@@ -103,3 +105,23 @@ async def warnings(lat: float = Query(...), lon: float = Query(...)) -> dict:
         # bei Fehler bleibt die Liste einfach leer, statt die ganze Anfrage scheitern zu lassen.
 
     return {"dwd": dwd, "bund": bund}
+
+
+@app.get("/stocks")
+async def stocks(symbol: str = Query(..., min_length=1, max_length=15)) -> dict:
+    try:
+        return await fetch_quote(symbol)
+    except StockNotFound as exc:
+        raise HTTPException(status_code=404, detail=f"Kein Kurs für {symbol} gefunden") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # Stooq nicht erreichbar, ...
+        raise HTTPException(status_code=502, detail=f"Kursdienst nicht erreichbar: {exc}") from exc
+
+
+@app.get("/news")
+async def news(
+    query: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=8, ge=1, le=20),
+) -> dict:
+    return {"items": await fetch_news(query.strip() if query else None, limit)}

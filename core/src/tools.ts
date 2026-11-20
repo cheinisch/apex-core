@@ -88,7 +88,10 @@ interface GeoHit { displayName: string; lat: number; lon: number }
 
 export async function toolsGet<T>(path: string): Promise<T> {
   const r = await fetch(`${TOOLS_URL}${path}`);
-  if (r.status === 404) throw new Error('Adresse nicht gefunden');
+  if (r.status === 404) {
+    const detail = await r.json().then((j) => (j as { detail?: string }).detail).catch(() => undefined);
+    throw new Error(detail ?? 'Nicht gefunden');
+  }
   if (!r.ok) throw new Error(`Werkzeugdienst antwortet mit ${r.status}`);
   return (await r.json()) as T;
 }
@@ -191,6 +194,19 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
           done((e as Error).message);
           throw e;
         }
+      }
+      case 'get_stock_quote': {
+        const symbol = String(args.symbol ?? '').trim();
+        if (!symbol) return JSON.stringify({ error: 'kein Symbol angegeben' });
+        return JSON.stringify(await toolsGet(`/stocks?symbol=${encodeURIComponent(symbol)}`));
+      }
+      case 'get_news': {
+        const p = new URLSearchParams();
+        const query = String(args.query ?? '').trim();
+        if (query) p.set('query', query);
+        const limit = Number(args.limit);
+        if (Number.isFinite(limit) && limit > 0) p.set('limit', String(Math.min(20, Math.floor(limit))));
+        return JSON.stringify(await toolsGet(`/news?${p}`));
       }
       case 'write_code':
         return (await writeCode(args)).forModel;

@@ -12,6 +12,7 @@ import {
   type ToolCall,
 } from '../ollama.js';
 import { runTool, TOOLS, writeCode } from '../tools.js';
+import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
 import { beginRun } from '../agentStatus.js';
 import { saveLongCode } from '../files.js';
 
@@ -133,7 +134,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
         result = await chatStream(base, {
           model,
           messages: convo,
-          tools: useTools ? TOOLS : undefined,
+          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS] : undefined,
           think: thinkNow ? effort : false,
           signal,
           onToken: (tok) => {
@@ -176,7 +177,9 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
           content = r.forModel;
           if (r.markdown) codeAnswers.push(r.markdown);
         } else {
-          content = await runTool(call.function.name, call.function.arguments);
+          content =
+            (await runSpecialistTool(call.function.name, call.function.arguments)) ??
+            (await runTool(call.function.name, call.function.arguments));
         }
         toolResults.push({ role: 'tool', content });
         if (call.function.name === 'research') {
