@@ -241,6 +241,7 @@ Core (`core/src/`):
 - `ollamaWatch.ts` – hält das gewählte Modell geladen: 3 s nach dem Start und danach alle 60 s; lädt nach, wenn das
   Modell verfügbar ist, Ollama erreichbar ist, nichts läuft und das Modell nicht geladen ist. Änderungen der Einstellungen
   lösen die Prüfung sofort aus. Läuft im Core, also auch ohne offenes Dashboard.
+- `agentStatus.ts` – Laufstatus der Agenten und `agentModel(id)`: Hintergrund-Agenten nutzen `settings.agentModels[id]`, sonst das Chat-Modell. Der Orchestrator nutzt immer das Chat-Modell.
 - `routes/ollama.ts` – `GET /ollama/status` (für den Modell-Punkt) und `GET /ollama/models` (für die Einstellungen).
 - `routes/chat.ts` – Chat-Jobs (siehe „Datenbank"). Pro Gespräch läuft höchstens eine Antwort. Werkzeugaufrufe: bis zu
   4 Runden Modell → Werkzeug → Modell. Unterstützt ein Modell keine Werkzeuge, wird ohne `tools` erneut versucht.

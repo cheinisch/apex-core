@@ -4,6 +4,9 @@
  * Nur im Speicher: nach einem Neustart des Cores beginnt die Anzeige neu, wie die laufenden Jobs.
  */
 
+import { settingsModel } from './ollama.js';
+import { readSettings } from './settingsStore.js';
+
 export type AgentId = 'orchestrator' | 'research';
 export type AgentStatus = 'running' | 'idle' | 'error';
 
@@ -47,7 +50,18 @@ export function beginRun(id: AgentId, task: string): (error?: string) => void {
   };
 }
 
-export function listAgents(model: string): AgentInfo[] {
+/**
+ * Modell eines Agenten. Hintergrund-Agenten können ein eigenes Modell haben (`agentModels` in den
+ * Einstellungen); ohne Eintrag gilt das Chat-Modell. Der Orchestrator nutzt immer das Chat-Modell.
+ */
+export function agentModel(id: AgentId): string {
+  if (id === 'orchestrator') return settingsModel();
+  const cfg = readSettings().agentModels;
+  const own = cfg && typeof cfg === 'object' ? (cfg as Record<string, unknown>)[id] : undefined;
+  return typeof own === 'string' && own.trim() ? own.trim() : settingsModel();
+}
+
+export function listAgents(): AgentInfo[] {
   return DEFS.map((d) => {
     const r = running.get(d.id);
     const lastRun = last.get(d.id) ?? null;
@@ -56,7 +70,7 @@ export function listAgents(model: string): AgentInfo[] {
       ...d,
       status,
       ...(r ? { task: r.task } : {}),
-      model,
+      model: agentModel(d.id),
       lastRun,
     };
   });

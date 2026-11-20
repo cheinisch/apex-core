@@ -102,6 +102,8 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .msg .who { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.15em; color: var(--muted); text-transform: uppercase; }
 .msg .txt { margin-top: 3px; white-space: pre-wrap; word-break: break-word; }
 .msg .txt.md-host { white-space: normal; }
+.agent-model { background: rgba(79, 214, 255, 0.05); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; color: var(--text); font: inherit; font-size: 12px; max-width: 260px; }
+.agent-model:focus { outline: none; border-color: var(--cyan); }
 .md p { margin: 0 0 0.6em; }
 .md p:last-child, .md ul:last-child, .md ol:last-child { margin-bottom: 0; }
 .md ul, .md ol { margin: 0.3em 0 0.6em; padding-left: 1.3em; }
