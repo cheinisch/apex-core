@@ -45,7 +45,6 @@ export function Agents({ agents, activity }: { agents: Agent[] | null; activity:
                 )}
               </div>
               {a.model && <span className="mono muted">{a.model}</span>}
-              <span className={`tag ${STATUS[a.status].cls}`}>{STATUS[a.status].label}</span>
               {CONFIGURABLE.includes(a.id) && (
                 <button
                   type="button"
@@ -57,6 +56,7 @@ export function Agents({ agents, activity }: { agents: Agent[] | null; activity:
                   ⚙
                 </button>
               )}
+              <span className={`tag ${STATUS[a.status].cls}`}>{STATUS[a.status].label}</span>
             </div>
           ))}
         </section>
