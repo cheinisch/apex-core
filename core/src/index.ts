@@ -14,6 +14,7 @@ import { weatherRouter } from './routes/weather.js';
 import { agentsRouter } from './routes/agents.js';
 import { vaneRouter } from './routes/vane.js';
 import { telegramRouter } from './routes/telegram.js';
+import { tasksRouter } from './routes/tasks.js';
 import { ensureFileDirs } from './files.js';
 import { startWatch } from './ollamaWatch.js';
 
@@ -35,9 +36,10 @@ app.use(toolsRouter);
 app.use(agentsRouter);
 app.use(vaneRouter);
 app.use(telegramRouter);
+app.use(tasksRouter);
 app.use(systemRouter);
 
-// Noch nicht implementiert: /tasks, /activity. Agenten: GET /agents, POST /agents/research.
+// Noch nicht implementiert: /activity. Agenten: GET /agents, POST /agents/research.
 // Das Dashboard zeigt dafür bis dahin Demo-Daten (siehe dashboard/src/lib/mock.ts).
 
 app.use((_req, res) => res.status(404).json({ error: 'not found' }));

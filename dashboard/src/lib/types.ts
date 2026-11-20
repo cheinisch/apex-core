@@ -36,12 +36,14 @@ export interface Agent {
   lastRun: AgentRun | null;
 }
 
+/** Aufgabe; `due` ist ein ISO-Zeitpunkt oder null (ohne Termin). Vertrag wie core/src/types.ts. */
 export interface Task {
   id: string;
-  time?: string;
   title: string;
-  meta?: string;
+  due: string | null;
   done: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ChatMessage {

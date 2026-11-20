@@ -11,9 +11,13 @@ export const agents: Agent[] = [
 
 export const telegram: TelegramStatus = { configured: false, chatId: null, botName: null };
 
+const today = new Date();
+today.setHours(19, 30, 0, 0);
+const iso = new Date().toISOString();
+
 export const tasks: Task[] = [
-  { id: 't1', time: '19:30', title: 'Feuerwehr', meta: 'Termin · Privat', done: false },
-  { id: 't2', title: 'Backup des NAS prüfen', meta: 'Agent · Haus', done: true },
+  { id: 't1', title: 'Feuerwehr', due: today.toISOString(), done: false, createdAt: iso, updatedAt: iso },
+  { id: 't2', title: 'Backup des NAS prüfen', due: null, done: true, createdAt: iso, updatedAt: iso },
 ];
 
 export const activity: ActivityEvent[] = [
