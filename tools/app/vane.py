@@ -98,4 +98,14 @@ async def check(vane_url: str | None = None) -> dict:
         "providers": len(providers),
         "chatModel": found(CHAT_PROVIDER, CHAT_MODEL, "chatModels"),
         "embedModel": found(EMBED_PROVIDER, EMBED_MODEL, "embeddingModels"),
+        "chat": {"provider": CHAT_PROVIDER, "model": CHAT_MODEL},
+        "embed": {"provider": EMBED_PROVIDER, "model": EMBED_MODEL},
+        "list": [
+            {
+                "name": p.get("name", ""),
+                "chatModels": [m.get("name", "") for m in p.get("chatModels", [])],
+                "embeddingModels": [m.get("name", "") for m in p.get("embeddingModels", [])],
+            }
+            for p in providers
+        ],
     }
