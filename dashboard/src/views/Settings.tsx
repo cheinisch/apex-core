@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import type { VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
@@ -14,6 +15,7 @@ export function Settings() {
   const [vaneHost, setVaneHost] = useState(s.vaneHost);
   const [vanePort, setVanePort] = useState(s.vanePort);
   const [vaneStatus, setVaneStatus] = useState<VaneConnStatus>({ kind: 'idle' });
+  const [vaneInfo, setVaneInfo] = useState<VaneStatus | null>(null);
 
   // Einstellungen kommen jetzt aus dem Core (SQLite) und sind beim ersten Rendern hier noch nicht
   // da (siehe lib/settings.ts#hydrate) – sobald sie eintreffen, die Eingabefelder einmal nachziehen.
@@ -52,6 +54,7 @@ export function Settings() {
     setVaneStatus({ kind: 'loading', text: 'Prüft …' });
     try {
       const v = await api.vaneStatus();
+      setVaneInfo(v);
       const parts = [
         `Verbunden · ${v.providers} Anbieter`,
         v.chatModel ? 'Chat-Modell gefunden' : 'Chat-Modell fehlt',
@@ -59,6 +62,7 @@ export function Settings() {
       ];
       setVaneStatus({ kind: v.chatModel && v.embedModel ? 'ok' : 'error', text: parts.join(' · ') });
     } catch (e) {
+      setVaneInfo(null);
       setVaneStatus({ kind: 'error', text: (e as Error).message });
     }
   }, []);
@@ -160,6 +164,7 @@ export function Settings() {
         onPortChange={setVanePort}
         onConnect={connectVane}
         status={vaneStatus}
+        info={vaneInfo}
       />
       <LocationSettingsModal open={locationOpen} onClose={() => setLocationOpen(false)} />
     </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { VaneStatus } from '../lib/types';
 
 export type VaneConnStatus = { kind: 'idle' | 'loading' | 'ok' | 'error'; text?: string };
 
@@ -11,10 +12,11 @@ interface Props {
   onPortChange: (v: string) => void;
   onConnect: () => void;
   status: VaneConnStatus;
+  info: VaneStatus | null;
 }
 
-/** Adresse der Vane-Instanz (Websuche) eintragen und prüfen, ob sie erreichbar ist und die Modelle passen. */
-export function VaneSettingsModal({ open, onClose, host, port, onHostChange, onPortChange, onConnect, status }: Props) {
+/** Adresse der Vane-Instanz (Websuche) eintragen, prüfen und die Modelle von Vane anzeigen. */
+export function VaneSettingsModal({ open, onClose, host, port, onHostChange, onPortChange, onConnect, status, info }: Props) {
   const [error, setError] = useState('');
   if (!open) return null;
 
@@ -29,9 +31,12 @@ export function VaneSettingsModal({ open, onClose, host, port, onHostChange, onP
     onConnect();
   }
 
+  const isActive = (provider: string, model: string, target: { provider: string; model: string }) =>
+    target.provider === provider && target.model === model;
+
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2>Vane-Einstellungen</h2>
           <button type="button" className="icon-btn" aria-label="Schließen" onClick={onClose}>✕</button>
@@ -51,6 +56,34 @@ export function VaneSettingsModal({ open, onClose, host, port, onHostChange, onP
           {error && <div className="status error"><span className="dot err" />{error}</div>}
           {status.text && <div className={`status ${status.kind}`}><span className={`dot ${status.kind === 'ok' ? 'ok' : status.kind === 'error' ? 'err' : 'warn'}`} />{status.text}</div>}
         </form>
+
+        {info && info.list.length > 0 && (
+          <div className="field">
+            <div className="label">Gefundene Modelle</div>
+            <div className="hint">Markiert (✓) ist das eingestellte Chat- bzw. Embedding-Modell.</div>
+            <div className="models">
+              {info.list.map((p) => (
+                <div key={p.name} className="model-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                  <span>{p.name}</span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <span className="mono muted">Chat:</span>
+                    {p.chatModels.length === 0 && <span className="muted">–</span>}
+                    {p.chatModels.map((m) => (
+                      <span key={`c-${m}`} className="pill">{isActive(p.name, m, info.chat) ? '✓ ' : ''}{m}</span>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <span className="mono muted">Embedding:</span>
+                    {p.embeddingModels.length === 0 && <span className="muted">–</span>}
+                    {p.embeddingModels.map((m) => (
+                      <span key={`e-${m}`} className="pill">{isActive(p.name, m, info.embed) ? '✓ ' : ''}{m}</span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

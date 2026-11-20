@@ -8,10 +8,22 @@ export interface AgentRun {
   error?: string;
 }
 
+export interface VaneProviderInfo {
+  name: string;
+  chatModels: string[];
+  embeddingModels: string[];
+}
+
 export interface VaneStatus {
   providers: number;
   chatModel: boolean;
   embedModel: boolean;
+  /** Eingestelltes Chat-Modell (Anbieter + Modellname) */
+  chat: { provider: string; model: string };
+  /** Eingestelltes Embedding-Modell (Anbieter + Modellname) */
+  embed: { provider: string; model: string };
+  /** Alle Anbieter von Vane mit ihren Modellen */
+  list: VaneProviderInfo[];
 }
 
 export interface Agent {
