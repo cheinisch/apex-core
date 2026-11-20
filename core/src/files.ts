@@ -11,7 +11,7 @@ import path from 'node:path';
 const ROOT = process.env.APEX_FILES_DIR ?? './data';
 
 /** Ordner der Aufgaben-Dateien (YAML, eine Datei je Aufgabe). */
-export const TASKS_DIR = path.join(ROOT, 'tasks');
+export const TASKS_DIR = path.join(ROOT, 'tasks'); // Dateien schreibt der Python-Dienst tools/ (APEX_TASKS_DIR)
 
 /** Ordner der Erinnerungen (YAML, eine Datei je Eintrag). */
 export const MEMORY_DIR = path.join(ROOT, 'memory');

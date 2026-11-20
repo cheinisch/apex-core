@@ -25,7 +25,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings; tasks nur noch Altbestand)
-  src/taskStore.ts    Aufgaben als YAML-Dateien unter `data/tasks/<ID>.yml`, inkl. Prüfung von Abläufen
+  src/routes/tasks.ts Aufgabenplaner: reiner Proxy auf `tools/` (`/planner`), einmaliger Import aus der alten Tabelle `tasks`
   src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
   src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Weiterleitung an `tools/` (`/caldav/*`)
   src/calendarTools.ts Werkzeuge des Termin- und Aufgaben-Agenten (list_events, create_event, list_tasks, create_task, complete_task)
@@ -34,7 +34,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/memoryAgent.ts  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
-  src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code)
+  src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
   src/agents/specialists.ts Fachagenten Wetter, Aktien, Nachrichten (eigener Lauf, eigenes Modell, eigene Werkzeugliste; Chat-Werkzeuge `ask_<id>_agent`)
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
@@ -48,6 +48,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/bund_warnings.py NINA/BBK-Client für MoWaS/KATWARN/BIWAPP/Hochwasser-Warnungen
   app/geocoding.py    Nominatim-Client (OpenStreetMap): Adresse → {displayName, lat, lon}, Koordinaten → Regionalschlüssel
   app/stocks.py       Aktienkurse über Stooq-CSV (kein Key); `GET /stocks?symbol=` (US ohne Zusatz = .us, deutsche Werte z. B. SAP.DE)
+  app/planner.py      Aufgabenplaner: Aufgaben als YAML unter `APEX_TASKS_DIR` (eine Datei je Aufgabe), Prüfung der Abläufe, Sortierung, Herkunft `manual`/`agent`; Routen unter `/planner/*`
   app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
@@ -165,9 +166,8 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   geleertes Profil überleben. `dashboard/src/lib/settings.ts` lädt sie beim Start per `GET /settings` nach
   (`hydrate()`) und schreibt Änderungen per `PATCH /settings` zurück; ohne erreichbaren Core bleibt es bei den
   Vorgabewerten, nur für die laufende Sitzung im Speicher (kein Fehler, kein Blockieren der Oberfläche).
-- Aufgaben liegen nicht in SQLite, sondern als eine YAML-Datei je Aufgabe unter `data/tasks/<ID>.yml` (`core/src/taskStore.ts`).
-  Der Ordner kommt aus `APEX_FILES_DIR`; in `docker-compose.yml` ist `./data/tasks` auf `/data/tasks` gemountet. Beim Start
-  werden Altbestände aus der früheren Tabelle `tasks` einmalig in Dateien übernommen und dort entfernt (`routes/tasks.ts`).
+- Aufgaben liegen nicht in SQLite, sondern als eine YAML-Datei je Aufgabe unter `data/tasks/<ID>.yml`. Geschrieben und geprüft wird im Python-Dienst `tools/app/planner.py` (Ordner `APEX_TASKS_DIR`, im Container `/data/tasks`, in `docker-compose.yml` auf `./data/tasks` gemountet). Der Core leitet nur weiter. Beim Start übergibt der Core Altbestände aus der früheren Tabelle `tasks` einmalig an `POST /planner/tasks/import` und entfernt sie danach dort (`routes/tasks.ts`).
+  Aufgaben tragen eine Herkunft: `manual` (Dashboard) oder `agent` (vom Chat-Modell über das Werkzeug `create_planner_task` angelegt; der Core setzt die Herkunft fest).
 - Telegram-Zugangsdaten (Bot-Token, Chat-ID) liegen in einer eigenen Zeile `telegram` derselben Tabelle `settings`
   (`core/src/telegram.ts`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.
 - Ob der Core erreichbar ist, prüft das Dashboard über `api.healthz()` (`GET /healthz` alle 10 s, in `App.tsx`).
@@ -295,7 +295,7 @@ Core (`core/src/`):
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
   Modelle ohne Thinking ignorieren es. Sobald ein Werkzeug aufgerufen wurde, läuft die Antwort des Jobs ohne Denken weiter.
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
-- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
+- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
   Gewählte Modelle stehen in den Einstellungen (`vaneChatProvider`, `vaneChatModel`, `vaneEmbedProvider`, `vaneEmbedModel`);
@@ -334,6 +334,6 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
   SPA aus, dafür muss also nichts extra konfiguriert werden.
 - Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
-- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
+- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`, geschrieben vom Python-Dienst), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).

@@ -1,94 +1,88 @@
-import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { db } from '../db.js';
-import {
-  EMPTY_FLOW, getTask, listTasks, parseDue, removeTask, validateFlow, writeTask,
-} from '../taskStore.js';
-import type { Task, TaskFlow } from '../types.js';
+
+/*
+ * Aufgabenplaner: Die Aufgaben selbst (YAML-Dateien, Prüfung der Abläufe, Sortierung) führt der
+ * Python-Dienst `tools/` unter /planner aus. Dieser Router reicht nur durch und übersetzt Fehler.
+ * Die Form der Antworten bleibt unverändert (siehe AGENTS.md, API-Vertrag).
+ */
+
+const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
 export const tasksRouter = Router();
+
+interface Forwarded { status: number; data: unknown }
+
+async function forward(method: string, path: string, body?: unknown): Promise<Forwarded> {
+  const res = await fetch(`${TOOLS_URL}/planner${path}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = res.status === 204 ? null : await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+function send(res: Response, r: Forwarded): void {
+  if (r.status === 204) {
+    res.status(204).end();
+    return;
+  }
+  if (r.status >= 400) {
+    const detail = (r.data as { detail?: unknown })?.detail;
+    res.status(r.status).json({ error: typeof detail === 'string' ? detail : `Fehler ${r.status}` });
+    return;
+  }
+  res.status(r.status).json(r.data);
+}
+
+async function handle(res: Response, fn: () => Promise<Forwarded>): Promise<void> {
+  try {
+    send(res, await fn());
+  } catch {
+    res.status(502).json({ error: 'Aufgaben-Dienst (tools) nicht erreichbar' });
+  }
+}
+
+tasksRouter.get('/tasks', (_req, res) => handle(res, () => forward('GET', '/tasks')));
+tasksRouter.post('/tasks', (req, res) => handle(res, () => forward('POST', '/tasks', req.body ?? {})));
+tasksRouter.patch('/tasks/:id', (req, res) =>
+  handle(res, () => forward('PATCH', `/tasks/${encodeURIComponent(req.params.id)}`, req.body ?? {})),
+);
+tasksRouter.delete('/tasks/:id', (req, res) =>
+  handle(res, () => forward('DELETE', `/tasks/${encodeURIComponent(req.params.id)}`)),
+);
 
 /** Zeile aus der früheren SQLite-Tabelle `tasks` (nur noch für den einmaligen Import). */
 interface LegacyTaskRow { id: string; title: string; due: string | null; done: number; flow: string; created_at: string; updated_at: string }
 
 /**
- * Einmaliger Import: Aufgaben aus der früheren SQLite-Tabelle in YAML-Dateien übernehmen,
- * danach die Zeile entfernen. Ist eine Datei bereits vorhanden, gilt die Datei.
+ * Einmaliger Import: Aufgaben aus der früheren SQLite-Tabelle an den Planer übergeben, danach die Zeile
+ * entfernen. Schlägt ein Eintrag fehl (z. B. tools nicht erreichbar), bleibt er stehen und wird beim nächsten Start versucht.
  */
-function importLegacyTasks(): void {
+export async function importLegacyTasks(): Promise<void> {
   const rows = db.prepare('SELECT * FROM tasks').all() as LegacyTaskRow[];
   for (const r of rows) {
-    if (!getTask(r.id)) {
-      let flow: TaskFlow = EMPTY_FLOW;
-      try {
-        flow = validateFlow(JSON.parse(r.flow)) ?? EMPTY_FLOW;
-      } catch {
-        flow = EMPTY_FLOW;
-      }
-      writeTask({ id: r.id, title: r.title, due: r.due, done: r.done === 1, flow, createdAt: r.created_at, updatedAt: r.updated_at });
+    let flow: unknown = null;
+    try {
+      flow = JSON.parse(r.flow);
+    } catch {
+      flow = null;
     }
+    const { status } = await forward('POST', '/tasks/import', {
+      id: r.id,
+      title: r.title,
+      due: r.due,
+      done: r.done === 1,
+      flow,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    });
+    if (status >= 400) throw new Error(`Import von ${r.id} abgelehnt (${status})`);
     db.prepare('DELETE FROM tasks WHERE id = ?').run(r.id);
   }
-  if (rows.length) console.log(`${rows.length} Aufgabe(n) aus der Datenbank nach data/tasks übernommen.`);
+  if (rows.length) console.log(`${rows.length} Aufgabe(n) aus der Datenbank an den Planer übergeben.`);
 }
 
-try {
-  importLegacyTasks();
-} catch (err) {
-  console.warn(`Aufgaben-Import fehlgeschlagen: ${(err as Error).message}`);
-}
-
-tasksRouter.get('/tasks', (_req, res) => {
-  res.json(listTasks());
-});
-
-tasksRouter.post('/tasks', (req, res) => {
-  const { title, due, flow } = req.body ?? {};
-  const parsedDue = parseDue(due);
-  if (typeof title !== 'string' || !title.trim()) {
-    return res.status(400).json({ error: 'title ist erforderlich' });
-  }
-  if (parsedDue === undefined) return res.status(400).json({ error: 'due ist kein gültiges Datum' });
-  const parsedFlow = flow === undefined || flow === null ? EMPTY_FLOW : validateFlow(flow);
-  if (!parsedFlow) return res.status(400).json({ error: 'flow ist ungültig' });
-
-  const now = new Date().toISOString();
-  const task: Task = {
-    id: randomUUID(),
-    title: title.trim(),
-    due: parsedDue,
-    done: false,
-    flow: parsedFlow,
-    createdAt: now,
-    updatedAt: now,
-  };
-  writeTask(task);
-  res.status(201).json(task);
-});
-
-tasksRouter.patch('/tasks/:id', (req, res) => {
-  const existing = getTask(req.params.id);
-  if (!existing) return res.status(404).json({ error: 'Aufgabe nicht gefunden' });
-
-  const { title, due, done, flow } = req.body ?? {};
-  const parsedDue = due === undefined ? existing.due : parseDue(due);
-  if (parsedDue === undefined) return res.status(400).json({ error: 'due ist kein gültiges Datum' });
-  const parsedFlow = flow === undefined ? existing.flow : flow === null ? EMPTY_FLOW : validateFlow(flow);
-  if (!parsedFlow) return res.status(400).json({ error: 'flow ist ungültig' });
-
-  const updated: Task = {
-    ...existing,
-    title: typeof title === 'string' && title.trim() ? title.trim() : existing.title,
-    due: parsedDue,
-    done: typeof done === 'boolean' ? done : existing.done,
-    flow: parsedFlow,
-    updatedAt: new Date().toISOString(),
-  };
-  writeTask(updated);
-  res.json(updated);
-});
-
-tasksRouter.delete('/tasks/:id', (req, res) => {
-  if (!removeTask(req.params.id)) return res.status(404).json({ error: 'Aufgabe nicht gefunden' });
-  res.status(204).end();
-});
+importLegacyTasks().catch((err) => console.warn(`Aufgaben-Import fehlgeschlagen: ${(err as Error).message}`));

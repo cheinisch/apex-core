@@ -82,6 +82,26 @@ export const TOOLS: ToolDef[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'create_planner_task',
+      description:
+        'Eine Aufgabe im Aufgabenplaner des Nutzers anlegen. Nur aufrufen, wenn der Nutzer ausdrücklich etwas ' +
+        'eintragen, merken oder erinnern lassen will, oder wenn du eine Folgeaufgabe für ein vereinbartes Vorhaben setzen soll.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Kurzer Titel der Aufgabe, z. B. "Steuerunterlagen einreichen"' },
+          due: {
+            type: 'string',
+            description: 'Fälligkeit als ISO-Zeitpunkt mit Zeitzone, z. B. "2026-12-01T09:00:00+01:00". Weglassen, wenn es keine Frist gibt.',
+          },
+        },
+        required: ['title'],
+      },
+    },
+  },
 ];
 
 interface GeoHit { displayName: string; lat: number; lon: number }
@@ -210,6 +230,18 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       }
       case 'write_code':
         return (await writeCode(args)).forModel;
+      case 'create_planner_task': {
+        const title = String(args.title ?? '').trim();
+        if (!title) return JSON.stringify({ error: 'kein Titel angegeben' });
+        const due = typeof args.due === 'string' && args.due.trim() ? args.due.trim() : null;
+        // Die Herkunft legt der Core fest: vom Modell angelegte Aufgaben sind immer `agent`.
+        const task = await toolsPost<{ id: string; title: string; due: string | null }>('/planner/tasks', {
+          title,
+          due,
+          source: 'agent',
+        });
+        return JSON.stringify({ status: 'ok', id: task.id, title: task.title, due: task.due });
+      }
       default:
         return JSON.stringify({ error: `unbekanntes Werkzeug "${name}"` });
     }

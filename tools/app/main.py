@@ -23,6 +23,7 @@ from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
 from .news import fetch_news
+from .planner import router as planner_router
 from .stocks import StockNotFound, fetch_quote
 from .vane import VaneError
 from .vane import check as vane_check
@@ -30,6 +31,7 @@ from .vane import search as vane_search
 from .weather import fetch_weather
 
 app = FastAPI(title="Apex Tools")
+app.include_router(planner_router)
 
 
 @app.get("/healthz")
