@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { highlightLines } from './highlight';
+import { parseWeatherCard, WeatherCard } from '../components/WeatherCard';
 
 /** Code, wie er an das Seitenpanel übergeben wird. */
 export interface CodeBlockData {
@@ -88,6 +89,10 @@ export function Markdown({ text, onOpenCode }: { text: string; onOpenCode?: (blo
       {blocks(text).map((b, i) => {
         if (b.kind === 'code') {
           const code = b.lines.join('\n');
+          if (b.lang === 'weather') {
+            const card = parseWeatherCard(code);
+            if (card) return <WeatherCard key={i} data={card} />;
+          }
           if (onOpenCode && b.lines.length >= LONG_CODE_LINES) {
             return (
               <button key={i} type="button" className="code-file" onClick={() => onOpenCode({ lang: b.lang, code })}>

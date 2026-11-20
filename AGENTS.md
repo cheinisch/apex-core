@@ -45,7 +45,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
 tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/Warnungen über DWD, Geocoding über Nominatim, Bevölkerungsschutz-Warnungen über NINA/BBK)
   app/main.py         FastAPI-App, Endpunkte (/healthz, /weather, /geocode, /warnings)
-  app/weather.py      Bright-Sky-Client, übersetzt DWD-Icon in einen deutschen Kurztext
+  app/weather.py      Bright-Sky-Client, übersetzt DWD-Icon in einen deutschen Kurztext; `fetch_forecast()` liefert aktuell, Stunden und Tageswerte (`GET /weather/forecast?lat=&lon=&days=&tz=`, bis 7 Tage)
   app/alerts.py        Bright-Sky-Client für DWD-Wetterwarnungen (/alerts)
   app/bund_warnings.py NINA/BBK-Client für MoWaS/KATWARN/BIWAPP/Hochwasser-Warnungen
   app/geocoding.py    Geocoding: Nominatim-Client (OpenStreetMap) und Photon-Client; `geocode_with(query, provider, base_url)` wählt den Anbieter. Adresse → {displayName, lat, lon}, Koordinaten → Regionalschlüssel
@@ -302,7 +302,7 @@ Core (`core/src/`):
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
   Modelle ohne Thinking ignorieren es. Sobald ein Werkzeug aufgerufen wurde, läuft die Antwort des Jobs ohne Denken weiter.
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
-- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
+- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather` (über `weatherTool()`, mit `days`; liefert zusätzlich die Wetterkarte), `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 - Routing-Einstellungen: `settings.routingProvider` (`osrm`/`valhalla`), `settings.routingUrl` (leer = OSRM-Demo-Server), `settings.routingProfile` (`driving`/`cycling`/`walking`), `settings.geocoderProvider` (`nominatim`/`photon`) und `settings.geocoderUrl` (nur Photon); Bearbeitung unter „Dienste“ in den Einstellungen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
@@ -343,6 +343,7 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
   echte `<a href="/...">`-Links (Strg/Cmd-Klick, neuer Tab, „Link kopieren" funktionieren), kein Routing nur per
   `onClick`. Nginx (`try_files $uri /index.html;`) und der Vite-Dev-Server liefern für jeden unbekannten Pfad die
   SPA aus, dafür muss also nichts extra konfiguriert werden.
+- Wetterkarte im Chat: `routes/chat.ts` hängt nach `get_weather` einen Codeblock ```` ```weather ```` mit JSON (`WeatherCardData`, Vertrag in `core/src/types.ts` und `dashboard/src/lib/types.ts`) an die Antwort; `lib/markdown.tsx` rendert ihn als `components/WeatherCard.tsx`.
 - Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
 - Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`, geschrieben vom Python-Dienst), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.

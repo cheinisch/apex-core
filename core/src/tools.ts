@@ -4,6 +4,8 @@
  */
 import type { ToolDef } from './ollama.js';
 import { readSettings } from './settingsStore.js';
+import { appTimezone } from './timezone.js';
+import type { WeatherCardData } from './types.js';
 import { beginRun } from './agentStatus.js';
 import { runCodeAgent } from './agents/code.js';
 
@@ -14,11 +16,12 @@ export const TOOLS: ToolDef[] = [
     type: 'function',
     function: {
       name: 'get_weather',
-      description: 'Aktuelles Wetter (Temperatur, kurze Beschreibung) für einen Ort oder eine Adresse abfragen. Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt.',
+      description: 'Wetter für einen Ort oder eine Adresse abfragen: aktuell, die nächsten Stunden und die Tage ab heute (Vorhersage bis etwa 7 Tage). Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt. Für Fragen nach morgen, dem Wochenende oder den nächsten Tagen days setzen. Längere Aussichten (Wochen, Monate, Winter) gibt es nicht.',
       parameters: {
         type: 'object',
         properties: {
           place: { type: 'string', description: 'Ortsname oder Adresse, z. B. "Geisenheim" oder "Berlin, Alexanderplatz"' },
+          days: { type: 'integer', minimum: 1, maximum: 7, description: 'Anzahl Tage ab heute, Standard 2' },
         },
         required: ['place'],
       },
@@ -178,18 +181,48 @@ export async function writeCode(args: Record<string, unknown>): Promise<{ forMod
 }
 
 /** Führt einen vom Modell angeforderten Werkzeugaufruf aus; das Ergebnis (JSON-Text) geht zurück ans Modell. */
+interface ForecastResponse {
+  current: WeatherCardData['current'];
+  hours: { time: string; tempC: number; summary: string; precipMm: number | null }[];
+  days: WeatherCardData['days'];
+}
+
+/**
+ * Wetter für einen Ort. `forModel` ist die kurze Fassung für das Modell, `card` die Daten für die Wetterkarte
+ * im Chat. Fehler kommen als `forModel`-JSON mit `error`, damit das Modell sie erklären kann.
+ */
+export async function weatherTool(args: Record<string, unknown>): Promise<{ forModel: string; card?: WeatherCardData }> {
+  const place = String(args.place ?? '').trim();
+  if (!place) return { forModel: JSON.stringify({ error: 'kein Ort angegeben' }) };
+  const days = Math.min(7, Math.max(1, Math.round(Number(args.days) || 2)));
+  try {
+    const geo = await geocode(place);
+    const f = await toolsGet<ForecastResponse>(
+      `/weather/forecast?lat=${geo.lat}&lon=${geo.lon}&days=${days}&tz=${encodeURIComponent(appTimezone())}`,
+    );
+    const card: WeatherCardData = {
+      place: geo.displayName,
+      current: f.current,
+      hours: f.hours.slice(0, 12).map(({ time, tempC, summary, precipMm }) => ({ time, tempC, summary, precipMm })),
+      days: f.days,
+    };
+    const forModel = JSON.stringify({
+      ort: geo.displayName,
+      aktuell: f.current,
+      tage: f.days,
+      hinweis: 'Die Wetterkarte steht bereits im Chat. Fasse nur kurz zusammen und nenne keine Werte, die nicht oben stehen.',
+    });
+    return { forModel, card };
+  } catch (e) {
+    return { forModel: JSON.stringify({ error: (e as Error).message }) };
+  }
+}
+
 export async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
   try {
     switch (name) {
-      case 'get_weather': {
-        const place = String(args.place ?? '').trim();
-        if (!place) return JSON.stringify({ error: 'kein Ort angegeben' });
-        const geo = await geocode(place);
-        const w = await toolsGet<{ tempC?: number; summary?: string }>(
-          `/weather?lat=${geo.lat}&lon=${geo.lon}`,
-        );
-        return JSON.stringify({ place: geo.displayName, tempC: w.tempC, summary: w.summary });
-      }
+      case 'get_weather':
+        return (await weatherTool(args)).forModel;
       case 'geocode_address': {
         const query = String(args.query ?? '').trim();
         if (!query) return JSON.stringify({ error: 'keine Adresse angegeben' });

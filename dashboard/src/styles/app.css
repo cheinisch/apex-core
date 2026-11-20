@@ -418,3 +418,23 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .assist-msg.user .status { color: var(--cyan-soft); }
 
 .tz-select { background: rgba(79, 214, 255, 0.05); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; color: var(--text); font: inherit; font-size: 13px; max-width: 320px; }
+
+/* Wetterkarte im Chat */
+.weather-card { margin: 10px 0; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); max-width: 520px; }
+.weather-place { font-size: 15px; opacity: 0.85; }
+.weather-main { display: flex; align-items: center; gap: 12px; margin: 8px 0 10px; }
+.weather-icon { font-size: 40px; line-height: 1; }
+.weather-temp { font-size: 52px; font-weight: 300; line-height: 1; }
+.weather-meta { margin-left: auto; text-align: right; }
+.weather-sub { font-size: 13px; opacity: 0.6; }
+.weather-rows { border-top: 1px solid rgba(255,255,255,0.08); }
+.weather-row { display: flex; justify-content: space-between; padding: 7px 0; font-size: 14px; opacity: 0.9; }
+.weather-row span:first-child { opacity: 0.6; }
+.weather-hours { display: flex; gap: 14px; overflow-x: auto; padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.08); }
+.weather-hour { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 40px; font-size: 14px; }
+.weather-hour-time { font-size: 12px; opacity: 0.6; }
+.weather-days { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 6px; }
+.weather-day { display: grid; grid-template-columns: 70px 28px 1fr auto; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; }
+.weather-day-name { opacity: 0.8; }
+.weather-day-temps { text-align: right; }
+.weather-day-rain { font-size: 12px; color: #4fd6ff; opacity: 0.9; }

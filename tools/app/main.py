@@ -30,7 +30,7 @@ from .stocks import StockNotFound, fetch_quote
 from .vane import VaneError
 from .vane import check as vane_check
 from .vane import search as vane_search
-from .weather import fetch_weather
+from .weather import fetch_forecast, fetch_weather
 
 app = FastAPI(title="Apex Tools")
 app.include_router(planner_router)
@@ -46,6 +46,19 @@ async def weather(lat: float = Query(...), lon: float = Query(...)) -> dict:
     try:
         return await fetch_weather(lat, lon)
     except Exception as exc:  # DWD/Bright Sky nicht erreichbar, ungültige Koordinaten, ...
+        raise HTTPException(status_code=502, detail=f"Wetterdienst nicht erreichbar: {exc}") from exc
+
+
+@app.get("/weather/forecast")
+async def weather_forecast(
+    lat: float = Query(...),
+    lon: float = Query(...),
+    days: int = Query(2, ge=1, le=7),
+    tz: str = Query("Europe/Berlin", max_length=64),
+) -> dict:
+    try:
+        return await fetch_forecast(lat, lon, days, tz)
+    except Exception as exc:  # DWD/Bright Sky nicht erreichbar, keine Vorhersage, ...
         raise HTTPException(status_code=502, detail=f"Wetterdienst nicht erreichbar: {exc}") from exc
 
 

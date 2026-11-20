@@ -185,3 +185,11 @@ export interface TelegramStatus {
   chatId: string | null;
   botName: string | null;
 }
+
+/** Wetterkarte im Chat (Codeblock `weather`, siehe core/src/types.ts). */
+export interface WeatherCardData {
+  place: string;
+  current: { tempC: number; summary: string; windKmh: number | null; humidity: number | null };
+  hours: { time: string; tempC: number; summary: string; precipMm: number | null }[];
+  days: { date: string; minC: number; maxC: number; summary: string; precipMm: number }[];
+}

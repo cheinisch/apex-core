@@ -11,7 +11,8 @@ import {
   type Effort,
   type ToolCall,
 } from '../ollama.js';
-import { runTool, TOOLS, writeCode } from '../tools.js';
+import { runTool, TOOLS, weatherTool, writeCode } from '../tools.js';
+import type { WeatherCardData } from '../types.js';
 import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
 import { beginRun } from '../agentStatus.js';
 import { saveLongCode } from '../files.js';
@@ -61,6 +62,11 @@ const setPhase = (job: Job, phase: Phase) => {
 function notice(job: Job, message: string) {
   job.text += `${job.text ? '\n\n' : ''}ℹ ${message}`;
   emit(job, { type: 'notice', message });
+}
+
+/** Wetterkarte als Codeblock `weather` mit JSON; das Dashboard rendert ihn als Karte. */
+function weatherBlock(card: WeatherCardData): string {
+  return '```weather\n' + JSON.stringify(card).replace(/`/g, '') + '\n```';
 }
 
 function insertMessage(convId: string, role: 'user' | 'assistant' | 'error', content: string, model?: string) {
@@ -114,6 +120,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   let error: string | undefined;
   const sources: { title: string; url: string }[] = [];
   const codeAnswers: string[] = []; // Code aus dem Programmier-Agenten, wird direkt an die Antwort gehängt
+  const weatherCards: WeatherCardData[] = []; // Wetterkarten, als Codeblock `weather` an die Antwort gehängt
 
   try {
     let convo: ChatMessage[] = [
@@ -188,6 +195,10 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
           const r = await writeCode(call.function.arguments);
           content = r.forModel;
           if (r.markdown) codeAnswers.push(r.markdown);
+        } else if (call.function.name === 'get_weather') {
+          const r = await weatherTool(call.function.arguments);
+          content = r.forModel;
+          if (r.card) weatherCards.push(r.card);
         } else {
           content =
             (await runSpecialistTool(call.function.name, call.function.arguments)) ??
@@ -212,6 +223,12 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
     }
     if (!resolved) error = 'Zu viele Werkzeugaufrufe in Folge – abgebrochen.';
     if (resolved) {
+      for (const card of weatherCards) {
+        const part = `\n\n${weatherBlock(card)}`;
+        full += part;
+        job.text += part;
+        emit(job, { type: 'token', text: part });
+      }
       for (const md of codeAnswers) {
         const part = `\n\n${md}`;
         full += part;

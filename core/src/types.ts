@@ -63,3 +63,11 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
 }
+
+/** Wetterkarte im Chat: steht als Codeblock `weather` mit JSON in der Antwort (siehe routes/chat.ts). */
+export interface WeatherCardData {
+  place: string;
+  current: { tempC: number; summary: string; windKmh: number | null; humidity: number | null };
+  hours: { time: string; tempC: number; summary: string; precipMm: number | null }[];
+  days: { date: string; minC: number; maxC: number; summary: string; precipMm: number }[];
+}
