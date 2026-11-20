@@ -36,12 +36,34 @@ export interface Agent {
   lastRun: AgentRun | null;
 }
 
+/** Baustein eines Ablaufs. `config` hängt vom Typ ab (siehe lib/flowBlocks.ts). */
+export interface FlowNode {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  config: Record<string, unknown>;
+}
+
+/** Verbindung zwischen zwei Bausteinen; `h` ist der Ausgang (Ja/Nein bei Bedingungen). */
+export interface FlowEdge {
+  s: string;
+  t: string;
+  h: 'default' | 'true' | 'false';
+}
+
+export interface TaskFlow {
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+}
+
 /** Aufgabe; `due` ist ein ISO-Zeitpunkt oder null (ohne Termin). Vertrag wie core/src/types.ts. */
 export interface Task {
   id: string;
   title: string;
   due: string | null;
   done: boolean;
+  flow: TaskFlow;
   createdAt: string;
   updatedAt: string;
 }

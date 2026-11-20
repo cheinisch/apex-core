@@ -62,3 +62,8 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due);
 `);
+
+// Migration: Ablauf (Bausteine und Verbindungen) als JSON-Spalte, für bestehende Datenbanken nachgerüstet.
+if (!(db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).some((c) => c.name === 'flow')) {
+  db.exec(`ALTER TABLE tasks ADD COLUMN flow TEXT NOT NULL DEFAULT '{"nodes":[],"edges":[]}'`);
+}

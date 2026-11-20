@@ -15,7 +15,9 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/views/          jede Route ihre eigene Datei (Overview, Chat, Agents, Tasks, Memory, System, Settings)
   src/lib/api.ts      einzige Stelle für Aufrufe an den Core (/api/*), mit Demo-Fallback
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
-  src/lib/types.ts    gemeinsame Typen (Agent, Task, SystemInfo …)
+  src/lib/types.ts    gemeinsame Typen (Agent, Task, TaskFlow, SystemInfo …)
+  src/lib/flowBlocks.ts Bausteine des Ablauf-Editors (Katalog, Felder, Startwerte, Kreiserkennung)
+  src/components/FlowEditor.tsx Ablauf-Editor der Aufgaben: Bausteine verschieben und verbinden (Ausgang → Eingang)
   src/lib/ollama.ts   Typen rund um Ollama (Modelle, Zustand); Zugriffe laufen über den Core
   src/lib/modelStatus.ts Zustand des Chat-Modells aus dem Core (/ollama/status), Punkt-Logik
   src/lib/useChat.ts  Chat-Anzeige für das Übersichts-Widget und die /chat-Seite: hängt sich an /chat/:id/stream
@@ -114,8 +116,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/telegram/test`                 | Testnachricht an den gespeicherten Chat → `{ok}`; 400/502 wie oben |
 | DELETE  | `/telegram`                      | `204`; entfernt Token und Chat-ID |
 | GET     | `/tasks`                         | `Task[]`; offene zuerst, dann nach Fälligkeit |
-| POST    | `/tasks`                         | `{title, due?}` (`due` ISO-Zeitpunkt oder `null`) → `Task`, 400 ohne Titel oder bei ungültigem Datum |
-| PATCH   | `/tasks/:id`                     | `{title?, due?, done?}` → `Task`, 404 wenn unbekannt |
+| POST    | `/tasks`                         | `{title, due?, flow?}` (`due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
+| PATCH   | `/tasks/:id`                     | `{title?, due?, done?, flow?}` → `Task`, 404 wenn unbekannt, 400 bei ungültigem Ablauf |
 | DELETE  | `/tasks/:id`                     | `204`                                  |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
@@ -123,6 +125,8 @@ Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/l
 | Methode | Pfad        | Antwort                 |
 |---------|-------------|-------------------------|
 | GET     | `/activity` | `ActivityEvent[]`       |
+
+Aufgaben-Ablauf (`flow`): `{nodes: [{id, type, x, y, config}], edges: [{s, t, h}]}`, `h` = `default` oder `true`/`false` (Ja/Nein bei Bedingungen). Der Core prüft Ids, Verbindungen und Größe (max. 50 Bausteine, 100 Verbindungen) und lehnt Ungültiges mit 400 ab. Ausgeführt wird der Ablauf noch nicht.
 
 Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
 Änderungen am Vertrag beide gemeinsam anpassen.
