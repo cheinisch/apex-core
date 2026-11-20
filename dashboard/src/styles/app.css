@@ -409,3 +409,9 @@ button.check { padding: 0; background: none; cursor: pointer; }
 }
 
 .profile-doc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; min-height: 180px; }
+
+.settings-section { font-size: 20px; font-weight: 300; color: #eef9ff; margin: 36px 0 14px; }
+.assist { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.assist-log { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.assist-msg .label { display: block; margin-bottom: 2px; }
+.assist-msg.user .status { color: var(--cyan-soft); }

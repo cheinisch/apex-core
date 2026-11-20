@@ -27,6 +27,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings; tasks nur noch Altbestand)
   src/taskStore.ts    Aufgaben als YAML-Dateien unter `data/tasks/<ID>.yml`, inkl. Prüfung von Abläufen
   src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
+  src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
   src/memoryAgent.ts  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
@@ -96,6 +97,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | PATCH   | `/memories/:id`                  | `{title?, content?, tags?}` → `Memory` |
 | DELETE  | `/memories/:id`                  | `204`                                  |
 | GET     | `/profile`                       | `ProfileDoc` `{exists, content, updatedAt}` (Wissen über mich) |
+| POST    | `/profile/assist`                | `{message, history?}` → `{reply, content}`; `content` ist ein Vorschlag (oder `null`), gespeichert wird erst per PUT; 502 bei Modellfehler |
 | PUT     | `/profile`                       | `{content}` → `ProfileDoc`; leerer Text entfernt die Datei; 400 bei Nicht-Text oder mehr als 20 000 Zeichen |
 | GET     | `/weather?lat=&lon=`             | `Weather` (Core reicht an `tools/` durch) |
 | GET     | `/geocode?q=`                    | `GeocodeResult` (Core reicht an `tools/` durch, 404 wenn nichts gefunden) |

@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply } from './types';
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -232,6 +232,10 @@ export const api = {
 
   /** „Wissen über mich“ (Markdown im Core); ohne Core leer. */
   profile: () => get<ProfileDoc>('/profile', () => ({ exists: false, content: '', updatedAt: null })),
+
+  /** Assistent für „Wissen über mich“: schlägt eine geänderte Fassung vor, speichert nichts. */
+  profileAssist: (message: string, history: { role: 'user' | 'assistant'; content: string }[]) =>
+    coreJson<ProfileAssistReply>('/profile/assist', { method: 'POST', body: JSON.stringify({ message, history }) }),
 
   /** Speichert „Wissen über mich“; leerer Text entfernt die Datei im Core. Wirft bei Fehlern. */
   saveProfile: (content: string) =>

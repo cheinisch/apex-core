@@ -99,6 +99,12 @@ export interface ProfileDoc {
   updatedAt: string | null;
 }
 
+/** Antwort des Profil-Assistenten: Text für den Nutzer und optional neue Fassung. */
+export interface ProfileAssistReply {
+  reply: string;
+  content: string | null;
+}
+
 export interface Memory {
   id: string;
   title: string;

@@ -27,6 +27,29 @@ export function Settings() {
     });
   }, []);
   const profileDirty = profileText !== profile.content;
+  const [assistLog, setAssistLog] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
+  const [assistInput, setAssistInput] = useState('');
+  const [assistBusy, setAssistBusy] = useState(false);
+  async function sendAssist() {
+    const text = assistInput.trim();
+    if (!text || assistBusy) return;
+    const history = assistLog.slice(-10);
+    setAssistLog((l) => [...l, { role: 'user', content: text }]);
+    setAssistInput('');
+    setAssistBusy(true);
+    try {
+      const r = await api.profileAssist(text, history);
+      setAssistLog((l) => [...l, { role: 'assistant', content: r.reply }]);
+      if (r.content !== null) {
+        setProfileText(r.content);
+        setProfileStatus('Vorschlag im Editor übernommen – noch nicht gespeichert.');
+      }
+    } catch (err) {
+      setAssistLog((l) => [...l, { role: 'assistant', content: `Fehler: ${(err as Error).message}` }]);
+    } finally {
+      setAssistBusy(false);
+    }
+  }
   async function saveProfile() {
     try {
       const d = await api.saveProfile(profileText);
@@ -175,7 +198,7 @@ export function Settings() {
       </header>
 
       <section className="narrow">
-        <h2 className="label">Modelle</h2>
+        <h2 className="settings-section">Modelle</h2>
 
         <div className="field settings-summary">
           <div className="grow">
@@ -193,7 +216,7 @@ export function Settings() {
       </section>
 
       <section className="narrow">
-        <h2 className="label">Dienste</h2>
+        <h2 className="settings-section">Dienste</h2>
 
         <div className="field settings-summary">
           <div className="grow">
@@ -217,7 +240,7 @@ export function Settings() {
       </section>
 
       <section className="narrow">
-        <h2 className="label">Wissen</h2>
+        <h2 className="settings-section">Wissen</h2>
 
         <div className="field">
           <label className="label" htmlFor="profile-md">Wissen über mich</label>
@@ -238,6 +261,28 @@ export function Settings() {
             </span>
           </div>
           <div className="hint">Markdown, wird als data/profile.md auf dem Core gespeichert. Ist „Wissen im Chat verwenden“ an, liest Apex es bei jeder Antwort mit.</div>
+
+          <div className="assist">
+            <div className="assist-log">
+              {assistLog.length === 0 && <div className="status small">Sag mir, was ich über dich festhalten oder ändern soll – ich schlage eine Fassung im Editor vor, gespeichert wird erst mit „Speichern“.</div>}
+              {assistLog.map((m, i) => (
+                <div key={i} className={`assist-msg ${m.role}`}>
+                  <span className="label">{m.role === 'user' ? 'Du' : 'Assistent'}</span>
+                  <div className="status small">{m.content}</div>
+                </div>
+              ))}
+              {assistBusy && <div className="status small">Assistent denkt nach …</div>}
+            </div>
+            <form className="field-row" onSubmit={(e) => { e.preventDefault(); void sendAssist(); }}>
+              <input
+                aria-label="Nachricht an den Assistenten"
+                placeholder="z. B. Ich wohne in Geisenheim und arbeite als Entwickler"
+                value={assistInput}
+                onChange={(e) => setAssistInput(e.target.value)}
+              />
+              <button type="submit" className="btn" disabled={assistBusy || !assistInput.trim()}>Senden</button>
+            </form>
+          </div>
         </div>
 
         <div className="field">
