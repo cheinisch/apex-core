@@ -105,6 +105,15 @@ sichern und inspizieren lässt; strukturierte SQL-Abfragen statt proprietärer A
 einen Haushalt/Homelab (WAL-Modus erlaubt parallele Leser); erweiterbar für spätere Vektorsuche im Gedächtnis
 (z. B. `sqlite-vec`), ohne die Speicherart wechseln zu müssen. Schema und Begründung stehen in `core/src/db.ts`.
 
+Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nicht nachträglich zu prüfen:
+- `apex-core` mountet in `docker-compose.yml` das benannte Volume `apex-data:/data` (Dockerfile legt zusätzlich
+  `VOLUME ["/data"]` fest) – `docker compose up -d --build`, ein Image-Update oder `restart` lassen die SQLite-Datei
+  unangetastet; nur ein `docker compose down -v` (mit `-v`/`--volumes`) löscht sie. Neue persistente Core-Daten
+  gehören also unter `/data`, nie ins Container-Dateisystem daneben.
+- Alle Dashboard-Einstellungen (Ollama-Adresse, Modell, Standort, System-Prompt, `settings.ts`) liegen
+  ausschließlich im `localStorage` des Browsers, nicht im Container – das Dashboard-Image ist zustandslos
+  (nginx + statische Dateien), ein Neubau/Update rührt daran gar nicht.
+
 Jede Chat-Nachricht (Nutzer, Apex, Fehler) wird über `src/lib/api.ts#saveMessage` im Core abgelegt; ohne laufenden
 Core läuft der Chat trotzdem (nur ohne Verlauf über Neuladen hinweg). Erinnerungen („Wissen“-Ansicht) werden
 vollständig im Core verwaltet (anlegen, auflisten, löschen); ohne Core nur für die laufende Sitzung im Speicher.
