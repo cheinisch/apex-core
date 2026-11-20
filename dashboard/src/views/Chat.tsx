@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useChat } from '../lib/useChat';
-import { Markdown } from '../lib/markdown';
+import { Markdown, type CodeBlockData } from '../lib/markdown';
+import { CodeAside } from '../components/CodeAside';
 import { ChatControls } from '../components/ChatControls';
 import type { CoreState } from '../lib/types';
 
@@ -9,6 +10,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2
 
 /** Eigene Seite für ein vollwertiges Gespräch mit Apex, mit Historie zum Fortsetzen, Umbenennen und Löschen alter Unterhaltungen. */
 export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) => void; onOpenSettings: () => void }) {
+  const [openCode, setOpenCode] = useState<CodeBlockData | null>(null);
   const {
     log, text, setText, busy, submit, stop,
     conversationId, conversations, refreshConversations, loadConversation, startNew,
@@ -110,7 +112,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
             {log.map((m) => (
               <div key={m.id} className={`msg ${m.from === 'apex' ? 'bot' : m.from === 'error' ? 'err' : ''}`}>
                 <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : 'Apex'} · {time(m.at)}</div>
-                <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
+                <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} onOpenCode={setOpenCode} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
               </div>
             ))}
           </div>
@@ -122,7 +124,8 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
               <button type="submit" aria-label="Senden">➜</button>
             )}
           </form>
-          <ChatControls settings={settings} onOpenSettings={onOpenSettings} />
+          {openCode && <CodeAside block={openCode} onClose={() => setOpenCode(null)} />}
+      <ChatControls settings={settings} onOpenSettings={onOpenSettings} />
         </div>
       </div>
     </div>

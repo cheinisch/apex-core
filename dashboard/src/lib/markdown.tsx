@@ -1,8 +1,17 @@
 import type { ReactNode } from 'react';
 
+/** Code, wie er an das Seitenpanel übergeben wird. */
+export interface CodeBlockData {
+  lang: string;
+  code: string;
+}
+
+/** Ab dieser Zeilenzahl zeigt der Chat Code als Karte; der volle Code öffnet sich im Seitenpanel. */
+export const LONG_CODE_LINES = 25;
+
 /**
- * Kleiner Markdown-Renderer für Chat-Antworten: Überschriften, Listen, Absätze sowie **fett**, *kursiv*
- * und `Code`. Baut React-Elemente statt HTML, damit fremder Text nichts ausführen kann.
+ * Kleiner Markdown-Renderer für Chat-Antworten: Überschriften, Listen, Absätze, Codeblöcke sowie
+ * **fett**, *kursiv*, `Code` und Links. Baut React-Elemente statt HTML, damit fremder Text nichts ausführen kann.
  */
 
 const INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|\*[^*\s][^*\n]*\*)/g;
@@ -23,11 +32,29 @@ type Block =
   | { kind: 'p'; lines: string[] }
   | { kind: 'h'; text: string }
   | { kind: 'ul'; items: string[] }
-  | { kind: 'ol'; items: string[] };
+  | { kind: 'ol'; items: string[] }
+  | { kind: 'code'; lang: string; lines: string[] };
+
+const FENCE_OPEN = /^\s*```\s*([\w+#.-]*)\s*$/;
+const FENCE_CLOSE = /^\s*```\s*$/;
 
 function blocks(source: string): Block[] {
   const out: Block[] = [];
-  for (const raw of source.replace(/\r\n?/g, '\n').split('\n')) {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n');
+  let i = 0;
+  while (i < lines.length) {
+    const raw = lines[i];
+    i++;
+
+    const open = raw.match(FENCE_OPEN);
+    if (open) {
+      const body: string[] = [];
+      while (i < lines.length && !FENCE_CLOSE.test(lines[i])) body.push(lines[i++]);
+      i++; // schließende Zeile überspringen
+      out.push({ kind: 'code', lang: open[1], lines: body });
+      continue;
+    }
+
     const line = raw.trimEnd();
     const heading = line.match(/^#{1,3}\s+(.*)$/);
     const bullet = line.match(/^\s*[-*]\s+(.*)$/);
@@ -53,10 +80,30 @@ function blocks(source: string): Block[] {
   return out.filter((b) => b.kind !== 'p' || b.lines.length > 0);
 }
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, onOpenCode }: { text: string; onOpenCode?: (block: CodeBlockData) => void }) {
   return (
     <div className="md">
       {blocks(text).map((b, i) => {
+        if (b.kind === 'code') {
+          const code = b.lines.join('\n');
+          if (onOpenCode && b.lines.length >= LONG_CODE_LINES) {
+            return (
+              <button key={i} type="button" className="code-file" onClick={() => onOpenCode({ lang: b.lang, code })}>
+                <span className="code-file-icon">{'</>'}</span>
+                <span className="grow">
+                  <span className="code-file-name">Code · {b.lang || 'Text'}</span>
+                  <span className="code-file-meta">{b.lines.length} Zeilen · zum Anzeigen klicken</span>
+                </span>
+              </button>
+            );
+          }
+          return (
+            <pre key={i} className="code-inline">
+              {b.lang && <span className="code-lang">{b.lang}</span>}
+              <code>{code}</code>
+            </pre>
+          );
+        }
         if (b.kind === 'h') return <div key={i} className="md-h">{inline(b.text)}</div>;
         if (b.kind === 'ul') return <ul key={i}>{b.items.map((t, j) => <li key={j}>{inline(t)}</li>)}</ul>;
         if (b.kind === 'ol') return <ol key={i}>{b.items.map((t, j) => <li key={j}>{inline(t)}</li>)}</ol>;
