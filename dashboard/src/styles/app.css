@@ -234,6 +234,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .okc { color: var(--ok); } .errc { color: var(--err); }
 .check { width: 12px; height: 12px; border: 1px solid var(--cyan); border-radius: 3px; flex: none; }
 .check.done { background: var(--cyan); }
+button.check { padding: 0; background: none; cursor: pointer; }
 .strike { text-decoration: line-through; }
 .empty { color: var(--muted); font-size: 14px; }
 

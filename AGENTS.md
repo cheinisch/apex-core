@@ -113,12 +113,16 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/telegram`                      | `{token, chatId}` → `TelegramStatus`; prüft den Token bei Telegram (`getMe`), 400 bei ungültiger Eingabe, 502 wenn Telegram scheitert |
 | POST    | `/telegram/test`                 | Testnachricht an den gespeicherten Chat → `{ok}`; 400/502 wie oben |
 | DELETE  | `/telegram`                      | `204`; entfernt Token und Chat-ID |
+| GET     | `/tasks`                         | `Task[]`; offene zuerst, dann nach Fälligkeit |
+| POST    | `/tasks`                         | `{title, due?}` (`due` ISO-Zeitpunkt oder `null`) → `Task`, 400 ohne Titel oder bei ungültigem Datum |
+| PATCH   | `/tasks/:id`                     | `{title?, due?, done?}` → `Task`, 404 wenn unbekannt |
+| DELETE  | `/tasks/:id`                     | `204`                                  |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
 | Methode | Pfad        | Antwort                 |
 |---------|-------------|-------------------------|
-| GET     | `/tasks`    | `Task[]`                |
+| GET     | `/activity` | `ActivityEvent[]`       |
 | GET     | `/activity` | `ActivityEvent[]`       |
 
 Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
@@ -147,7 +151,7 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   (`core/src/telegram.ts`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.
 - Ob der Core erreichbar ist, prüft das Dashboard über `api.healthz()` (`GET /healthz` alle 10 s, in `App.tsx`).
   Ist er nicht erreichbar, erscheint oben rechts der Hinweis „Core offline“ (`.core-offline`). Nicht `isDemo()`
-  dafür verwenden: Die noch nicht implementierten Routen (`/agents`, `/tasks`, …) liefern immer 404.
+  dafür verwenden: Die noch nicht implementierten Routen (`/activity`, …) liefern immer 404.
 
 Chat-Nachrichten (Nutzer, Apex, Fehler) legt der Core selbst ab (`core/src/routes/chat.ts`); das Dashboard schreibt
 sie nicht mehr. Die Antwort läuft als Job im Core, auch wenn niemand zusieht. Laufende Jobs liegen nur im Speicher:

@@ -249,4 +249,36 @@ export const api = {
     const i = mock.memories.findIndex((m) => m.id === id);
     if (i >= 0) mock.memories.splice(i, 1);
   },
+
+  // --- Aufgaben (Taskplaner) ---
+
+  async createTask(input: { title: string; due: string | null }): Promise<Task> {
+    const saved = await post<Task>('/tasks', input);
+    if (saved) return saved;
+    const now = new Date().toISOString();
+    const t: Task = { id: crypto.randomUUID(), ...input, done: false, createdAt: now, updatedAt: now };
+    mock.tasks.unshift(t);
+    return t;
+  },
+
+  async updateTask(id: string, patchBody: Partial<Pick<Task, 'title' | 'due' | 'done'>>): Promise<void> {
+    const saved = await patch<Task>(`/tasks/${id}`, patchBody);
+    if (saved) return;
+    const t = mock.tasks.find((x) => x.id === id);
+    if (t) Object.assign(t, patchBody, { updatedAt: new Date().toISOString() });
+  },
+
+  async deleteTask(id: string): Promise<void> {
+    if (!FORCE_MOCK) {
+      try {
+        const res = await fetch(`${BASE}/tasks/${id}`, { method: 'DELETE' });
+        online = res.ok || res.status === 404;
+        if (online) return;
+      } catch {
+        online = false;
+      }
+    }
+    const i = mock.tasks.findIndex((t) => t.id === id);
+    if (i >= 0) mock.tasks.splice(i, 1);
+  },
 };

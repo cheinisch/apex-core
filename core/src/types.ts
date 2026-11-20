@@ -31,3 +31,13 @@ export interface Memory {
   createdAt: string;
   updatedAt: string;
 }
+
+/** Aufgabe (Vertrag wie dashboard/src/lib/types.ts). `due` ist ein ISO-Zeitpunkt oder null. */
+export interface Task {
+  id: string;
+  title: string;
+  due: string | null;
+  done: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
