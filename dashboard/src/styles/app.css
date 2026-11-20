@@ -120,6 +120,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .code-aside.docked { position: relative; top: auto; right: auto; bottom: auto; z-index: auto; flex: none; width: min(620px, 50%); box-shadow: none; }
 .code-aside.docked.full { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: auto; z-index: 50; }
 .code-preview { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+.code-aside-head svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.aside-view { display: flex; }
+.aside-view button { display: flex; align-items: center; padding: 5px 9px; }
+.aside-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 13px; }
+.aside-split { position: relative; display: flex; }
+.aside-split .btn { padding: 5px 12px; font-size: 12px; }
+.aside-split .btn:first-child { border-radius: 6px 0 0 6px; }
+.aside-split .aside-caret { display: flex; align-items: center; padding: 5px 7px; border-left: none; border-radius: 0 6px 6px 0; }
+.code-aside-head .aside-icon { display: flex; align-items: center; padding: 5px 6px; }
 .tk-com { color: #6b7d8f; font-style: italic; }
 .tk-str { color: #9be9a8; }
 .tk-kw { color: #a46bff; }
