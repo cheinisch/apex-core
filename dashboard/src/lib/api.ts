@@ -1,15 +1,4 @@
-import type {
-  ActivityEvent,
-  Agent,
-  Conversation,
-  GeocodeResult,
-  Memory,
-  StoredMessage,
-  SystemInfo,
-  Task,
-  Warnings,
-  Weather,
-} from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, Warnings, Weather, VaneStatus } from './types';
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -107,6 +96,8 @@ export const api = {
     }
   },
   agents: () => get<Agent[]>('/agents', () => mock.agents),
+  /** Verbindung zu Vane prüfen (über den Core); wirft mit der Fehlermeldung, wenn nicht erreichbar. */
+  vaneStatus: () => coreJson<VaneStatus>('/vane/status'),
   tasks: () => get<Task[]>('/tasks', () => mock.tasks),
   activity: () => get<ActivityEvent[]>('/activity', () => mock.activity),
   system: () => get<SystemInfo>('/system', mock.system),

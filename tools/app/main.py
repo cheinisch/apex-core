@@ -13,6 +13,7 @@ from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
 from .geocoding import regionalschluessel
 from .vane import VaneError
+from .vane import check as vane_check
 from .vane import search as vane_search
 from .weather import fetch_weather
 
@@ -53,6 +54,14 @@ class ResearchIn(BaseModel):
 async def research(body: ResearchIn) -> dict:
     try:
         return await vane_search(body.query, body.vane_url)
+    except VaneError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/vane/status")
+async def vane_status(url: str | None = Query(default=None, pattern=r"^https?://")) -> dict:
+    try:
+        return await vane_check(url)
     except VaneError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
