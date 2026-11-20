@@ -24,7 +24,8 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
-  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings)
+  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings; tasks nur noch Altbestand)
+  src/taskStore.ts    Aufgaben als YAML-Dateien unter `data/tasks/<ID>.yml`, inkl. Prüfung von Abläufen
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code)
@@ -150,6 +151,9 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   geleertes Profil überleben. `dashboard/src/lib/settings.ts` lädt sie beim Start per `GET /settings` nach
   (`hydrate()`) und schreibt Änderungen per `PATCH /settings` zurück; ohne erreichbaren Core bleibt es bei den
   Vorgabewerten, nur für die laufende Sitzung im Speicher (kein Fehler, kein Blockieren der Oberfläche).
+- Aufgaben liegen nicht in SQLite, sondern als eine YAML-Datei je Aufgabe unter `data/tasks/<ID>.yml` (`core/src/taskStore.ts`).
+  Der Ordner kommt aus `APEX_FILES_DIR`; in `docker-compose.yml` ist `./data/tasks` auf `/data/tasks` gemountet. Beim Start
+  werden Altbestände aus der früheren Tabelle `tasks` einmalig in Dateien übernommen und dort entfernt (`routes/tasks.ts`).
 - Telegram-Zugangsdaten (Bot-Token, Chat-ID) liegen in einer eigenen Zeile `telegram` derselben Tabelle `settings`
   (`core/src/telegram.ts`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.
 - Ob der Core erreichbar ist, prüft das Dashboard über `api.healthz()` (`GET /healthz` alle 10 s, in `App.tsx`).
@@ -310,6 +314,6 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
   SPA aus, dafür muss also nichts extra konfiguriert werden.
 - Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
-- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats` und `projects`.
+- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`). Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects` und `tasks`.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).
