@@ -61,10 +61,25 @@ function setLive(text: string | null) {
   commit();
 }
 
-function setConvId(id: string | null) {
+/** Chat-ID aus der Adresse (/chat/<id>), sonst null. */
+function urlChatId(): string | null {
+  return location.pathname.match(/^\/chat\/([\w-]+)/)?.[1] ?? null;
+}
+
+/** Hält die Adresse auf der Chat-Seite beim aktuellen Gespräch; anderswo (Übersicht-Widget) bleibt sie unberührt. */
+function syncUrl(id: string | null, push: boolean) {
+  if (!location.pathname.startsWith('/chat')) return;
+  const target = id ? `/chat/${id}` : '/chat';
+  if (location.pathname === target) return;
+  if (push) history.pushState(null, '', target);
+  else history.replaceState(null, '', target);
+}
+
+function setConvId(id: string | null, push: boolean) {
   conversationId = id;
   if (id) localStorage.setItem(CONV_KEY, id);
   else localStorage.removeItem(CONV_KEY);
+  syncUrl(id, push);
   commit();
 }
 
@@ -135,19 +150,19 @@ function attach(id: string) {
     });
 }
 
-async function loadConversation(id: string) {
-  setConvId(id);
+async function loadConversation(id: string, push: boolean) {
+  setConvId(id, push);
   setStored([]);
   attach(id);
 }
 
-async function startNew() {
+async function startNew(push = true) {
   stream?.abort();
   stream = null;
   setLive(null);
   setStored([]);
   const conv = await api.createConversation();
-  setConvId(conv ? conv.id : null);
+  setConvId(conv ? conv.id : null, push);
   if (conv) {
     conversations = [conv, ...(conversations ?? [])];
     commit();
@@ -165,11 +180,19 @@ export function useChat(onState?: (s: CoreState) => void) {
   const [text, setText] = useState('');
 
   // Beim Einhängen: ist das Gespräch schon angehängt, nichts tun; sonst das letzte aus dem Core laden.
+  // Adresse hat Vorrang (/chat/<id>, z. B. Lesezeichen), sonst das zuletzt offene Gespräch.
   useEffect(() => {
-    const id = localStorage.getItem(CONV_KEY);
-    if (id && id === conversationId) return;
-    if (id) void loadConversation(id);
-    else void startNew();
+    const id = urlChatId() ?? localStorage.getItem(CONV_KEY);
+    if (id && id === conversationId) syncUrl(id, false);
+    else if (id) void loadConversation(id, false);
+    else void startNew(false);
+
+    const onPop = () => {
+      const u = urlChatId();
+      if (u && u !== conversationId) void loadConversation(u, false);
+    };
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -234,8 +257,8 @@ export function useChat(onState?: (s: CoreState) => void) {
     conversationId: currentId,
     conversations: convs,
     refreshConversations,
-    loadConversation,
-    startNew,
+    loadConversation: (id: string) => loadConversation(id, true),
+    startNew: () => startNew(true),
     renameConversation,
     removeConversation,
     settings,
