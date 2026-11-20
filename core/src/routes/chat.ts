@@ -86,8 +86,10 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
     ];
     let first = true;
     let useTools = toolsOn;
+    // Denken gilt bis zum ersten Werkzeugaufruf; danach läuft die Antwort ohne Denken weiter.
+    let thinkNow = thinking;
     let resolved = false;
-    setPhase(job, thinking ? 'thinking' : 'sending');
+    setPhase(job, thinkNow ? 'thinking' : 'sending');
 
     // Werkzeugaufrufe: bis zu 4 Runden Modell → Werkzeug → Modell. Unterstützt das Modell keine
     // Werkzeuge, meldet Ollama einen Fehler – dann ohne Werkzeuge erneut versuchen.
@@ -109,7 +111,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
           model,
           messages: convo,
           tools: useTools ? TOOLS : undefined,
-          think: thinking ? effort : false,
+          think: thinkNow ? effort : false,
           signal,
           onToken: (tok) => {
             if (first) {
@@ -137,6 +139,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       }
 
       setPhase(job, 'tools');
+      thinkNow = false;
       const names = result.toolCalls.map((c) => c.function.name).join(', ');
       const note = `${job.text ? '\n\n' : ''}🔧 ${names} …`;
       job.text += note;
@@ -147,7 +150,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
         toolResults.push({ role: 'tool', content: await runTool(call.function.name, call.function.arguments) });
       }
       convo = [...convo, { role: 'assistant', content: roundText, tool_calls: result.toolCalls }, ...toolResults];
-      setPhase(job, thinking ? 'thinking' : 'sending');
+      setPhase(job, thinkNow ? 'thinking' : 'sending');
     }
     if (!resolved) error = 'Zu viele Werkzeugaufrufe in Folge – abgebrochen.';
   } catch (err) {
