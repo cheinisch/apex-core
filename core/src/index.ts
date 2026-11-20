@@ -20,6 +20,7 @@ import { tasksRouter } from './routes/tasks.js';
 import { ensureFileDirs } from './files.js';
 import { startWatch } from './ollamaWatch.js';
 import { startScheduler } from './scheduler.js';
+import { startTelegramInbox } from './telegramInbox.js';
 
 const app = express();
 app.use(cors());
@@ -55,5 +56,6 @@ app.listen(port, () => {
   ensureFileDirs();
   startWatch();
   startScheduler();
+  startTelegramInbox();
   startSystemSampler();
 });

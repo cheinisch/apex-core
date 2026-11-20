@@ -164,16 +164,21 @@ class RouteAgentIn(BaseModel):
     geocoder_provider: str = Field(default="nominatim", pattern=r"^(nominatim|photon)$")
     geocoder_url: str | None = Field(default=None, max_length=300, pattern=r"^https?://")
     profile: str = Field(default="driving", pattern=r"^(driving|cycling|walking)$")
+    # Aktueller Standort des Nutzers, falls bekannt (z. B. per Telegram); wird nicht gespeichert.
+    origin_lat: float | None = Field(default=None, ge=-90, le=90)
+    origin_lon: float | None = Field(default=None, ge=-180, le=180)
 
 
 @app.post("/agents/route")
 async def agent_route(body: RouteAgentIn) -> dict:
+    origin = (body.origin_lat, body.origin_lon) if body.origin_lat is not None and body.origin_lon is not None else None
     services = Services(
         routing_provider=body.routing_provider,
         routing_url=body.routing_url,
         geocoder_provider=body.geocoder_provider,
         geocoder_url=body.geocoder_url,
         profile=body.profile,
+        origin=origin,
     )
     try:
         return await run_route_agent(

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone as dt_timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -73,16 +74,29 @@ class Services:
     geocoder_provider: str = "nominatim"  # nominatim | photon
     geocoder_url: str | None = None
     profile: str = "driving"
+    # Aktueller Standort des Nutzers (z. B. per Telegram geteilt); nur für diese Anfrage, nie gespeichert.
+    origin: tuple[float, float] | None = None
+
+
+HERE_RE = re.compile(r"\b(hier|aktueller standort|mein standort|meine position|aktuelle position)\b", re.IGNORECASE)
+
+
+async def _resolve(text: str, svc: Services) -> dict | None:
+    if svc.origin and HERE_RE.search(text):
+        return {"displayName": "Aktueller Standort", "lat": svc.origin[0], "lon": svc.origin[1]}
+    return await geocoding.geocode_with(text, svc.geocoder_provider, svc.geocoder_url)
 
 
 async def _get_route(args: dict, svc: Services) -> str:
     start = str(args.get("from") or "").strip()
     end = str(args.get("to") or "").strip()
+    if not start and svc.origin:
+        start = "Aktueller Standort"
     if not start or not end:
         return _json({"error": "Start und Ziel angeben"})
     try:
-        a = await geocoding.geocode_with(start, svc.geocoder_provider, svc.geocoder_url)
-        b = await geocoding.geocode_with(end, svc.geocoder_provider, svc.geocoder_url)
+        a = await _resolve(start, svc)
+        b = await _resolve(end, svc)
     except httpx.HTTPError as exc:  # Geocoder nicht erreichbar: dem Modell als Werkzeugfehler melden
         return _json({"error": f"Geocoding nicht erreichbar: {exc}"})
     if a is None:
@@ -117,8 +131,14 @@ async def run_route_agent(
     svc = services or Services()
     if svc.profile not in PROFILES:
         svc = replace(svc, profile="driving")
+    system = f"{SYSTEM} {now_context(timezone)}"
+    if svc.origin:
+        system += (
+            ' Der aktuelle Standort des Nutzers ist bekannt. Nennt der Nutzer keinen Startort, '
+            'verwende als Start "Aktueller Standort".'
+        )
     messages: list[dict] = [
-        {"role": "system", "content": f"{SYSTEM} {now_context(timezone)}"},
+        {"role": "system", "content": system},
         {"role": "user", "content": query},
     ]
     async with httpx.AsyncClient(timeout=httpx.Timeout(150.0)) as client:

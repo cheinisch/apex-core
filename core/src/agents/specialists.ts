@@ -111,7 +111,8 @@ function descriptionOf(id: SpecialistId): string {
 }
 
 /** Ruft den Python-Routen-Agenten auf; Ollama-Adresse, Modell und Routing-Einstellungen kommen aus dem Core. */
-async function runRouteAgentInPython(question: string): Promise<SpecialistResult> {
+/** Routen-Agent im Tools-Dienst. `origin` ist der aktuelle Standort, falls der Nutzer ihn geteilt hat. */
+export async function runRouteAgentInPython(question: string, origin?: { lat: number; lon: number }): Promise<SpecialistResult> {
   const base = ollamaUrl();
   const model = agentModel('route');
   if (!base) throw new Error('Keine Ollama-Adresse hinterlegt');
@@ -130,6 +131,8 @@ async function runRouteAgentInPython(question: string): Promise<SpecialistResult
     geocoder_provider: pick(s.geocoderProvider, ['nominatim', 'photon'] as const, 'nominatim'),
     geocoder_url: text(s.geocoderUrl) || undefined,
     profile: pick(s.routingProfile, ['driving', 'cycling', 'walking'] as const, 'driving'),
+    origin_lat: origin?.lat,
+    origin_lon: origin?.lon,
   });
 }
 

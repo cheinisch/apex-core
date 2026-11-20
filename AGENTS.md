@@ -35,6 +35,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
   src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt
+  src/telegramInbox.ts Telegram-Eingang (Long-Polling, nur konfigurierter Chat): Routenfragen werden vorgemerkt, der Bot fragt nach dem Standort; der Standort gilt nur für diese Anfrage und wird nie gespeichert oder protokolliert
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
   src/agents/specialists.ts Fachagenten Wetter, Warnungen, Aktien, Nachrichten, Termine/Aufgaben (Node); Routen-Agent wird an `tools/` (`/agents/route`) durchgereicht. Chat-Werkzeuge `ask_<id>_agent`
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
@@ -52,7 +53,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/planner.py      Aufgabenplaner: Aufgaben als YAML unter `APEX_TASKS_DIR` (eine Datei je Aufgabe), Prüfung der Abläufe, Sortierung, Herkunft `manual`/`agent`; Routen unter `/planner/*`
   app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
   app/routing.py      Routenplanung über OSRM (Standard öffentlicher Demo-Server, nur driving) oder Valhalla (`provider=valhalla`, Kostenmodelle auto/bicycle/pedestrian); `GET /route?from_lat=&from_lon=&to_lat=&to_lon=&provider=&routing_url=&profile=` → `{distanceKm, durationMin, profile, provider}`, 404 ohne Route
-  app/route_agent.py  Routen-Agent (Python): Ollama-Schleife mit Werkzeug `get_route` (Geocoder + Routing-Anbieter aus `Services`); `POST /agents/route` mit `{query, ollama_url, model, timezone, routing_provider?, routing_url?, geocoder_provider?, geocoder_url?, profile?}` → `{answer, model}`
+  app/route_agent.py  Routen-Agent (Python): Ollama-Schleife mit Werkzeug `get_route` (Geocoder + Routing-Anbieter aus `Services`); `POST /agents/route` mit `{query, ollama_url, model, timezone, routing_provider?, routing_url?, geocoder_provider?, geocoder_url?, profile?, origin_lat?, origin_lon?}` (Standort optional, nur für diese Anfrage) → `{answer, model}`
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
@@ -295,7 +296,7 @@ Core (`core/src/`):
 - `agentStatus.ts` – Laufstatus der Agenten und `agentModel(id)`: Hintergrund-Agenten nutzen `settings.agentModels[id]`, sonst das Chat-Modell. Der Orchestrator nutzt immer das Chat-Modell.
 - `agents/specialists.ts` – Fachagenten `weather`, `warnings`, `stocks`, `news`: je ein Systemprompt und eine feste Werkzeugliste, Werkzeugrunden bis 4. Datenwerkzeuge `get_stock_quote` und `get_news` liegen hier als Schema, die Ausführung in `runTool()`. Im Chat als `ask_weather_agent`, `ask_warnings_agent`, `ask_stocks_agent`, `ask_news_agent`.
 - `routes/ollama.ts` – `GET /ollama/status` (für den Modell-Punkt) und `GET /ollama/models` (für die Einstellungen).
-- `telegram.ts` und `routes/telegram.ts` – Telegram-Bot als Ausgangskanal (`sendTelegram()`), Verbindung in den Einstellungen (`/settings` → Telegram).
+- `telegram.ts` und `routes/telegram.ts` – Telegram-Bot als Ausgangskanal (`sendTelegram()`), Verbindung in den Einstellungen (`/settings` → Telegram). Eingang über `telegramInbox.ts`: Routenfragen per Telegram fragen zuerst den aktuellen Standort ab.
 - `routes/chat.ts` – Chat-Jobs (siehe „Datenbank"). Pro Gespräch läuft höchstens eine Antwort. Werkzeugaufrufe: bis zu
   4 Runden Modell → Werkzeug → Modell. Unterstützt ein Modell keine Werkzeuge, wird ohne `tools` erneut versucht.
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);

@@ -45,12 +45,13 @@ export function clearTelegram(): void {
   db.prepare("DELETE FROM settings WHERE id = 'telegram'").run();
 }
 
-async function call<T>(token: string, method: string, body?: unknown): Promise<T> {
+/** Ruft eine Bot-Methode auf. `timeoutMs` größer wählen, wenn Telegram auf Antwort warten lässt (getUpdates). */
+export async function call<T>(token: string, method: string, body?: unknown, timeoutMs = 15000): Promise<T> {
   const res = await fetch(`${API}/bot${token}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body ?? {}),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const j = (await res.json().catch(() => ({}))) as { ok?: boolean; result?: T; description?: string };
   if (!res.ok || !j.ok) throw new Error(j.description ?? `Telegram antwortet mit ${res.status}`);
@@ -63,9 +64,12 @@ export async function verifyBot(token: string): Promise<string> {
   return me.username ?? me.first_name ?? 'Bot';
 }
 
-/** Schickt eine Nachricht an den gespeicherten Chat. Wirft, wenn nichts verbunden ist oder Telegram scheitert. */
-export async function sendTelegram(text: string): Promise<void> {
+/**
+ * Schickt eine Nachricht an den gespeicherten Chat. `extra` sind weitere sendMessage-Felder (z. B. reply_markup).
+ * Wirft, wenn nichts verbunden ist oder Telegram scheitert.
+ */
+export async function sendTelegram(text: string, extra: Record<string, unknown> = {}): Promise<void> {
   const cfg = telegramConfig();
   if (!cfg) throw new Error('Telegram ist nicht verbunden');
-  await call(cfg.token, 'sendMessage', { chat_id: cfg.chatId, text: text.slice(0, 4000) });
+  await call(cfg.token, 'sendMessage', { chat_id: cfg.chatId, text: text.slice(0, 4000), ...extra });
 }
