@@ -65,7 +65,7 @@ function historyFor(convId: string): ChatMessage[] {
   return rows.map((r) => ({ role: r.role, content: r.content }));
 }
 
-async function runJob(job: Job, model: string, thinking: boolean, effort: Effort, systemPrompt: string) {
+async function runJob(job: Job, model: string, thinking: boolean, effort: Effort, systemPrompt: string, toolsOn: boolean) {
   const base = ollamaUrl();
   const { signal } = job.controller;
   let full = '';
@@ -77,7 +77,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       ...historyFor(job.convId),
     ];
     let first = true;
-    let useTools = true;
+    let useTools = toolsOn;
     let resolved = false;
     setPhase(job, thinking ? 'thinking' : 'sending');
 
@@ -170,7 +170,9 @@ chatRouter.post('/chat/:id', (req, res) => {
   if (!text) return res.status(400).json({ error: 'text ist erforderlich' });
 
   const s = readSettings();
-  const model = typeof s.model === 'string' ? s.model : '';
+  const bodyModel = typeof req.body?.model === 'string' ? req.body.model.trim() : '';
+  const model = bodyModel || (typeof s.model === 'string' ? s.model : '');
+  const toolsOn = req.body?.tools !== false; // CLI kann Werkzeuge abschalten
   if (!ollamaUrl()) return res.status(400).json({ error: 'Keine Ollama-Adresse hinterlegt' });
   if (!model) return res.status(400).json({ error: 'Kein Modell gewählt – bitte in den Einstellungen als verfügbar markieren.' });
 
@@ -185,7 +187,7 @@ chatRouter.post('/chat/:id', (req, res) => {
   jobs.set(convId, job);
   const effort: Effort = s.effort === 'low' || s.effort === 'high' ? s.effort : 'medium';
   const systemPrompt = typeof s.systemPrompt === 'string' ? s.systemPrompt : '';
-  void runJob(job, model, s.thinking !== false, effort, systemPrompt);
+  void runJob(job, model, s.thinking !== false, effort, systemPrompt, toolsOn);
   res.status(202).json({ ok: true });
 });
 

@@ -93,9 +93,10 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | PATCH   | `/settings`                      | Teil-Update → gemergtes, gespeichertes Objekt |
 | GET     | `/ollama/status`                 | `{configured, reachable, model, available, loaded, loading, phase}` |
 | GET     | `/ollama/models`                 | `{version, models}` mit `capabilities`; 502, wenn Ollama nicht erreichbar |
-| POST    | `/chat/:id`                      | `{text}` → 202; 409, wenn für das Gespräch schon eine Antwort läuft; 400 ohne Modell/Adresse |
+| POST    | `/chat/:id`                      | `{text, model?, tools?}` → 202; `model` überschreibt das Einstellungs-Modell, `tools: false` schaltet Werkzeuge ab; 409, wenn schon eine Antwort läuft; 400 ohne Modell/Adresse |
 | POST    | `/chat/:id/stop`                 | 200; der bisherige Text wird gespeichert |
 | GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `error`, `done` |
+| POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather`; nur zum Testen |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -197,11 +198,12 @@ den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
 - `./apex weather <ort>` / `geocode <adresse>` / `warnings <ort>` – ruft dieselben Core-Routen auf wie das
   Dashboard (`GET /geocode`, `GET /weather`, `GET /warnings`), über `APEX_API_URL` (Standard
   `http://localhost:${CORE_PORT:-8090}`).
-- `./apex chat` – Terminal-Chat – **spricht Ollama direkt an, nicht über den Core** (`OLLAMA_URL` env, Pflicht; Modell über `--model` oder `APEX_MODEL`
-  env), mit denselben Werkzeugen (`get_weather`, `geocode_address`, `check_warnings`) und derselben Mehrrunden-
-  Logik wie der Dashboard-Chat (`src/lib/useChat.ts`) – bewusst dupliziert, nicht importiert, weil die CLI in
-  Python läuft und der Dashboard-Code in TypeScript/Browser-JS. Legt standardmäßig eine Unterhaltung im Core an
-  (`POST /conversations`), die dann auch unter `/chat` im Dashboard auftaucht; `--no-history` lässt das weg.
+- `./apex chat [--model m] [--no-tools] [--no-history]` – Terminal-Chat über den Core: legt eine Unterhaltung an
+  (`POST /conversations`), schickt jede Eingabe an `POST /chat/:id` und liest die Antwort aus dem Stream. Modell und
+  Werkzeuge laufen im Core (dieselbe Logik wie im Dashboard). Strg+C bricht eine laufende Antwort ab, die CLI nimmt danach
+  wieder Eingaben an. `--no-history` löscht die Unterhaltung beim Beenden.
+- `./apex tool <name> ['{"place": "Geisenheim"}']` – führt ein Werkzeug direkt über `POST /tools/:name` aus und zeigt das
+  JSON-Ergebnis. So lassen sich `get_weather`, `geocode_address` und `check_warnings` ohne Modell testen.
 
 Da `apex-core` dafür vom Host aus erreichbar sein muss, veröffentlicht `docker-compose.yml` zusätzlich
 `${CORE_PORT:-8090}:8080` auf dem Core-Dienst – nur für CLI/Host-Werkzeuge, das Dashboard spricht intern weiter
@@ -226,7 +228,7 @@ Ollama spricht ausschließlich der **Apex-Core** an. Das Dashboard ruft nur `/ap
 Browser-Zugriff auf Ollama, kein `OLLAMA_ORIGINS` auf dem Ollama-Host, kein Proxy im Dashboard. Die Adresse wird in den
 Einstellungen gesetzt (`settings.ollamaUrl`, gespeichert per `PATCH /settings` im Core, siehe „Datenbank"); als Fallback
 gilt die Umgebungsvariable `OLLAMA_URL` des Cores (in `docker-compose.yml` vorbelegt, standardmäßig leer). Der
-Core-Container muss Ollama unter dieser Adresse erreichen können.
+Core-Container muss Ollama unter dieser Adresse erreichen können. Auch der Terminal-Chat `./apex chat` läuft über den Core.
 
 Core (`core/src/`):
 - `ollama.ts` – Client: `/api/tags` (Modelle), `/api/version`, `/api/show` (Fähigkeiten, z. B. `tools`/`vision`/`thinking`),

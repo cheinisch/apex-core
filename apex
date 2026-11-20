@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Apex-CLI: eine Oberfläche für den ganzen Docker-Compose-Stack, die Tools (Wetter,
-Geocoding) und einen Terminal-Chat gegen Ollama – mit denselben Werkzeugen, die auch
-der Dashboard-Chat per Function Calling nutzt (siehe dashboard/src/lib/tools.ts).
+"""Apex-CLI: eine Oberfläche für den ganzen Docker-Compose-Stack, für Werkzeuge (Wetter, Geocoding,
+Warnungen) und einen Terminal-Chat. Alles läuft über den Apex-Core – auch Ollama und die Werkzeuge
+im Chat. Die CLI spricht Ollama nicht mehr direkt an.
 
 Nur Python-Standardbibliothek, kein extra Setup nötig: einfach `./apex <befehl>`.
 """
@@ -17,53 +17,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 API_URL = os.environ.get("APEX_API_URL", f"http://localhost:{os.environ.get('CORE_PORT', '8090')}").rstrip("/")
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "").rstrip("/")
 DEFAULT_MODEL = os.environ.get("APEX_MODEL", "")
-
-TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "get_weather",
-            "description": "Aktuelles Wetter (Temperatur, kurze Beschreibung) für einen Ort oder eine Adresse abfragen.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "place": {"type": "string", "description": 'Ortsname oder Adresse, z. B. "Geisenheim" oder "Berlin, Alexanderplatz"'},
-                },
-                "required": ["place"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "geocode_address",
-            "description": "Adresse oder Ortsname in geografische Koordinaten (Breiten-/Längengrad) übersetzen.",
-            "parameters": {
-                "type": "object",
-                "properties": {"query": {"type": "string", "description": "Adresse oder Ortsname"}},
-                "required": ["query"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "check_warnings",
-            "description": (
-                "Aktuelle Wetterwarnungen (DWD) und Bevölkerungsschutz-Warnungen (MoWaS/KATWARN/BIWAPP/"
-                "Hochwasser) für einen Ort abfragen. Leere Liste, wenn keine Warnungen aktiv sind."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"place": {"type": "string", "description": 'Ortsname oder Adresse, z. B. "Geisenheim"'}},
-                "required": ["place"],
-            },
-        },
-    },
-]
-
 
 # --- Docker Compose ----------------------------------------------------------------
 
@@ -113,40 +67,33 @@ def api_get(path: str) -> dict:
         raise RuntimeError(f"Core nicht erreichbar ({API_URL}): {e.reason}") from e
 
 
+def _error_detail(e: urllib.error.HTTPError) -> str:
+    body = e.read().decode(errors="replace")
+    try:
+        return json.loads(body).get("error", body)
+    except (json.JSONDecodeError, AttributeError):
+        return body
+
+
 def api_post(path: str, body: dict) -> dict:
     data = json.dumps(body).encode()
     req = urllib.request.Request(f"{API_URL}{path}", data=data, headers={"Content-Type": "application/json"}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{e.code}: {_error_detail(e)}") from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"Core nicht erreichbar ({API_URL}): {e.reason}") from e
+
+
+def api_delete(path: str) -> None:
+    req = urllib.request.Request(f"{API_URL}{path}", method="DELETE")
+    try:
+        with urllib.request.urlopen(req, timeout=10):
+            pass
     except urllib.error.URLError as e:
         raise RuntimeError(f"Core nicht erreichbar ({API_URL}): {e}") from e
-
-
-def run_tool(name: str, args: dict) -> str:
-    try:
-        if name == "get_weather":
-            place = str(args.get("place", "")).strip()
-            if not place:
-                return json.dumps({"error": "kein Ort angegeben"})
-            geo = api_get(f"/geocode?q={urllib.parse.quote(place)}")
-            w = api_get(f"/weather?lat={geo['lat']}&lon={geo['lon']}")
-            return json.dumps({"place": geo["displayName"], "tempC": w["tempC"], "summary": w["summary"]})
-        if name == "geocode_address":
-            query = str(args.get("query", "")).strip()
-            if not query:
-                return json.dumps({"error": "keine Adresse angegeben"})
-            return json.dumps(api_get(f"/geocode?q={urllib.parse.quote(query)}"))
-        if name == "check_warnings":
-            place = str(args.get("place", "")).strip()
-            if not place:
-                return json.dumps({"error": "kein Ort angegeben"})
-            geo = api_get(f"/geocode?q={urllib.parse.quote(place)}")
-            w = api_get(f"/warnings?lat={geo['lat']}&lon={geo['lon']}")
-            return json.dumps({"place": geo["displayName"], **w})
-        return json.dumps({"error": f'unbekanntes Werkzeug "{name}"'})
-    except RuntimeError as e:
-        return json.dumps({"error": str(e)})
 
 
 def cmd_weather(args):
@@ -190,120 +137,94 @@ def cmd_warnings(args):
         print(f"  [{b['provider']}/{b['severity']}] {b['headline']}")
 
 
-# --- Chat gegen Ollama, mit denselben Werkzeugen wie im Dashboard-Chat --------------
+# --- Chat über den Core (Modell und Werkzeuge laufen dort) ---------------------------
 
-def ollama_chat_stream(model, messages, tools, on_token):
-    body = {"model": model, "messages": messages, "stream": True}
-    if tools:
-        body["tools"] = tools
-    req = urllib.request.Request(
-        f"{OLLAMA_URL}/api/chat",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    tool_calls = None
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            for raw in r:
-                line = raw.decode().strip()
-                if not line:
-                    continue
-                msg = json.loads(line)
-                if msg.get("error"):
-                    raise RuntimeError(msg["error"])
-                m = msg.get("message", {})
-                if m.get("content"):
-                    on_token(m["content"])
-                if m.get("tool_calls"):
-                    tool_calls = m["tool_calls"]
-    except urllib.error.HTTPError as e:
-        body_txt = e.read().decode(errors="replace")
-        raise RuntimeError(f"Ollama-Fehler {e.code}: {body_txt[:200]}") from e
-    except urllib.error.URLError as e:
-        raise RuntimeError(f"Ollama nicht erreichbar ({OLLAMA_URL}): {e.reason}") from e
-    return {"tool_calls": tool_calls}
+def stream_chat(conv_id: str, on_event) -> None:
+    """Liest den SSE-Stream einer Antwort (`/chat/:id/stream`) bis `done`."""
+    with urllib.request.urlopen(f"{API_URL}/chat/{conv_id}/stream", timeout=600) as r:
+        name, data = "message", ""
+        for raw in r:
+            line = raw.decode().rstrip("\r\n")
+            if line.startswith("event: "):
+                name = line[7:]
+            elif line.startswith("data: "):
+                data += line[6:]
+            elif line == "":
+                if data:
+                    on_event(name, json.loads(data))
+                    if name == "done":
+                        return
+                name, data = "message", ""
+
+
+def on_chat_event(name: str, data: dict) -> None:
+    if name in ("snapshot", "token"):
+        print(data.get("text", ""), end="", flush=True)
+    elif name == "tool":
+        print(f"\n  🔧 {data.get('names', '')}")
+        print("Apex> ", end="", flush=True)
+    elif name == "error":
+        print(f"\nFehler: {data.get('message', '')}", file=sys.stderr)
+    elif name == "done":
+        print()
 
 
 def cmd_chat(args):
-    if not OLLAMA_URL:
-        print("OLLAMA_URL ist nicht gesetzt, z. B.: export OLLAMA_URL=http://localhost:11434", file=sys.stderr)
-        sys.exit(1)
-    model = args.model or DEFAULT_MODEL
-    if not model:
-        print("Kein Modell: --model <name> angeben oder APEX_MODEL setzen.", file=sys.stderr)
+    body = {}
+    model = args.model or DEFAULT_MODEL  # ohne Angabe: Modell aus den Einstellungen des Cores
+    if model:
+        body["model"] = model
+    if args.no_tools:
+        body["tools"] = False
+    try:
+        conv_id = api_post("/conversations", {})["id"]
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
         sys.exit(1)
 
-    conv_id = None
-    if not args.no_history:
-        try:
-            conv = api_post("/conversations", {})
-            conv_id = conv.get("id")
-        except RuntimeError:
-            pass  # Core nicht erreichbar – Chat funktioniert trotzdem, nur ohne Verlauf
-
-    messages: list = []
-    use_tools = not args.no_tools
-    print(f"Apex-Chat ({model}){'· ohne Werkzeuge' if args.no_tools else ''} – Strg+C zum Beenden.")
-    while True:
-        try:
-            text = input("Du> ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            break
-        if not text:
-            continue
-        messages.append({"role": "user", "content": text})
-        if conv_id:
+    print(f"Apex-Chat über den Core{' · ohne Werkzeuge' if args.no_tools else ''} – Strg+C zum Beenden.")
+    try:
+        while True:
             try:
-                api_post(f"/conversations/{conv_id}/messages", {"role": "user", "content": text})
+                text = input("Du> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if not text:
+                continue
+            try:
+                api_post(f"/chat/{conv_id}", {"text": text, **body})
+            except RuntimeError as e:
+                print(f"Fehler: {e}", file=sys.stderr)
+                continue
+            print("Apex> ", end="", flush=True)
+            try:
+                stream_chat(conv_id, on_chat_event)
+            except KeyboardInterrupt:
+                api_post(f"/chat/{conv_id}/stop", {})
+                print("\n(abgebrochen – der bisherige Text ist gespeichert)")
+            except (urllib.error.URLError, RuntimeError) as e:
+                print(f"\nFehler: {e}", file=sys.stderr)
+    finally:
+        if args.no_history:
+            try:
+                api_delete(f"/conversations/{conv_id}")
             except RuntimeError:
                 pass
 
-        print("Apex> ", end="", flush=True)
-        full = ""
-        try:
-            for _round in range(4):
-                round_text = ""
 
-                def on_token(tok):
-                    nonlocal round_text, full
-                    round_text += tok
-                    full += tok
-                    print(tok, end="", flush=True)
-
-                try:
-                    result = ollama_chat_stream(model, messages, TOOLS if use_tools else None, on_token)
-                except RuntimeError as e:
-                    if use_tools and "tool" in str(e).lower():
-                        use_tools = False
-                        continue  # dieselbe Runde ohne Werkzeuge wiederholen
-                    raise
-                if not result["tool_calls"]:
-                    break
-                names = ", ".join(c["function"]["name"] for c in result["tool_calls"])
-                print(f"\n  🔧 {names}")
-                tool_msgs = [
-                    {"role": "tool", "content": run_tool(c["function"]["name"], c["function"]["arguments"])}
-                    for c in result["tool_calls"]
-                ]
-                messages.append({"role": "assistant", "content": round_text, "tool_calls": result["tool_calls"]})
-                messages.extend(tool_msgs)
-                print("Apex> ", end="", flush=True)
-            else:
-                print("\n(zu viele Werkzeugaufrufe in Folge – abgebrochen)")
-        except RuntimeError as e:
-            print(f"\nFehler: {e}", file=sys.stderr)
-            messages.pop()  # letzte Nutzerfrage nicht als beantwortet behandeln
-            continue
-        print()
-        if full:
-            messages.append({"role": "assistant", "content": full})
-            if conv_id:
-                try:
-                    api_post(f"/conversations/{conv_id}/messages", {"role": "assistant", "content": full, "model": model})
-                except RuntimeError:
-                    pass
+def cmd_tool(args):
+    try:
+        payload = json.loads(args.json) if args.json else {}
+    except json.JSONDecodeError as e:
+        print(f"Ungültiges JSON: {e}", file=sys.stderr)
+        sys.exit(1)
+    try:
+        result = api_post(f"/tools/{urllib.parse.quote(args.name)}", payload)
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 # --- CLI -----------------------------------------------------------------------------
@@ -348,11 +269,16 @@ def main():
     s.add_argument("ort", nargs="+")
     s.set_defaults(func=cmd_warnings)
 
-    s = sub.add_parser("chat", help="Terminal-Chat gegen Ollama (mit Werkzeugen)")
-    s.add_argument("--model", help="überschreibt APEX_MODEL")
+    s = sub.add_parser("chat", help="Terminal-Chat über den Core (mit Werkzeugen)")
+    s.add_argument("--model", help="überschreibt APEX_MODEL und das Modell aus den Einstellungen")
     s.add_argument("--no-tools", action="store_true", help="Function Calling deaktivieren")
-    s.add_argument("--no-history", action="store_true", help="nicht im Core speichern")
+    s.add_argument("--no-history", action="store_true", help="Unterhaltung nach dem Beenden wieder löschen")
     s.set_defaults(func=cmd_chat)
+
+    s = sub.add_parser("tool", help="ein Chat-Werkzeug direkt über den Core ausführen (zum Testen)")
+    s.add_argument("name", help="z. B. get_weather, geocode_address, check_warnings")
+    s.add_argument("json", nargs="?", help='Argumente als JSON, z. B. \'{"place": "Geisenheim"}\'')
+    s.set_defaults(func=cmd_tool)
 
     args = p.parse_args()
     args.func(args)
