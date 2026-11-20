@@ -96,7 +96,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/chat/:id`                      | `{text, model?, tools?}` → 202; `model` überschreibt das Einstellungs-Modell, `tools: false` schaltet Werkzeuge ab; 409, wenn schon eine Antwort läuft; 400 ohne Modell/Adresse |
 | POST    | `/chat/:id/stop`                 | 200; der bisherige Text wird gespeichert |
 | GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `notice`, `error`, `done` |
-| POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather`; nur zum Testen |
+| POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather` oder `research` (`{"query": "…"}`); nur zum Testen |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
@@ -243,8 +243,12 @@ Core (`core/src/`):
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
   Modelle ohne Thinking ignorieren es. Sobald ein Werkzeug aufgerufen wurde, läuft die Antwort des Jobs ohne Denken weiter.
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
-- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`. Sie greifen
+- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`. Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
+- `vane.ts` – `research` über Vane (`APEX_VANE_URL`, Standard leer = nicht verfügbar). Modelle werden über `GET /api/providers`
+  per Name aufgelöst: `APEX_VANE_CHAT_PROVIDER` (Standard `MyOllama`), `APEX_VANE_CHAT_MODEL` (`llama3.1:8b`),
+  `APEX_VANE_EMBED_PROVIDER` (`Transformers`), `APEX_VANE_EMBED_MODEL` (`Xenova/all-MiniLM-L6-v2`). Suche: `POST /api/search`
+  mit `chatModel`/`embeddingModel` als `{providerId, key}`, `sources: ["web"]`, `stream: false`.
 
 Dashboard (`dashboard/src/`):
 - `lib/api.ts` – `ollamaStatus()`, `ollamaModels()`, `chatStart()`, `chatStop()`, `chatStream()` (SSE-Parser).
