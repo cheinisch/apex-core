@@ -11,6 +11,7 @@ import { ollamaRouter } from './routes/ollama.js';
 import { settingsRouter } from './routes/settings.js';
 import { warningsRouter } from './routes/warnings.js';
 import { weatherRouter } from './routes/weather.js';
+import { agentsRouter } from './routes/agents.js';
 import { startWatch } from './ollamaWatch.js';
 
 const app = express();
@@ -28,9 +29,10 @@ app.use(settingsRouter);
 app.use(ollamaRouter);
 app.use(chatRouter);
 app.use(toolsRouter);
+app.use(agentsRouter);
 app.use(systemRouter);
 
-// Noch nicht implementiert: /agents, /tasks, /activity.
+// Noch nicht implementiert: GET /agents, /tasks, /activity (POST /agents/research gibt es schon).
 // Das Dashboard zeigt dafür bis dahin Demo-Daten (siehe dashboard/src/lib/mock.ts).
 
 app.use((_req, res) => res.status(404).json({ error: 'not found' }));
