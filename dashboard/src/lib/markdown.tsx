@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { highlightLines } from './highlight';
 
 /** Code, wie er an das Seitenpanel übergeben wird. */
 export interface CodeBlockData {
@@ -21,9 +22,10 @@ function inline(text: string): ReactNode[] {
     if (!part) return null;
     const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
     if (link) return <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer">{link[1]}</a>;
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    // Fett und kursiv werden rekursiv geparst, damit `Code` darin nicht roh stehen bleibt.
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={i}>{inline(part.slice(2, -2))}</strong>;
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={i}>{part.slice(1, -1)}</code>;
-    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={i}>{part.slice(1, -1)}</em>;
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={i}>{inline(part.slice(1, -1))}</em>;
     return part;
   });
 }
@@ -100,7 +102,7 @@ export function Markdown({ text, onOpenCode }: { text: string; onOpenCode?: (blo
           return (
             <pre key={i} className="code-inline">
               {b.lang && <span className="code-lang">{b.lang}</span>}
-              <code>{code}</code>
+              <code>{highlightLines(code, b.lang).map((nodes, n) => <span key={n}>{n > 0 && '\n'}{nodes}</span>)}</code>
             </pre>
           );
         }

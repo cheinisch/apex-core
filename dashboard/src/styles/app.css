@@ -115,6 +115,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .code-aside-body { flex: 1; margin: 0; padding: 10px 0; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--text); white-space: pre; }
 .code-line { display: block; padding-right: 14px; }
 .code-line .ln { display: inline-block; width: 44px; padding-right: 14px; text-align: right; color: var(--muted); user-select: none; }
+.tk-com { color: #6b7d8f; font-style: italic; }
+.tk-str { color: #9be9a8; }
+.tk-kw { color: #a46bff; }
+.tk-tag { color: var(--cyan); }
+.tk-attr { color: #7fb8ff; }
+.tk-prop { color: #7fb8ff; }
+.tk-num { color: #ffb86b; }
+.tk-var { color: #ff9ecf; }
+.tk-fn { color: #e6f7ff; }
 .md p:last-child, .md ul:last-child, .md ol:last-child { margin-bottom: 0; }
 .md ul, .md ol { margin: 0.3em 0 0.6em; padding-left: 1.3em; }
 .md li { margin: 0.2em 0; }
