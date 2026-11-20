@@ -256,6 +256,22 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 
 .demo { position: fixed; bottom: 8px; left: 38px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.3em; color: var(--muted); opacity: 0.45; }
 
+.core-offline {
+  position: fixed;
+  top: 10px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--err);
+  background: rgba(255, 92, 122, 0.08);
+  border: 1px solid rgba(255, 92, 122, 0.3);
+  z-index: 20;
+}
+
 @media (max-width: 1050px) {
   body { overflow: auto; }
   .overview { grid-template-columns: 1fr; grid-template-rows: none; gap: 30px; height: auto; padding-top: 90px; }

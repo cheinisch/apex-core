@@ -24,6 +24,8 @@ export default function App() {
   const [state, setState] = useState<CoreState>('standby');
   const settings = useSettings();
 
+  const coreOnline = usePoll(api.healthz, 10000);
+
   const agents = usePoll(api.agents);
   const tasks = usePoll(api.tasks, 30000);
   const activity = usePoll(api.activity, 5000);
@@ -71,6 +73,12 @@ export default function App() {
       {view === 'settings' && <Settings />}
       <VoiceBar state={state} onToggle={() => setState((s) => (s === 'listening' ? 'standby' : 'listening'))} />
       {api.isDemo() && <div className="demo">DEMO-DATEN</div>}
+      {coreOnline === false && (
+        <div className="core-offline">
+          <span className="dot err" />
+          Core offline
+        </div>
+      )}
     </div>
   );
 }
