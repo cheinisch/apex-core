@@ -28,16 +28,23 @@ async def geocode(query: str) -> Optional[dict]:
 
 
 async def regionalschluessel(lat: float, lon: float) -> Optional[str]:
-    """Amtlicher Regionalschlüssel (ARS, 12-stellig) der Gemeinde für Koordinaten, falls die
-    getroffene OSM-Verwaltungsgrenze den Tag de:regionalschluessel trägt (nicht jede tut das –
-    dann None). Wird für Bevölkerungsschutz-Warnungen (MoWaS/NINA) gebraucht, die nach ARS statt
-    lat/lon abgefragt werden (siehe bund_warnings.py)."""
+    """Amtlicher Regionalschlüssel (ARS) für Koordinaten, per Nominatim-Reverse-Geocoding über den
+    Tag de:regionalschluessel der getroffenen OSM-Verwaltungsgrenze. Nicht jede Grenze trägt den
+    Tag, darum erst auf Gemeinde-Ebene (zoom=10) versuchen und, falls das nichts liefert, auf
+    Kreis-Ebene (zoom=8) zurückfallen – ein Kreis-ARS (die ersten 5 Stellen, mit Nullen auf 12
+    aufgefüllt) ist für die Bevölkerungsschutz-Warnungen (MoWaS/NINA) immer noch sinnvoll, weil
+    dort auch auf Landkreis-Ebene gewarnt wird. Liefert weiterhin None, wenn beides fehlschlägt –
+    dann bleibt die bund-Warnliste einfach leer (siehe bund_warnings.py)."""
     async with httpx.AsyncClient(timeout=8.0, headers=HEADERS) as client:
-        res = await client.get(
-            NOMINATIM_REVERSE_URL,
-            params={"lat": lat, "lon": lon, "format": "jsonv2", "extratags": 1, "zoom": 10},
-        )
-        res.raise_for_status()
-        data = res.json()
+        for zoom in (10, 8):
+            res = await client.get(
+                NOMINATIM_REVERSE_URL,
+                params={"lat": lat, "lon": lon, "format": "jsonv2", "extratags": 1, "zoom": zoom},
+            )
+            res.raise_for_status()
+            data = res.json()
+            ars = (data.get("extratags") or {}).get("de:regionalschluessel")
+            if ars:
+                return ars
 
-    return (data.get("extratags") or {}).get("de:regionalschluessel")
+    return None

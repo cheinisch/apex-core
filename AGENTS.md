@@ -147,10 +147,11 @@ Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und e
 - **`bund`** – Bevölkerungsschutz-Warnungen (MoWaS, KATWARN, BIWAPP, Hochwasser-Portal LHP) über die offizielle
   NINA/BBK-API (`https://warnung.bund.de/api31/dashboard/<ARS>.json`, `app/bund_warnings.py`). DWD-Einträge daraus
   werden ausgefiltert (kommen granularer schon über `dwd`). Diese API braucht keinen lat/lon, sondern den
-  12-stelligen amtlichen Regionalschlüssel (ARS) der Gemeinde; den liefert `geocoding.regionalschluessel()` per
-  Nominatim-Reverse-Geocoding (`extratags=1`, Tag `de:regionalschluessel` der getroffenen Verwaltungsgrenze) –
-  trägt die getroffene OSM-Grenze den Tag nicht, bleibt `bund` einfach leer, statt die Anfrage scheitern zu lassen
-  (Best-Effort, anders als `dwd`, dessen Fehler einen echten 502 auslösen).
+  amtlichen Regionalschlüssel (ARS); den liefert `geocoding.regionalschluessel()` per Nominatim-Reverse-Geocoding
+  (`extratags=1`, Tag `de:regionalschluessel`) – erst auf Gemeinde-Ebene (`zoom=10`), und falls die getroffene
+  OSM-Grenze den Tag dort nicht trägt, als Fallback auf Kreis-Ebene (`zoom=8`). Liefert auch das nichts, bleibt
+  `bund` einfach leer, statt die Anfrage scheitern zu lassen (Best-Effort, anders als `dwd`, dessen Fehler einen
+  echten 502 auslösen).
 
 Im Dashboard zeigt `components/Clock.tsx` eine Warnzeile nur, wenn `warnings` (aus `App.tsx`, für den
 Heimatstandort geladen) tatsächlich Einträge hat – sonst nichts, kein leerer Platzhalter. Im Chat gibt es dafür
