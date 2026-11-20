@@ -1,17 +1,16 @@
 import type {
   ActivityEvent,
   Agent,
-  ChatMessage,
   Conversation,
   GeocodeResult,
   Memory,
-  MessageRole,
   StoredMessage,
   SystemInfo,
   Task,
   Warnings,
   Weather,
 } from './types';
+import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
 /**
@@ -74,6 +73,21 @@ async function patch<T>(path: string, body: unknown): Promise<T | null> {
   }
 }
 
+/**
+ * Aufruf, der bei Fehlern eine Meldung des Cores durchreicht (z. B. "Kein Modell gewählt").
+ * Wirft bei Fehlern – anders als `get`, das auf Demo-Daten zurückfällt.
+ */
+async function coreJson<T>(path: string, init?: RequestInit): Promise<T> {
+  if (FORCE_MOCK) throw new Error('Demo-Modus – kein Apex-Core');
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+  });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(body.error ?? `Fehler ${res.status}`);
+  return body as T;
+}
+
 export const api = {
   isDemo: () => online !== true,
 
@@ -115,26 +129,68 @@ export const api = {
     }
   },
 
-  async send(text: string): Promise<ChatMessage> {
-    const at = new Date().toISOString();
-    if (!FORCE_MOCK) {
-      try {
-        const res = await fetch(`${BASE}/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
-        });
-        if (res.ok) {
-          online = true;
-          return (await res.json()) as ChatMessage;
+  // --- Ollama (läuft komplett über den Core) ---
+
+  /** Zustand des Chat-Modells; `null`, wenn der Core nicht antwortet. */
+  async ollamaStatus(): Promise<OllamaState | null> {
+    try {
+      return await coreJson<OllamaState>('/ollama/status');
+    } catch {
+      return null;
+    }
+  },
+
+  /** Modelle samt Fähigkeiten und Ollama-Version. Wirft mit der Meldung des Cores bei Fehlern. */
+  ollamaModels: () => coreJson<{ version: string | null; models: OllamaModel[] }>('/ollama/models'),
+
+  // --- Chat (Antworten laufen als Job im Core weiter) ---
+
+  /** Startet eine Antwort im Gespräch. Wirft mit der Meldung des Cores (z. B. kein Modell, läuft schon). */
+  chatStart: (conversationId: string, text: string) =>
+    coreJson<{ ok: boolean }>(`/chat/${conversationId}`, { method: 'POST', body: JSON.stringify({ text }) }),
+
+  /** Stoppt die laufende Antwort; der bisherige Text wird im Core gespeichert. */
+  async chatStop(conversationId: string): Promise<void> {
+    try {
+      await coreJson(`/chat/${conversationId}/stop`, { method: 'POST' });
+    } catch {
+      /* nichts laufen – egal */
+    }
+  },
+
+  /**
+   * Verfolgt eine Antwort per Server-Sent-Events. Zuerst kommt `snapshot` mit dem bisherigen Stand,
+   * danach `phase`, `token`, `tool`, `error` und zuletzt `done`. Schließt die Verbindung nur den
+   * Stream, nicht den Job im Core.
+   */
+  async chatStream(
+    conversationId: string,
+    signal: AbortSignal,
+    onEvent: (name: string, data: Record<string, unknown>) => void,
+  ): Promise<void> {
+    if (FORCE_MOCK) throw new Error('Demo-Modus – kein Apex-Core');
+    const res = await fetch(`${BASE}/chat/${conversationId}/stream`, { headers: { Accept: 'text/event-stream' }, signal });
+    if (!res.ok || !res.body) throw new Error(`Stream ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let end: number;
+      while ((end = buf.indexOf('\n\n')) >= 0) {
+        const block = buf.slice(0, end);
+        buf = buf.slice(end + 2);
+        let name = 'message';
+        let data = '';
+        for (const line of block.split('\n')) {
+          if (line.startsWith('event: ')) name = line.slice(7);
+          else if (line.startsWith('data: ')) data += line.slice(6);
         }
-        online = false;
-      } catch {
-        online = false;
+        if (data) onEvent(name, JSON.parse(data) as Record<string, unknown>);
       }
     }
-    await new Promise((r) => setTimeout(r, 1200));
-    return { id: crypto.randomUUID(), from: 'apex', text: 'Demo-Antwort – der Apex-Core ist noch nicht verbunden.', at };
   },
 
   // --- Unterhaltungen & Nachrichten (werden im Apex-Core in SQLite gespeichert) ---
@@ -145,7 +201,7 @@ export const api = {
   /** Historie für die Seitenleiste unter /chat. Ohne Core: leer. */
   conversations: () => get<Conversation[]>('/conversations', () => []),
 
-  /** Benennt eine Unterhaltung um, z. B. mit dem automatisch erzeugten Titel zur ersten Frage. */
+  /** Benennt eine Unterhaltung um. */
   updateConversationTitle: (conversationId: string, title: string) =>
     patch<Conversation>(`/conversations/${conversationId}`, { title }),
 
@@ -159,13 +215,8 @@ export const api = {
     }
   },
 
-  /** Nachrichten einer Unterhaltung. Ohne Core: leer (Verlauf bleibt dann nur im Browser-Speicher). */
+  /** Nachrichten einer Unterhaltung. Ohne Core: leer. */
   messages: (conversationId: string) => get<StoredMessage[]>(`/conversations/${conversationId}/messages`, () => []),
-
-  /** Speichert eine Nachricht. Ohne Core ein No-Op – der Chat funktioniert trotzdem weiter, nur ohne Verlauf. */
-  async saveMessage(conversationId: string, role: MessageRole, content: string, model?: string): Promise<void> {
-    await post(`/conversations/${conversationId}/messages`, { role, content, model });
-  },
 
   // --- Erinnerungen ("zweites Gehirn") ---
 

@@ -1,0 +1,219 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import { db } from '../db.js';
+import { readSettings } from '../settingsStore.js';
+import {
+  chatStream,
+  ollamaUrl,
+  suggestTitle,
+  type ChatMessage,
+  type Effort,
+  type ToolCall,
+} from '../ollama.js';
+import { runTool, TOOLS } from '../tools.js';
+
+/*
+ * Chat-Antworten laufen als Hintergrund-Job im Core: Der Job läuft weiter, auch wenn die Oberfläche
+ * die Verbindung schließt (Seitenwechsel, zugeklappter Browser). Die Oberfläche hängt sich per
+ * Server-Sent-Events an und kann jederzeit den bisherigen Stand nachholen (`snapshot`).
+ */
+
+export type Phase = 'idle' | 'sending' | 'thinking' | 'answering' | 'tools';
+
+type JobEvent =
+  | { type: 'phase'; phase: Phase }
+  | { type: 'token'; text: string }
+  | { type: 'tool'; names: string }
+  | { type: 'error'; message: string }
+  | { type: 'done' };
+
+interface Job {
+  convId: string;
+  phase: Phase;
+  text: string;
+  controller: AbortController;
+  subscribers: Set<(ev: JobEvent) => void>;
+}
+
+const jobs = new Map<string, Job>();
+
+/** Phase eines laufenden Jobs (irgendeines Gesprächs) – für die Modell-Anzeige. */
+export function activePhase(): Phase {
+  for (const j of jobs.values()) return j.phase;
+  return 'idle';
+}
+
+const emit = (job: Job, ev: JobEvent) => job.subscribers.forEach((s) => s(ev));
+const setPhase = (job: Job, phase: Phase) => {
+  if (job.phase === phase) return;
+  job.phase = phase;
+  emit(job, { type: 'phase', phase });
+};
+
+function insertMessage(convId: string, role: 'user' | 'assistant' | 'error', content: string, model?: string) {
+  db.prepare(
+    'INSERT INTO messages (id, conversation_id, role, content, model, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(randomUUID(), convId, role, content, model ?? null, new Date().toISOString());
+}
+
+function historyFor(convId: string): ChatMessage[] {
+  const rows = db
+    .prepare(
+      "SELECT role, content FROM messages WHERE conversation_id = ? AND role IN ('user','assistant') ORDER BY created_at ASC LIMIT 200",
+    )
+    .all(convId) as { role: 'user' | 'assistant'; content: string }[];
+  return rows.map((r) => ({ role: r.role, content: r.content }));
+}
+
+async function runJob(job: Job, model: string, thinking: boolean, effort: Effort, systemPrompt: string) {
+  const base = ollamaUrl();
+  const { signal } = job.controller;
+  let full = '';
+  let error: string | undefined;
+
+  try {
+    let convo: ChatMessage[] = [
+      ...(systemPrompt ? [{ role: 'system' as const, content: systemPrompt }] : []),
+      ...historyFor(job.convId),
+    ];
+    let first = true;
+    let useTools = true;
+    let resolved = false;
+    setPhase(job, thinking ? 'thinking' : 'sending');
+
+    // Werkzeugaufrufe: bis zu 4 Runden Modell → Werkzeug → Modell. Unterstützt das Modell keine
+    // Werkzeuge, meldet Ollama einen Fehler – dann ohne Werkzeuge erneut versuchen.
+    for (let round = 0; round < 4; round++) {
+      let roundText = '';
+      let result: { toolCalls?: ToolCall[] };
+      try {
+        result = await chatStream(base, {
+          model,
+          messages: convo,
+          tools: useTools ? TOOLS : undefined,
+          think: thinking ? effort : false,
+          signal,
+          onToken: (tok) => {
+            if (first) {
+              first = false;
+              setPhase(job, 'answering');
+            }
+            roundText += tok;
+            full += tok;
+            job.text += tok;
+            emit(job, { type: 'token', text: tok });
+          },
+        });
+      } catch (err) {
+        if (useTools && /tool/i.test((err as Error).message)) {
+          useTools = false;
+          round -= 1; // diese Runde ohne Werkzeuge wiederholen, zählt nicht mit
+          continue;
+        }
+        throw err;
+      }
+      if (!result.toolCalls?.length) {
+        resolved = true;
+        break;
+      }
+
+      setPhase(job, 'tools');
+      const names = result.toolCalls.map((c) => c.function.name).join(', ');
+      const note = `${job.text ? '\n\n' : ''}🔧 ${names} …`;
+      job.text += note;
+      emit(job, { type: 'tool', names });
+
+      const toolResults: ChatMessage[] = [];
+      for (const call of result.toolCalls) {
+        toolResults.push({ role: 'tool', content: await runTool(call.function.name, call.function.arguments) });
+      }
+      convo = [...convo, { role: 'assistant', content: roundText, tool_calls: result.toolCalls }, ...toolResults];
+      setPhase(job, thinking ? 'thinking' : 'sending');
+    }
+    if (!resolved) error = 'Zu viele Werkzeugaufrufe in Folge – abgebrochen.';
+  } catch (err) {
+    // Vom Nutzer gestoppt: der bisherige Text wird trotzdem gespeichert, kein Fehler.
+    if (!signal.aborted) error = (err as Error).message;
+  }
+
+  if (full) insertMessage(job.convId, 'assistant', full, model);
+  if (error) {
+    insertMessage(job.convId, 'error', error);
+    emit(job, { type: 'error', message: error });
+  }
+
+  // Titel erzeugen, wenn das Gespräch noch keinen hat (erste Frage).
+  const conv = db.prepare('SELECT title FROM conversations WHERE id = ?').get(job.convId) as { title: string } | undefined;
+  if (conv && !conv.title) {
+    const firstQuestion = (historyFor(job.convId).find((m) => m.role === 'user')?.content ?? '').trim();
+    if (firstQuestion) {
+      const generated = (await suggestTitle(base, model, firstQuestion)) || firstQuestion.slice(0, 60);
+      db.prepare('UPDATE conversations SET title = ? WHERE id = ?').run(generated, job.convId);
+    }
+  }
+
+  jobs.delete(job.convId);
+  emit(job, { type: 'done' });
+  job.subscribers.clear();
+}
+
+export const chatRouter = Router();
+
+/** Startet eine Antwort auf die Nachricht `text` im Gespräch `:id` (läuft im Hintergrund weiter). */
+chatRouter.post('/chat/:id', (req, res) => {
+  const convId = req.params.id;
+  const conv = db.prepare('SELECT id FROM conversations WHERE id = ?').get(convId);
+  if (!conv) return res.status(404).json({ error: 'Unterhaltung nicht gefunden' });
+  if (jobs.has(convId)) return res.status(409).json({ error: 'Für dieses Gespräch läuft bereits eine Antwort' });
+
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text) return res.status(400).json({ error: 'text ist erforderlich' });
+
+  const s = readSettings();
+  const model = typeof s.model === 'string' ? s.model : '';
+  if (!ollamaUrl()) return res.status(400).json({ error: 'Keine Ollama-Adresse hinterlegt' });
+  if (!model) return res.status(400).json({ error: 'Kein Modell gewählt – bitte in den Einstellungen als verfügbar markieren.' });
+
+  insertMessage(convId, 'user', text);
+  const job: Job = {
+    convId,
+    phase: 'sending',
+    text: '',
+    controller: new AbortController(),
+    subscribers: new Set(),
+  };
+  jobs.set(convId, job);
+  const effort: Effort = s.effort === 'low' || s.effort === 'high' ? s.effort : 'medium';
+  const systemPrompt = typeof s.systemPrompt === 'string' ? s.systemPrompt : '';
+  void runJob(job, model, s.thinking !== false, effort, systemPrompt);
+  res.status(202).json({ ok: true });
+});
+
+/** Stoppt die laufende Antwort (der bisherige Text wird gespeichert). */
+chatRouter.post('/chat/:id/stop', (req, res) => {
+  jobs.get(req.params.id)?.controller.abort();
+  res.json({ ok: true });
+});
+
+/** Laufende Antwort verfolgen: zuerst der bisherige Stand (`snapshot`), dann live. */
+chatRouter.get('/chat/:id/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // nginx davor darf den Stream nicht puffern
+  res.flushHeaders();
+
+  const send = (name: string, data: unknown) => {
+    res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  const job = jobs.get(req.params.id);
+  send('snapshot', { running: !!job, phase: job?.phase ?? 'idle', text: job?.text ?? '' });
+  if (!job) return res.end();
+
+  const listener = (ev: JobEvent) => {
+    send(ev.type, ev);
+    if (ev.type === 'done') res.end();
+  };
+  job.subscribers.add(listener);
+  req.on('close', () => job.subscribers.delete(listener));
+});

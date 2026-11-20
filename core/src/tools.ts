@@ -1,13 +1,12 @@
 /**
- * Werkzeuge, die das Chat-Modell per Function Calling (Ollama `tools`) selbst aufrufen
- * kann. Nutzt dieselben Core-Routen wie die Übersicht (api.weather/api.geocode) –
- * die greifen intern auf apex-tools (Python) zu, der Browser spricht apex-tools nie
- * direkt an.
+ * Werkzeuge, die das Chat-Modell per Function Calling aufrufen kann. Laufen jetzt im Core, nicht mehr im
+ * Browser; sie sprechen den internen Tools-Dienst (apex-tools) an.
  */
-import { api } from './api';
-import type { OllamaTool } from './ollama';
+import type { ToolDef } from './ollama.js';
 
-export const TOOLS: OllamaTool[] = [
+const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
+
+export const TOOLS: ToolDef[] = [
   {
     type: 'function',
     function: {
@@ -29,9 +28,7 @@ export const TOOLS: OllamaTool[] = [
       description: 'Adresse oder Ortsname in geografische Koordinaten (Breiten-/Längengrad) übersetzen.',
       parameters: {
         type: 'object',
-        properties: {
-          query: { type: 'string', description: 'Adresse oder Ortsname' },
-        },
+        properties: { query: { type: 'string', description: 'Adresse oder Ortsname' } },
         required: ['query'],
       },
     },
@@ -46,37 +43,48 @@ export const TOOLS: OllamaTool[] = [
         'keine Warnungen aktiv sind.',
       parameters: {
         type: 'object',
-        properties: {
-          place: { type: 'string', description: 'Ortsname oder Adresse, z. B. "Geisenheim"' },
-        },
+        properties: { place: { type: 'string', description: 'Ortsname oder Adresse, z. B. "Geisenheim"' } },
         required: ['place'],
       },
     },
   },
 ];
 
-/** Führt einen vom Modell angeforderten Werkzeugaufruf aus; Ergebnis geht als "tool"-Nachricht zurück ans Modell. */
+interface GeoHit { displayName: string; lat: number; lon: number }
+
+async function toolsGet<T>(path: string): Promise<T> {
+  const r = await fetch(`${TOOLS_URL}${path}`);
+  if (r.status === 404) throw new Error('Adresse nicht gefunden');
+  if (!r.ok) throw new Error(`Werkzeugdienst antwortet mit ${r.status}`);
+  return (await r.json()) as T;
+}
+
+const geocode = (q: string) => toolsGet<GeoHit>(`/geocode?q=${encodeURIComponent(q)}`);
+
+/** Führt einen vom Modell angeforderten Werkzeugaufruf aus; das Ergebnis (JSON-Text) geht zurück ans Modell. */
 export async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
   try {
     switch (name) {
       case 'get_weather': {
         const place = String(args.place ?? '').trim();
         if (!place) return JSON.stringify({ error: 'kein Ort angegeben' });
-        const geo = await api.geocode(place);
-        const w = await api.weather(geo.lat, geo.lon);
+        const geo = await geocode(place);
+        const w = await toolsGet<{ tempC?: number; summary?: string }>(
+          `/weather?lat=${geo.lat}&lon=${geo.lon}`,
+        );
         return JSON.stringify({ place: geo.displayName, tempC: w.tempC, summary: w.summary });
       }
       case 'geocode_address': {
         const query = String(args.query ?? '').trim();
         if (!query) return JSON.stringify({ error: 'keine Adresse angegeben' });
-        return JSON.stringify(await api.geocode(query));
+        return JSON.stringify(await geocode(query));
       }
       case 'check_warnings': {
         const place = String(args.place ?? '').trim();
         if (!place) return JSON.stringify({ error: 'kein Ort angegeben' });
-        const geo = await api.geocode(place);
-        const w = await api.warnings(geo.lat, geo.lon);
-        return JSON.stringify({ place: geo.displayName, ...w });
+        const geo = await geocode(place);
+        const w = await toolsGet<unknown>(`/warnings?lat=${geo.lat}&lon=${geo.lon}`);
+        return JSON.stringify({ place: geo.displayName, ...(w as object) });
       }
       default:
         return JSON.stringify({ error: `unbekanntes Werkzeug "${name}"` });

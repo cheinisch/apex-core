@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { NavBar, type View } from './components/NavBar';
 import { VoiceBar } from './components/VoiceBar';
 import { Overview } from './views/Overview';
@@ -10,8 +10,7 @@ import { System } from './views/System';
 import { Settings } from './views/Settings';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
-import { useSettings, useSettingsHydrated } from './lib/settings';
-import { ensureModelLoaded, preloadModel } from './lib/modelStatus';
+import { useSettings } from './lib/settings';
 import type { CoreState, Warnings, Weather } from './lib/types';
 
 const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'memory', 'system', 'settings'];
@@ -24,25 +23,6 @@ export default function App() {
   const [view, setView] = useState<View>(fromPath);
   const [state, setState] = useState<CoreState>('standby');
   const settings = useSettings();
-  const hydrated = useSettingsHydrated();
-
-  // Einmal pro Seitenladen: sobald die Einstellungen da sind, das gewählte Modell vorab in den Speicher laden.
-  const preloaded = useRef(false);
-  useEffect(() => {
-    if (!hydrated || preloaded.current) return;
-    if (!settings.ollamaUrl || !settings.model || !settings.availableModels.includes(settings.model)) return;
-    preloaded.current = true;
-    void preloadModel(settings.ollamaUrl, settings.model);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, settings.ollamaUrl, settings.model, settings.availableModels]);
-
-  // Solange die Seite offen ist: alle 60 s prüfen, ob das Modell noch geladen ist (Ollama entlädt es nach
-  // Leerlauf), und ggf. nachladen. Läuft im Browser – ohne offenes Dashboard passiert hier nichts.
-  useEffect(() => {
-    if (!hydrated || !settings.ollamaUrl || !settings.model || !settings.availableModels.includes(settings.model)) return;
-    const id = setInterval(() => void ensureModelLoaded(settings.ollamaUrl, settings.model), 60000);
-    return () => clearInterval(id);
-  }, [hydrated, settings.ollamaUrl, settings.model, settings.availableModels]);
 
   const coreOnline = usePoll(api.healthz, 10000);
 

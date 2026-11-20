@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listModels, showModel, version, type OllamaModel } from '../lib/ollama';
+import { api } from '../lib/api';
+import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated } from '../lib/settings';
@@ -23,37 +24,35 @@ export function Settings() {
   const [modalOpen, setModalOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
 
-  const load = useCallback(async (target: string) => {
+  // Der Core fragt Ollama ab (Adresse kommt aus den gespeicherten Einstellungen).
+  const load = useCallback(async () => {
     setStatus({ kind: 'loading', text: 'Verbinde …' });
     try {
-      const [list, v] = await Promise.all([listModels(target), version(target)]);
+      const { version, models: list } = await api.ollamaModels();
       setModels(list);
       setStatus({
         kind: 'ok',
-        text: `Verbunden${v ? ` · Ollama ${v}` : ''} · ${list.length} ${list.length === 1 ? 'Modell' : 'Modelle'}`,
+        text: `Verbunden${version ? ` · Ollama ${version}` : ''} · ${list.length} ${list.length === 1 ? 'Modell' : 'Modelle'}`,
       });
-      // Fähigkeiten (Werkzeuge/Bilder/Denken) pro Modell nachladen – separat, damit die Liste
-      // sofort steht und nicht auf die (je Modell) langsamere /api/show-Antwort wartet.
-      const caps = await Promise.all(list.map((m) => showModel(target, m.name)));
-      setModels(list.map((m, i) => ({ ...m, capabilities: caps[i] })));
     } catch (e) {
       setModels([]);
       setStatus({ kind: 'error', text: (e as Error).message });
     }
   }, []);
 
+  // Beim Öffnen der Seite, sobald die gespeicherten Einstellungen da sind.
   useEffect(() => {
-    if (s.ollamaUrl) load(s.ollamaUrl);
-    // nur beim Öffnen der Seite
+    if (hydrated && s.ollamaUrl) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hydrated]);
 
-  function connect(e: React.FormEvent) {
+  async function connect(e: React.FormEvent) {
     e.preventDefault();
     const v = url.trim().replace(/\/+$/, '');
     if (!v) return;
-    saveSettings({ ollamaUrl: v });
-    load(v);
+    // Erst speichern, dann laden: der Core liest die Adresse aus den Einstellungen.
+    await saveSettings({ ollamaUrl: v });
+    await load();
   }
 
   function toggleAvailable(name: string) {

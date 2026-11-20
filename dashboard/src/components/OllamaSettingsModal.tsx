@@ -44,9 +44,8 @@ export function OllamaSettingsModal({
             <button type="submit" className="btn">{status.kind === 'loading' ? 'Lädt …' : 'Verbinden'}</button>
           </div>
           <div className="hint">
-            Der Browser spricht Ollama direkt an. Dafür muss Ollama Anfragen von dieser Seite erlauben – auf dem
-            Ollama-Host <code>OLLAMA_ORIGINS=*</code> setzen (oder genauer die Adresse des Dashboards eintragen) und
-            Ollama neu starten.
+            Die Adresse nutzt der Apex-Core, nicht der Browser. Der Core-Container muss Ollama darüber erreichen
+            (z. B. die LAN-IP des Ollama-Hosts).
           </div>
           {status.text && <div className={`status ${status.kind}`}><span className={`dot ${status.kind === 'ok' ? 'ok' : status.kind === 'error' ? 'err' : 'warn'}`} />{status.text}</div>}
         </form>
