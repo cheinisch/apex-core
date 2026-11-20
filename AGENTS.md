@@ -34,6 +34,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/memoryAgent.ts  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
+  src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
   src/agents/specialists.ts Fachagenten Wetter, Aktien, Nachrichten (eigener Lauf, eigenes Modell, eigene Werkzeugliste; Chat-Werkzeuge `ask_<id>_agent`)
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
@@ -167,6 +168,7 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   (`hydrate()`) und schreibt Änderungen per `PATCH /settings` zurück; ohne erreichbaren Core bleibt es bei den
   Vorgabewerten, nur für die laufende Sitzung im Speicher (kein Fehler, kein Blockieren der Oberfläche).
 - Aufgaben liegen nicht in SQLite, sondern als eine YAML-Datei je Aufgabe unter `data/tasks/<ID>.yml`. Geschrieben und geprüft wird im Python-Dienst `tools/app/planner.py` (Ordner `APEX_TASKS_DIR`, im Container `/data/tasks`, in `docker-compose.yml` auf `./data/tasks` gemountet). Der Core leitet nur weiter. Beim Start übergibt der Core Altbestände aus der früheren Tabelle `tasks` einmalig an `POST /planner/tasks/import` und entfernt sie danach dort (`routes/tasks.ts`).
+  Fällige Aufgaben meldet `core/src/scheduler.ts` (Start nach 20 s, danach jede Minute) einmal über Telegram; ohne verbundenen Bot bleibt die Aufgabe unmarkiert.
   Aufgaben tragen eine Herkunft: `manual` (Dashboard) oder `agent` (vom Chat-Modell über das Werkzeug `create_planner_task` angelegt; der Core setzt die Herkunft fest).
 - Telegram-Zugangsdaten (Bot-Token, Chat-ID) liegen in einer eigenen Zeile `telegram` derselben Tabelle `settings`
   (`core/src/telegram.ts`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.

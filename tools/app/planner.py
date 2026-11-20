@@ -144,6 +144,7 @@ def normalize(data: Any) -> dict:
         "done": done,
         "flow": flow if flow is not None else {"nodes": [], "edges": []},
         "source": source,
+        "notifiedAt": str(data.get("notifiedAt")) if data.get("notifiedAt") else None,
         "createdAt": str(data.get("createdAt") or ""),
         "updatedAt": str(data.get("updatedAt") or ""),
     }
@@ -254,6 +255,19 @@ def planner_update(task_id: str, body: dict = Body(default_factory=dict)) -> dic
         "flow": flow,
         "updatedAt": now_iso(),
     }
+    write_task(updated)
+    return updated
+
+
+@router.post("/tasks/{task_id}/notified")
+def planner_mark_notified(task_id: str) -> dict:
+    """Merkt sich, dass die Fälligkeit gemeldet wurde. Ein zweiter Aufruf ändert nichts."""
+    existing = get_task(task_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Aufgabe nicht gefunden")
+    if existing["notifiedAt"]:
+        return existing
+    updated = {**existing, "notifiedAt": now_iso(), "updatedAt": now_iso()}
     write_task(updated)
     return updated
 

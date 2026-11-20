@@ -19,6 +19,7 @@ import { telegramRouter } from './routes/telegram.js';
 import { tasksRouter } from './routes/tasks.js';
 import { ensureFileDirs } from './files.js';
 import { startWatch } from './ollamaWatch.js';
+import { startScheduler } from './scheduler.js';
 
 const app = express();
 app.use(cors());
@@ -53,5 +54,6 @@ app.listen(port, () => {
   console.log(`apex-core läuft auf :${port}`);
   ensureFileDirs();
   startWatch();
+  startScheduler();
   startSystemSampler();
 });

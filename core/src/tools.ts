@@ -116,7 +116,7 @@ export async function toolsGet<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-async function toolsPost<T>(path: string, body: unknown): Promise<T> {
+export async function toolsPost<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(`${TOOLS_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
