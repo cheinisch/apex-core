@@ -131,7 +131,9 @@ Jede Unterhaltung bekommt bei der ersten Frage automatisch einen passenden Titel
 nicht erreichbar), wird ersatzweise die gekürzte erste Frage als Titel gesetzt. Unter `/chat` listet eine Seitenleiste
 alle Unterhaltungen (`GET /conversations`) zum Fortsetzen, umzubenennen (Stift-Icon, `PATCH /conversations/:id`) und zu
 löschen (✕, `DELETE /conversations/:id`); `src/lib/useChat.ts` hält Verlauf und aktive Unterhaltung gemeinsam für das
-Übersichts-Widget und die `/chat`-Seite.
+Übersichts-Widget und die `/chat`-Seite. Der Zustand liegt im Modul (`useSyncExternalStore`), nicht im Komponenten-State:
+Eine laufende Antwort geht beim Wechsel zwischen Übersicht und `/chat` nicht verloren, weil beim Unmount nichts
+abgebrochen wird. Abgebrochen wird nur per Stop-Knopf oder bei expliziten Aktionen (neues/anderes Gespräch).
 
 ## Tools (Python)
 
