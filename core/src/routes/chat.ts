@@ -81,7 +81,9 @@ function chatRules(toolsOn: boolean): string {
   return [
     'Antworte immer auf Deutsch.',
     toolsOn
-      ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Begrüßungen und allgemeine Fragen beantwortest du direkt, ohne Werkzeug.'
+      ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Begrüßungen und allgemeine Fragen beantwortest du direkt, ohne Werkzeug. ' +
+        'Beginne die Antwort direkt mit dem Ergebnis, ohne Hinweis darauf, dass du ein Werkzeug aufgerufen hast. ' +
+        'Bei Warnungen zuerst die DWD-Wetterwarnungen, danach die Bevölkerungsschutz-Warnungen (bund) nennen; ist ein Teil leer, das ausdrücklich schreiben.'
       : '',
   ].filter(Boolean).join(' ');
 }
