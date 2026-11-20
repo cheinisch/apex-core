@@ -238,6 +238,7 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .row-card.selected { background: rgba(79, 214, 255, 0.05); }
 .task-open { flex: 1; min-width: 0; padding: 0; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .task-open .sub { display: block; }
+.sub.overdue { color: #a46bff; }
 .task-select { background: rgba(79, 214, 255, 0.05); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; color: var(--text); font: inherit; font-size: 13px; }
 .task-editor { padding-top: 4px; }
 .task-name { width: 100%; background: none; border: none; border-bottom: 1px solid rgba(79, 214, 255, 0.25); padding: 6px 0; color: #eef9ff; font: inherit; font-size: 20px; font-weight: 300; }

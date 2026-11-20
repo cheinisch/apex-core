@@ -39,6 +39,8 @@ export interface Settings {
   useProfile: boolean;
   /** Zeitzone für Termine und Aufgaben, IANA-Name (z. B. Europe/Berlin). */
   timezone: string;
+  /** Wo fällige Aufgaben angezeigt werden: Telegram, Web-Oberfläche oder beides. */
+  taskNotify: 'telegram' | 'web' | 'both';
 }
 
 const DEFAULTS: Settings = {
@@ -61,6 +63,7 @@ const DEFAULTS: Settings = {
   autoMemory: true,
   useProfile: true,
   timezone: 'Europe/Berlin',
+  taskNotify: 'telegram',
 };
 
 /**

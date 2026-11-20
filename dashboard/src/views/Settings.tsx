@@ -7,7 +7,7 @@ import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettin
 import { TelegramSettingsModal, type TelegramFeedback } from '../components/TelegramSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { NextcloudSettingsModal } from '../components/NextcloudSettingsModal';
-import { saveSettings, useSettings, useSettingsHydrated } from '../lib/settings';
+import { saveSettings, useSettings, useSettingsHydrated, type Settings } from '../lib/settings';
 
 /** Alle IANA-Zeitzonen des Browsers; fällt auf eine kurze Liste zurück, falls die Browser-Funktion fehlt. */
 function timezoneOptions(current: string): string[] {
@@ -343,6 +343,20 @@ export function Settings() {
             ))}
           </select>
           <div className="hint">Gilt für Termine und Aufgaben in Nextcloud, wenn keine Zeitzone angegeben ist.</div>
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="task-notify">Fällige Aufgaben anzeigen über</label>
+          <select
+            id="task-notify"
+            value={s.taskNotify}
+            onChange={(e) => saveSettings({ taskNotify: e.target.value as Settings['taskNotify'] })}
+          >
+            <option value="telegram">Telegram</option>
+            <option value="web">Web-Oberfläche</option>
+            <option value="both">Telegram und Web-Oberfläche</option>
+          </select>
+          <div className="hint">Telegram braucht einen verbundenen Bot. In der Web-Oberfläche sind überfällige Aufgaben markiert.</div>
         </div>
 
         <div className="field settings-summary">

@@ -6,8 +6,17 @@
  * Ausgeführt wird der Ablauf einer Aufgabe noch nicht – gemeldet wird nur die Fälligkeit.
  * Ohne verbundenen Telegram-Bot bleibt die Aufgabe unmarkiert, damit sie nach dem Verbinden gemeldet wird.
  */
+import { readSettings } from './settingsStore.js';
 import { sendTelegram, telegramConfig } from './telegram.js';
 import { toolsGet, toolsPost } from './tools.js';
+
+/** Wo fällige Aufgaben angezeigt werden: Telegram, Web-Oberfläche oder beides (Einstellung `taskNotify`). */
+export type NotifyMode = 'telegram' | 'web' | 'both';
+
+export function notifyMode(): NotifyMode {
+  const v = readSettings().taskNotify;
+  return v === 'web' || v === 'both' ? v : 'telegram';
+}
 
 interface PlannerTask {
   id: string;
@@ -28,9 +37,13 @@ export function dueTasks(tasks: PlannerTask[], now: number): PlannerTask[] {
     .sort((a, b) => Date.parse(a.due ?? '') - Date.parse(b.due ?? ''));
 }
 
-/** Einmal durchlaufen: fällige Aufgaben melden und markieren. Gibt die Zahl der Meldungen zurück. */
+/**
+ * Einmal durchlaufen: fällige Aufgaben über Telegram melden und markieren. Gibt die Zahl der Meldungen zurück.
+ * Bei reiner Web-Anzeige passiert hier nichts; die Oberfläche markiert überfällige Aufgaben selbst.
+ */
 export async function runDueTasks(now = Date.now()): Promise<number> {
-  if (!telegramConfig()) return 0;
+  const mode = notifyMode();
+  if (mode === 'web' || !telegramConfig()) return 0;
   const tasks = await toolsGet<PlannerTask[]>('/planner/tasks');
   let sent = 0;
   for (const task of dueTasks(tasks, now)) {

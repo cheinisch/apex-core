@@ -3,6 +3,7 @@ import { FlowEditor } from '../components/FlowEditor';
 import { api } from '../lib/api';
 import { formatDue, toLocalInput } from '../lib/dueFormat';
 import type { Task, TaskFlow } from '../lib/types';
+import { useSettings } from '../lib/settings';
 
 type Filter = 'all' | 'open' | 'done';
 interface Draft { title: string; due: string; done: boolean; flow: TaskFlow }
@@ -19,6 +20,10 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const settings = useSettings();
+  // Überfällig markieren, sobald die Web-Oberfläche als Ausgabekanal gewählt ist (Einstellung taskNotify)
+  const showOverdue = settings.taskNotify !== 'telegram';
+  const isOverdue = (t: Task) => showOverdue && !t.done && !!t.due && Date.parse(t.due) <= Date.now();
 
   useEffect(() => setList(tasks), [tasks]);
 
@@ -111,7 +116,12 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
                 />
                 <button type="button" className="task-open" onClick={() => open(t)}>
                   <span className={`title ${t.done ? 'muted strike' : ''}`}>{t.title}</span>
-                  {formatDue(t.due) && <span className="sub">{formatDue(t.due)}</span>}
+                  {formatDue(t.due) && (
+                    <span className={`sub ${isOverdue(t) ? 'overdue' : ''}`}>
+                      {formatDue(t.due)}
+                      {isOverdue(t) ? ' · überfällig' : ''}
+                    </span>
+                  )}
                 </button>
               </div>
             ))}

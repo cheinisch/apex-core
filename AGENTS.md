@@ -169,6 +169,7 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   Vorgabewerten, nur für die laufende Sitzung im Speicher (kein Fehler, kein Blockieren der Oberfläche).
 - Aufgaben liegen nicht in SQLite, sondern als eine YAML-Datei je Aufgabe unter `data/tasks/<ID>.yml`. Geschrieben und geprüft wird im Python-Dienst `tools/app/planner.py` (Ordner `APEX_TASKS_DIR`, im Container `/data/tasks`, in `docker-compose.yml` auf `./data/tasks` gemountet). Der Core leitet nur weiter. Beim Start übergibt der Core Altbestände aus der früheren Tabelle `tasks` einmalig an `POST /planner/tasks/import` und entfernt sie danach dort (`routes/tasks.ts`).
   Fällige Aufgaben meldet `core/src/scheduler.ts` (Start nach 20 s, danach jede Minute) einmal über Telegram; ohne verbundenen Bot bleibt die Aufgabe unmarkiert.
+  Ausgabekanal ist `settings.taskNotify` (`telegram` = Vorgabe, `web`, `both`). Bei `web` oder `both` markiert die Aufgabenansicht überfällige Aufgaben; gemeldet wird in der Web-Oberfläche nichts zusätzlich.
   Aufgaben tragen eine Herkunft: `manual` (Dashboard) oder `agent` (vom Chat-Modell über das Werkzeug `create_planner_task` angelegt; der Core setzt die Herkunft fest).
 - Telegram-Zugangsdaten (Bot-Token, Chat-ID) liegen in einer eigenen Zeile `telegram` derselben Tabelle `settings`
   (`core/src/telegram.ts`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.
