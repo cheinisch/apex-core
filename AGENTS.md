@@ -97,6 +97,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/chat/:id/stop`                 | 200; der bisherige Text wird gespeichert |
 | GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `notice`, `error`, `done` |
 | POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather`; nur zum Testen |
+| GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -105,7 +106,6 @@ Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/l
 | GET     | `/agents`   | `Agent[]`               |
 | GET     | `/tasks`    | `Task[]`                |
 | GET     | `/activity` | `ActivityEvent[]`       |
-| GET     | `/system`   | `SystemInfo`            |
 
 Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
 Änderungen am Vertrag beide gemeinsam anpassen.

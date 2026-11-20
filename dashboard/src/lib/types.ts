@@ -66,6 +66,8 @@ export interface SystemInfo {
   cpu: number;
   ram: number;
   model: string;
+  /** GPU-Auslastung und VRAM in Prozent; fehlt, wenn der Core keine GPU messen kann. */
+  gpu?: { util: number; vram: number } | null;
   services: { name: string; value: string; ok: boolean }[];
 }
 
