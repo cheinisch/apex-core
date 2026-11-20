@@ -1,4 +1,5 @@
 import type { ActivityEvent, Agent, AgentStatus } from '../lib/types';
+import { saveSettings, useSettings } from '../lib/settings';
 
 const STATUS: Record<AgentStatus, { label: string; cls: string }> = {
   running: { label: 'aktiv', cls: 'ok' },
@@ -11,6 +12,27 @@ function ago(iso: string): string {
   if (m < 1) return 'gerade eben';
   if (m < 60) return `vor ${m} min`;
   return `vor ${Math.round(m / 60)} h`;
+}
+
+/** Modell eines Hintergrund-Agenten wählen; ohne Auswahl gilt das Chat-Modell. */
+function AgentModelSelect({ id, name }: { id: string; name: string }) {
+  const s = useSettings();
+  const current = s.agentModels?.[id] ?? '';
+  const options = [...new Set([...s.availableModels, ...(current ? [current] : [])])];
+  return (
+    <select
+      className="agent-model"
+      aria-label={`Modell für ${name}`}
+      title="Modell für diesen Agenten"
+      value={current}
+      onChange={(e) => saveSettings({ agentModels: { ...s.agentModels, [id]: e.target.value } })}
+    >
+      <option value="">Chat-Modell{s.model ? ` (${s.model})` : ''}</option>
+      {options.map((m) => (
+        <option key={m} value={m}>{m}</option>
+      ))}
+    </select>
+  );
 }
 
 export function Agents({ agents, activity }: { agents: Agent[] | null; activity: ActivityEvent[] | null }) {
@@ -34,7 +56,11 @@ export function Agents({ agents, activity }: { agents: Agent[] | null; activity:
                   </div>
                 )}
               </div>
-              {a.model && <span className="mono muted">{a.model}</span>}
+              {a.id === 'research' ? (
+                <AgentModelSelect id={a.id} name={a.name} />
+              ) : (
+                a.model && <span className="mono muted">{a.model}</span>
+              )}
               <span className={`tag ${STATUS[a.status].cls}`}>{STATUS[a.status].label}</span>
             </div>
           ))}

@@ -31,6 +31,8 @@ export interface Settings {
   /** Gewähltes Vane-Embedding-Modell (leer = Vorgabe des Tools-Dienstes). */
   vaneEmbedProvider: string;
   vaneEmbedModel: string;
+  /** Modell je Agent (Schlüssel = Agent-ID); fehlt ein Eintrag, gilt das Chat-Modell. */
+  agentModels: Record<string, string>;
 }
 
 const DEFAULTS: Settings = {
@@ -49,6 +51,7 @@ const DEFAULTS: Settings = {
   vaneChatModel: '',
   vaneEmbedProvider: '',
   vaneEmbedModel: '',
+  agentModels: {},
 };
 
 /**
