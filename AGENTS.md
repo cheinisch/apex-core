@@ -104,7 +104,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/vane/status`                   | `VaneStatus` `{providers, chatModel, embedModel, chat, embed, list}` (`list`: Anbieter mit Chat- und Embedding-Modellen) für die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Vane nicht erreichbar |
 | POST    | `/agents/code`                   | Programmier-Agent: `{task, language?}` → `{answer, model}` (Markdown mit Codeblock, wird nicht ausgeführt); 502 bei Fehler |
 | POST    | `/agents/research`               | Recherche-Agent: `{query}` → `{answer, sources, model}`; Modell sucht über `research` (Vane), 502 bei Fehler |
-| POST    | `/agents/weather`                | Wetter-Agent: `{query}` → `{answer, model}`; nutzt `get_weather`, `geocode_address`, `check_warnings`, 502 bei Fehler |
+| POST    | `/agents/weather`                | Wetter-Agent: `{query}` → `{answer, model}`; nutzt `get_weather`, `geocode_address`, 502 bei Fehler |
+| POST    | `/agents/warnings`               | Warnungs-Agent: `{query}` → `{answer, model}`; nutzt `check_warnings` (DWD und MoWaS/NINA getrennt), 502 bei Fehler |
 | POST    | `/agents/stocks`                 | Aktien-Agent: `{query}` → `{answer, model}`; nutzt `get_stock_quote` (Stooq), 502 bei Fehler |
 | POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (RSS/Atom), 502 bei Fehler |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
@@ -249,7 +250,7 @@ Core (`core/src/`):
   Modell verfügbar ist, Ollama erreichbar ist, nichts läuft und das Modell nicht geladen ist. Änderungen der Einstellungen
   lösen die Prüfung sofort aus. Läuft im Core, also auch ohne offenes Dashboard.
 - `agentStatus.ts` – Laufstatus der Agenten und `agentModel(id)`: Hintergrund-Agenten nutzen `settings.agentModels[id]`, sonst das Chat-Modell. Der Orchestrator nutzt immer das Chat-Modell.
-- `agents/specialists.ts` – Fachagenten `weather`, `stocks`, `news`: je ein Systemprompt und eine feste Werkzeugliste, Werkzeugrunden bis 4. Datenwerkzeuge `get_stock_quote` und `get_news` liegen hier als Schema, die Ausführung in `runTool()`. Im Chat als `ask_weather_agent`, `ask_stocks_agent`, `ask_news_agent`.
+- `agents/specialists.ts` – Fachagenten `weather`, `warnings`, `stocks`, `news`: je ein Systemprompt und eine feste Werkzeugliste, Werkzeugrunden bis 4. Datenwerkzeuge `get_stock_quote` und `get_news` liegen hier als Schema, die Ausführung in `runTool()`. Im Chat als `ask_weather_agent`, `ask_warnings_agent`, `ask_stocks_agent`, `ask_news_agent`.
 - `routes/ollama.ts` – `GET /ollama/status` (für den Modell-Punkt) und `GET /ollama/models` (für die Einstellungen).
 - `routes/chat.ts` – Chat-Jobs (siehe „Datenbank"). Pro Gespräch läuft höchstens eine Antwort. Werkzeugaufrufe: bis zu
   4 Runden Modell → Werkzeug → Modell. Unterstützt ein Modell keine Werkzeuge, wird ohne `tools` erneut versucht.
