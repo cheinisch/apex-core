@@ -223,6 +223,12 @@ Der Zugriff selbst läuft über `src/lib/ollama.ts`:
   Parametergröße/Quantisierung/Größe. Ältere Ollama-Versionen ohne `capabilities`-Feld liefern einfach keine Pille.
 - `POST {ollamaUrl}/api/chat` (stream) – Chat-Antwort, tokenweise
 
+Neben der Modellauswahl im Chat zeigt ein Punkt den Zustand des Modells (`components/ChatControls.tsx#ModelDot`,
+Logik in `src/lib/modelStatus.ts#modelDot`): rot = Ollama nicht erreichbar, orange = Anfrage läuft, Modell noch
+nicht geladen, lila = Modell denkt, grün = Modell geladen und verfügbar, grau = nicht geladen (lädt beim nächsten
+Senden). Grundlage ist `GET {ollamaUrl}/api/ps` (alle 5 s); die Phase (`sending`/`thinking`/`answering`) setzt
+`useChat.ts` während einer Anfrage.
+
 In den Einstellungen lassen sich gefundene Modelle einzeln als **verfügbar** markieren (Häkchen je Zeile,
 `settings.availableModels`); nur diese erscheinen im Modell-Dropdown im Chat (`components/ChatControls.tsx`), getrennt
 von der reinen Modellwahl. Dort lässt sich außerdem **Denken** an-/ausschalten und bei eingeschaltetem Denken der

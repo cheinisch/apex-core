@@ -72,6 +72,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
 .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
 .dot.err { background: var(--err); box-shadow: 0 0 8px var(--err); }
+.dot.think { background: var(--violet); box-shadow: 0 0 8px var(--violet); }
 .bars { margin-top: 16px; width: 180px; margin-left: auto; }
 .bar { margin-top: 8px; text-align: left; }
 .bar .l { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted); }

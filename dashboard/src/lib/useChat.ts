@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { chat, suggestTitle, type OllamaMessage, type OllamaToolCall } from './ollama';
 import { useSettings } from './settings';
+import { refreshModelStatus, setModelPhase } from './modelStatus';
 import { runTool, TOOLS } from './tools';
 import type { Conversation, CoreState } from './types';
 
@@ -104,6 +105,8 @@ export function useChat(onState?: (s: CoreState) => void) {
     setLog([...log, user, reply]);
     setBusy(true);
     onState?.('thinking');
+    setModelPhase(settings.thinking ? 'thinking' : 'sending');
+    void refreshModelStatus(settings.ollamaUrl);
     if (convId.current) void api.saveMessage(convId.current, 'user', v);
 
     // Erste Nachricht eines Gesprächs: aus der Frage einen passenden Titel erzeugen und speichern.
@@ -141,7 +144,12 @@ export function useChat(onState?: (s: CoreState) => void) {
             settings.model,
             convoMessages,
             (tok) => {
-              if (first) { onState?.('acting'); first = false; }
+              if (first) {
+                onState?.('acting');
+                setModelPhase('answering');
+                void refreshModelStatus(settings.ollamaUrl);
+                first = false;
+              }
               roundText += tok;
               full += tok;
               setLog((l) => l.map((m) => (m.id === reply.id ? { ...m, text: m.text + tok } : m)));
@@ -180,6 +188,8 @@ export function useChat(onState?: (s: CoreState) => void) {
     } finally {
       setBusy(false);
       onState?.('standby');
+      setModelPhase('idle');
+      void refreshModelStatus(settings.ollamaUrl);
     }
   }
 

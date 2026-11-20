@@ -1,11 +1,26 @@
+import { useEffect } from 'react';
 import { saveSettings, type Settings } from '../lib/settings';
 import type { Effort } from '../lib/ollama';
+import { modelDot, refreshModelStatus, useModelStatus } from '../lib/modelStatus';
 
 const EFFORTS: { id: Effort; label: string }[] = [
   { id: 'low', label: 'Niedrig' },
   { id: 'medium', label: 'Mittel' },
   { id: 'high', label: 'Hoch' },
 ];
+
+/** Status-Punkt neben der Modellauswahl: fragt Ollama alle 5 s nach geladenen Modellen. */
+function ModelDot({ settings }: { settings: Settings }) {
+  const status = useModelStatus();
+  useEffect(() => {
+    void refreshModelStatus(settings.ollamaUrl);
+    if (!settings.ollamaUrl) return;
+    const id = setInterval(() => void refreshModelStatus(settings.ollamaUrl), 5000);
+    return () => clearInterval(id);
+  }, [settings.ollamaUrl]);
+  const { cls, title } = modelDot(status, settings.model, settings.ollamaUrl);
+  return <span className={`dot ${cls}`} title={title} aria-label={title} />;
+}
 
 /** Modellwahl (nur in den Einstellungen als verfügbar markierte Modelle), Denken an/aus und Aufwand. */
 export function ChatControls({ settings, onOpenSettings }: { settings: Settings; onOpenSettings: () => void }) {
@@ -21,6 +36,7 @@ export function ChatControls({ settings, onOpenSettings }: { settings: Settings;
 
   return (
     <div className="chat-controls">
+      <ModelDot settings={settings} />
       <select
         className="model-select"
         value={settings.availableModels.includes(settings.model) ? settings.model : ''}

@@ -70,6 +70,23 @@ export async function showModel(url: string, name: string): Promise<string[]> {
   }
 }
 
+/**
+ * Im Speicher geladene Modelle (`/api/ps`) und ob Ollama erreichbar ist. `names` enthält Name und
+ * Modell-Kennung je Eintrag. Ältere Ollama-Versionen ohne `/api/ps` gelten trotzdem als erreichbar,
+ * nur ohne Lade-Information.
+ */
+export async function runningModels(url: string): Promise<{ reachable: boolean; names: string[] }> {
+  try {
+    const res = await fetch(`${base(url)}/api/ps`);
+    if (!res.ok) return { reachable: true, names: [] };
+    const data = (await res.json()) as { models?: { name?: string; model?: string }[] };
+    const names = (data.models ?? []).flatMap((m) => [m.name, m.model].filter((x): x is string => !!x));
+    return { reachable: true, names };
+  } catch {
+    return { reachable: false, names: [] };
+  }
+}
+
 export async function version(url: string): Promise<string | null> {
   try {
     const res = await fetch(`${base(url)}/api/version`);
