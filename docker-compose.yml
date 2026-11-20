@@ -51,6 +51,7 @@ services:
       - ./data/chats:/data/chats
       - ./data/projects:/data/projects
       - ./data/tasks:/data/tasks
+      - ./data/memory:/data/memory
     networks:
       - apex
 
