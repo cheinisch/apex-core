@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import ICAL from 'ical.js';
 import { createDAVClient, type DAVCalendar, type DAVCalendarObject } from 'tsdav';
 import { db } from './db.js';
+import { appTimezone } from './timezone.js';
 
 /*
  * Nextcloud-Anbindung über CalDAV: Termine (VEVENT) und Aufgaben (VTODO) aus allen Kalendern des Kontos.
@@ -96,17 +97,17 @@ function hasComponent(cal: DAVCalendar, name: 'VEVENT' | 'VTODO'): boolean {
   return !comps || comps.includes(name);
 }
 
-/** Zeit aus dem Chat: ohne Zeitzonenangabe gilt Europe/Berlin. */
-export function parseLocalTime(input: string): Date {
+/** Zeit aus dem Chat: ohne Zeitzonenangabe gilt die eingestellte Zeitzone (Vorgabe Europe/Berlin). */
+export function parseLocalTime(input: string, tz: string = appTimezone()): Date {
   if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(input)) return new Date(input);
   const asUtc = new Date(`${input}${input.length <= 10 ? 'T00:00:00' : ''}Z`).getTime();
-  return new Date(asUtc - berlinOffsetMs(asUtc));
+  return new Date(asUtc - zoneOffsetMs(asUtc, tz));
 }
 
-function berlinOffsetMs(ms: number): number {
+function zoneOffsetMs(ms: number, tz: string): number {
   const v = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Europe/Berlin', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
       hour: '2-digit', minute: '2-digit', second: '2-digit',
     })
       .formatToParts(new Date(ms))

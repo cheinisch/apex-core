@@ -19,7 +19,7 @@ export const CALENDAR_TOOLS: ToolDef[] = [
       parameters: {
         type: 'object',
         properties: {
-          from: { type: 'string', description: 'Beginn, ISO-Format, z. B. 2026-11-21T00:00 (Ortszeit Berlin)' },
+          from: { type: 'string', description: 'Beginn, ISO-Format, z. B. 2026-11-21T00:00 (Ortszeit laut Einstellung Zeitzone)' },
           to: { type: 'string', description: 'Ende, ISO-Format' },
         },
       },
@@ -34,7 +34,7 @@ export const CALENDAR_TOOLS: ToolDef[] = [
         type: 'object',
         properties: {
           title: { type: 'string', description: 'Titel des Termins' },
-          start: { type: 'string', description: 'Beginn, ISO-Format (Ortszeit Berlin)' },
+          start: { type: 'string', description: 'Beginn, ISO-Format (Ortszeit laut Einstellung Zeitzone)' },
           end: { type: 'string', description: 'Ende, ISO-Format; Vorgabe eine Stunde nach Beginn' },
           all_day: { type: 'boolean', description: 'Ganztägiger Termin' },
           location: { type: 'string', description: 'Ort (optional)' },
@@ -63,7 +63,7 @@ export const CALENDAR_TOOLS: ToolDef[] = [
         type: 'object',
         properties: {
           title: { type: 'string', description: 'Titel der Aufgabe' },
-          due: { type: 'string', description: 'Fällig am, ISO-Format (Ortszeit Berlin), optional' },
+          due: { type: 'string', description: 'Fällig am, ISO-Format (Ortszeit laut Einstellung Zeitzone), optional' },
         },
         required: ['title'],
       },

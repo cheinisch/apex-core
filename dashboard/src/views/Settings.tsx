@@ -9,6 +9,13 @@ import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { NextcloudSettingsModal } from '../components/NextcloudSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated } from '../lib/settings';
 
+/** Alle IANA-Zeitzonen des Browsers; fällt auf eine kurze Liste zurück, falls die Browser-Funktion fehlt. */
+function timezoneOptions(current: string): string[] {
+  const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
+  const all = intl.supportedValuesOf?.('timeZone') ?? ['Europe/Berlin', 'Europe/London', 'America/New_York', 'UTC'];
+  return all.includes(current) ? all : [current, ...all];
+}
+
 export function Settings() {
   const s = useSettings();
   const hydrated = useSettingsHydrated();
@@ -326,6 +333,16 @@ export function Settings() {
             „Wissen über mich“ im Chat verwenden
           </label>
           <div className="hint">Der Gedächtnis-Agent prüft jede Antwort und legt nur dauerhaft Wichtiges in „Wissen“ ab. Gesundheits-, Finanz- und Zugangsdaten werden nicht gespeichert.</div>
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="timezone">Zeitzone</label>
+          <select id="timezone" className="tz-select" value={s.timezone} onChange={(e) => saveSettings({ timezone: e.target.value })}>
+            {timezoneOptions(s.timezone).map((tz) => (
+              <option key={tz} value={tz}>{tz}</option>
+            ))}
+          </select>
+          <div className="hint">Gilt für Termine und Aufgaben in Nextcloud, wenn keine Zeitzone angegeben ist.</div>
         </div>
 
         <div className="field settings-summary">

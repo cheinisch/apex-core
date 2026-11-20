@@ -37,6 +37,8 @@ export interface Settings {
   autoMemory: boolean;
   /** „Wissen über mich“ im Chat-Kontext verwenden. */
   useProfile: boolean;
+  /** Zeitzone für Termine und Aufgaben, IANA-Name (z. B. Europe/Berlin). */
+  timezone: string;
 }
 
 const DEFAULTS: Settings = {
@@ -58,6 +60,7 @@ const DEFAULTS: Settings = {
   agentModels: {},
   autoMemory: true,
   useProfile: true,
+  timezone: 'Europe/Berlin',
 };
 
 /**

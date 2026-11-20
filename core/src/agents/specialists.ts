@@ -2,6 +2,7 @@ import { chatStream, ollamaUrl, type ChatMessage, type ToolDef } from '../ollama
 import { runTool, TOOLS } from '../tools.js';
 import { agentModel, beginRun } from '../agentStatus.js';
 import { CALENDAR_TOOLS, runCalendarTool } from '../calendarTools.js';
+import { appTimezone } from '../timezone.js';
 
 /**
  * Fachagenten für Wetter, Aktienkurse und Nachrichten. Jeder hat einen eigenen Systemprompt und nur die
@@ -107,10 +108,11 @@ export interface SpecialistResult {
 
 const MAX_ROUNDS = 4;
 
-/** Aktuelles Datum und Uhrzeit in Berlin, damit relative Angaben wie „morgen“ stimmen. */
+/** Aktuelles Datum und Uhrzeit in der eingestellten Zeitzone, damit relative Angaben wie „morgen“ stimmen. */
 function nowContext(): string {
-  const now = new Date().toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `Jetzt ist es ${now} (Ortszeit Berlin). Zeitangaben in Werkzeugaufrufen gelten als Ortszeit Berlin.`;
+  const tz = appTimezone();
+  const now = new Date().toLocaleString('de-DE', { timeZone: tz, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `Jetzt ist es ${now} (Zeitzone ${tz}). Zeitangaben in Werkzeugaufrufen gelten in dieser Zeitzone.`;
 }
 
 /** Führt einen Fachagenten aus: Werkzeugrunden, bis das Modell antwortet (höchstens MAX_ROUNDS). */
