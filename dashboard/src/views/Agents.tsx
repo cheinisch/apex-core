@@ -1,11 +1,16 @@
+import { useState } from 'react';
 import type { ActivityEvent, Agent, AgentStatus } from '../lib/types';
 import { saveSettings, useSettings } from '../lib/settings';
+import { AgentSettingsModal } from '../components/AgentSettingsModal';
 
 const STATUS: Record<AgentStatus, { label: string; cls: string }> = {
   running: { label: 'aktiv', cls: 'ok' },
   idle: { label: 'bereit', cls: 'idle' },
   error: { label: 'Fehler', cls: 'err' },
 };
+
+/** Agenten, deren Modell in den Einstellungen wählbar ist; der Orchestrator bleibt beim Chat-Modell. */
+const CONFIGURABLE = ['research', 'code'];
 
 function ago(iso: string): string {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -14,28 +19,11 @@ function ago(iso: string): string {
   return `vor ${Math.round(m / 60)} h`;
 }
 
-/** Modell eines Hintergrund-Agenten wählen; ohne Auswahl gilt das Chat-Modell. */
-function AgentModelSelect({ id, name }: { id: string; name: string }) {
-  const s = useSettings();
-  const current = s.agentModels?.[id] ?? '';
-  const options = [...new Set([...s.availableModels, ...(current ? [current] : [])])];
-  return (
-    <select
-      className="agent-model"
-      aria-label={`Modell für ${name}`}
-      title="Modell für diesen Agenten"
-      value={current}
-      onChange={(e) => saveSettings({ agentModels: { ...s.agentModels, [id]: e.target.value } })}
-    >
-      <option value="">Chat-Modell{s.model ? ` (${s.model})` : ''}</option>
-      {options.map((m) => (
-        <option key={m} value={m}>{m}</option>
-      ))}
-    </select>
-  );
-}
-
 export function Agents({ agents, activity }: { agents: Agent[] | null; activity: ActivityEvent[] | null }) {
+  const s = useSettings();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openAgent = agents?.find((a) => a.id === openId) ?? null;
+
   return (
     <div className="page">
       <header className="page-head">
@@ -56,12 +44,19 @@ export function Agents({ agents, activity }: { agents: Agent[] | null; activity:
                   </div>
                 )}
               </div>
-              {['research', 'code'].includes(a.id) ? (
-                <AgentModelSelect id={a.id} name={a.name} />
-              ) : (
-                a.model && <span className="mono muted">{a.model}</span>
-              )}
+              {a.model && <span className="mono muted">{a.model}</span>}
               <span className={`tag ${STATUS[a.status].cls}`}>{STATUS[a.status].label}</span>
+              {CONFIGURABLE.includes(a.id) && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Einstellungen für ${a.name}`}
+                  title="Modell einstellen"
+                  onClick={() => setOpenId(a.id)}
+                >
+                  ⚙
+                </button>
+              )}
             </div>
           ))}
         </section>
@@ -77,6 +72,17 @@ export function Agents({ agents, activity }: { agents: Agent[] | null; activity:
           ))}
         </section>
       </div>
+      {openAgent && (
+        <AgentSettingsModal
+          open
+          onClose={() => setOpenId(null)}
+          name={openAgent.name}
+          selected={s.agentModels?.[openAgent.id] ?? ''}
+          chatModel={s.model}
+          availableModels={s.availableModels}
+          onSelect={(model) => saveSettings({ agentModels: { ...s.agentModels, [openAgent.id]: model } })}
+        />
+      )}
     </div>
   );
 }
