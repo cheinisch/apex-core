@@ -25,6 +25,12 @@ export interface Settings {
   vaneHost: string;
   /** Port der Vane-Instanz, z. B. "3000". Leer = Standardport der Adresse. */
   vanePort: string;
+  /** Gewähltes Vane-Chat-Modell (leer = Vorgabe des Tools-Dienstes). */
+  vaneChatProvider: string;
+  vaneChatModel: string;
+  /** Gewähltes Vane-Embedding-Modell (leer = Vorgabe des Tools-Dienstes). */
+  vaneEmbedProvider: string;
+  vaneEmbedModel: string;
 }
 
 const DEFAULTS: Settings = {
@@ -39,6 +45,10 @@ const DEFAULTS: Settings = {
   homeLon: null,
   vaneHost: '',
   vanePort: '',
+  vaneChatProvider: '',
+  vaneChatModel: '',
+  vaneEmbedProvider: '',
+  vaneEmbedModel: '',
 };
 
 /**

@@ -92,6 +92,20 @@ export function Settings() {
     await checkVane();
   }
 
+  async function selectVaneModel(kind: 'chat' | 'embed', provider: string, model: string) {
+    await saveSettings(
+      kind === 'chat'
+        ? { vaneChatProvider: provider, vaneChatModel: model }
+        : { vaneEmbedProvider: provider, vaneEmbedModel: model },
+    );
+    await checkVane();
+  }
+
+  async function resetVaneModels() {
+    await saveSettings({ vaneChatProvider: '', vaneChatModel: '', vaneEmbedProvider: '', vaneEmbedModel: '' });
+    await checkVane();
+  }
+
   function toggleAvailable(name: string) {
     const next = s.availableModels.includes(name)
       ? s.availableModels.filter((m) => m !== name)
@@ -165,6 +179,8 @@ export function Settings() {
         onConnect={connectVane}
         status={vaneStatus}
         info={vaneInfo}
+        onSelect={selectVaneModel}
+        onReset={resetVaneModels}
       />
       <LocationSettingsModal open={locationOpen} onClose={() => setLocationOpen(false)} />
     </div>

@@ -90,6 +90,23 @@ async function toolsPost<T>(path: string, body: unknown): Promise<T> {
 }
 
 /** Vane-Adresse aus den Einstellungen (IP + Port); leer, wenn nichts gesetzt ist. */
+/** Gewählte Vane-Modelle aus den Einstellungen; nur gesetzte Felder, der Rest gilt als Vorgabe. */
+export function vaneModels(): Record<string, string> {
+  const s = readSettings();
+  const pairs: [string, string][] = [
+    ['chat_provider', 'vaneChatProvider'],
+    ['chat_model', 'vaneChatModel'],
+    ['embed_provider', 'vaneEmbedProvider'],
+    ['embed_model', 'vaneEmbedModel'],
+  ];
+  const out: Record<string, string> = {};
+  for (const [key, setting] of pairs) {
+    const v = typeof s[setting] === 'string' ? (s[setting] as string).trim() : '';
+    if (v) out[key] = v;
+  }
+  return out;
+}
+
 export function vaneUrl(): string | undefined {
   const s = readSettings();
   const host = typeof s.vaneHost === 'string' ? s.vaneHost.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '') : '';
@@ -130,7 +147,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         if (!query) return JSON.stringify({ error: 'keine Suchanfrage angegeben' });
         const done = beginRun('research', query);
         try {
-          const out = await toolsPost('/research', { query, vane_url: vaneUrl() });
+          const out = await toolsPost('/research', { query, vane_url: vaneUrl(), ...vaneModels() });
           done();
           return JSON.stringify(out);
         } catch (e) {

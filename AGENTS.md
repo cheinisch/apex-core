@@ -250,6 +250,8 @@ Core (`core/src/`):
 - `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`, `research`. Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
+  Gewählte Modelle stehen in den Einstellungen (`vaneChatProvider`, `vaneChatModel`, `vaneEmbedProvider`, `vaneEmbedModel`);
+  leer = Vorgabe. Der Core reicht sie mit `vane_url` an den Tools-Dienst weiter.
   Die Adresse kommt aus den Einstellungen (`vaneHost` + `vanePort`, IP und Port, im Dashboard unter „Einstellungen“ gesetzt,
   in der SQLite-Datenbank gespeichert); der Core reicht sie als `vane_url` mit. Ohne Eintrag gilt `APEX_VANE_URL` am Dienst
   `apex-tools`. Modelle werden über `GET /api/providers` per Name aufgelöst
