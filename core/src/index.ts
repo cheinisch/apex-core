@@ -13,6 +13,7 @@ import { warningsRouter } from './routes/warnings.js';
 import { weatherRouter } from './routes/weather.js';
 import { agentsRouter } from './routes/agents.js';
 import { vaneRouter } from './routes/vane.js';
+import { ensureFileDirs } from './files.js';
 import { startWatch } from './ollamaWatch.js';
 
 const app = express();
@@ -42,6 +43,7 @@ app.use((_req, res) => res.status(404).json({ error: 'not found' }));
 const port = Number(process.env.PORT ?? 8080);
 app.listen(port, () => {
   console.log(`apex-core läuft auf :${port}`);
+  ensureFileDirs();
   startWatch();
   startSystemSampler();
 });
