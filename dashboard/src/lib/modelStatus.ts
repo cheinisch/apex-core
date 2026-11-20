@@ -8,7 +8,7 @@ import { runningModels } from './ollama';
  * - `phase` kommt aus dem Chat (`useChat.ts`): `sending` = Anfrage läuft, noch kein Token;
  *   `thinking` = Modell denkt (Denken aktiv, noch keine Antwort-Tokens); `answering` = Antwort streamt.
  */
-export type ModelPhase = 'idle' | 'sending' | 'thinking' | 'answering';
+export type ModelPhase = 'idle' | 'loading' | 'sending' | 'thinking' | 'answering';
 
 export interface ModelStatus {
   reachable: boolean | null;
@@ -26,6 +26,27 @@ function update(patch: Partial<ModelStatus>) {
 
 export function setModelPhase(phase: ModelPhase) {
   if (state.phase !== phase) update({ phase });
+}
+
+/**
+ * Lädt das Modell vorab in den Speicher: `/api/generate` ohne Prompt lädt laut Ollama-API nur das Modell.
+ * So ist es beim ersten Senden schon bereit. Fehler sind unkritisch (der Punkt zeigt dann einfach nicht grün).
+ */
+export async function preloadModel(url: string, model: string) {
+  if (!url || !model) return;
+  setModelPhase('loading');
+  try {
+    await fetch(`${url.replace(/\/+$/, '')}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, keep_alive: '5m' }),
+    });
+  } catch {
+    /* Ollama nicht erreichbar – der Status-Punkt zeigt das ohnehin */
+  } finally {
+    setModelPhase('idle');
+    await refreshModelStatus(url);
+  }
 }
 
 /** Fragt Ollama nach erreichbar und geladenen Modellen; ohne Adresse wird nichts abgefragt. */
@@ -62,7 +83,7 @@ export function modelDot(s: ModelStatus, model: string, url: string): { cls: str
   if (s.reachable === null) return { cls: '', title: 'Prüfe Ollama …' };
 
   const loaded = s.loadedNames.includes(model);
-  const busy = s.phase === 'sending' || s.phase === 'thinking';
+  const busy = s.phase === 'loading' || s.phase === 'sending' || s.phase === 'thinking';
   if (busy && !loaded) return { cls: 'warn', title: 'Modell wird geladen' };
   if (s.phase === 'thinking') return { cls: 'think', title: 'Modell denkt' };
   if (loaded || s.phase === 'answering') return { cls: 'ok', title: 'Modell geladen und verfügbar' };

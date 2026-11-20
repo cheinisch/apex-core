@@ -229,6 +229,10 @@ nicht geladen, lila = Modell denkt, grün = Modell geladen und verfügbar, grau 
 Senden). Grundlage ist `GET {ollamaUrl}/api/ps` (alle 5 s); die Phase (`sending`/`thinking`/`answering`) setzt
 `useChat.ts` während einer Anfrage.
 
+Beim Öffnen der Web-UI wird das gewählte Modell vorab geladen (`preloadModel()` in `modelStatus.ts`, ausgelöst einmal
+pro Seitenladen in `App.tsx`, sobald die Einstellungen vom Core da sind): `POST {ollamaUrl}/api/generate` mit
+`{model, keep_alive}` ohne Prompt, was laut Ollama-API nur lädt. Während des Ladens steht der Punkt auf orange.
+
 In den Einstellungen lassen sich gefundene Modelle einzeln als **verfügbar** markieren (Häkchen je Zeile,
 `settings.availableModels`); nur diese erscheinen im Modell-Dropdown im Chat (`components/ChatControls.tsx`), getrennt
 von der reinen Modellwahl. Dort lässt sich außerdem **Denken** an-/ausschalten und bei eingeschaltetem Denken der
