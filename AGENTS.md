@@ -242,6 +242,7 @@ Core (`core/src/`):
   4 Runden Modell → Werkzeug → Modell. Unterstützt ein Modell keine Werkzeuge, wird ohne `tools` erneut versucht.
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
   Modelle ohne Thinking ignorieren es. Sobald ein Werkzeug aufgerufen wurde, läuft die Antwort des Jobs ohne Denken weiter.
+  Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
 - `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather`, `geocode_address`, `check_warnings`. Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 

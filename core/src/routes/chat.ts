@@ -73,6 +73,16 @@ function historyFor(convId: string): ChatMessage[] {
   return rows.map((r) => ({ role: r.role, content: r.content }));
 }
 
+/** Feste Regeln des Cores, stehen immer vor dem Systemprompt des Nutzers. */
+function chatRules(toolsOn: boolean): string {
+  return [
+    'Antworte immer auf Deutsch.',
+    toolsOn
+      ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Begrüßungen und allgemeine Fragen beantwortest du direkt, ohne Werkzeug.'
+      : '',
+  ].filter(Boolean).join(' ');
+}
+
 async function runJob(job: Job, model: string, thinking: boolean, effort: Effort, systemPrompt: string, toolsOn: boolean) {
   const base = ollamaUrl();
   const { signal } = job.controller;
@@ -81,7 +91,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
 
   try {
     let convo: ChatMessage[] = [
-      ...(systemPrompt ? [{ role: 'system' as const, content: systemPrompt }] : []),
+      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt].filter(Boolean).join('\n\n') },
       ...historyFor(job.convId),
     ];
     let first = true;

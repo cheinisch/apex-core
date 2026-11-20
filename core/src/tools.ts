@@ -11,7 +11,7 @@ export const TOOLS: ToolDef[] = [
     type: 'function',
     function: {
       name: 'get_weather',
-      description: 'Aktuelles Wetter (Temperatur, kurze Beschreibung) für einen Ort oder eine Adresse abfragen.',
+      description: 'Aktuelles Wetter (Temperatur, kurze Beschreibung) für einen Ort oder eine Adresse abfragen. Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt.',
       parameters: {
         type: 'object',
         properties: {
@@ -25,7 +25,7 @@ export const TOOLS: ToolDef[] = [
     type: 'function',
     function: {
       name: 'geocode_address',
-      description: 'Adresse oder Ortsname in geografische Koordinaten (Breiten-/Längengrad) übersetzen.',
+      description: 'Adresse oder Ortsname in geografische Koordinaten (Breiten-/Längengrad) übersetzen. Nur aufrufen, wenn der Nutzer ausdrücklich nach einem konkreten Ort oder einer Adresse fragt – nicht bei Begrüßungen oder allgemeinen Wörtern.',
       parameters: {
         type: 'object',
         properties: { query: { type: 'string', description: 'Adresse oder Ortsname' } },
@@ -40,7 +40,7 @@ export const TOOLS: ToolDef[] = [
       description:
         'Aktuelle Wetterwarnungen (DWD, z. B. Sturm/Starkregen/Frost) und Bevölkerungsschutz-Warnungen ' +
         '(MoWaS/KATWARN/BIWAPP/Hochwasser) für einen Ort abfragen. Gibt eine leere Liste zurück, wenn ' +
-        'keine Warnungen aktiv sind.',
+        'keine Warnungen aktiv sind. Nur aufrufen, wenn der Nutzer ausdrücklich nach Warnungen fragt.',
       parameters: {
         type: 'object',
         properties: { place: { type: 'string', description: 'Ortsname oder Adresse, z. B. "Geisenheim"' } },
