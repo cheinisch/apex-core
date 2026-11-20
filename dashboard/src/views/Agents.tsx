@@ -10,7 +10,7 @@ const STATUS: Record<AgentStatus, { label: string; cls: string }> = {
 };
 
 /** Agenten, deren Modell in den Einstellungen wählbar ist; der Orchestrator bleibt beim Chat-Modell. */
-const CONFIGURABLE = ['research', 'code'];
+const CONFIGURABLE = ['research', 'code', 'weather', 'stocks', 'news'];
 
 function ago(iso: string): string {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);

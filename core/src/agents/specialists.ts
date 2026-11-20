@@ -1,0 +1,159 @@
+import { chatStream, ollamaUrl, type ChatMessage, type ToolDef } from '../ollama.js';
+import { runTool, TOOLS } from '../tools.js';
+import { agentModel, beginRun } from '../agentStatus.js';
+
+/**
+ * Fachagenten für Wetter, Aktienkurse und Nachrichten. Jeder hat einen eigenen Systemprompt und nur die
+ * Werkzeuge, die er braucht. Sie laufen als eigener Auftrag (kein Verlauf) und liefern eine Antwort auf Deutsch.
+ */
+
+export const SPECIALIST_IDS = ['weather', 'stocks', 'news'] as const;
+export type SpecialistId = (typeof SPECIALIST_IDS)[number];
+
+/** Datenwerkzeuge für die Fachagenten; sie sind bewusst nicht Teil der Chat-Werkzeuge. */
+const DATA_TOOLS: ToolDef[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'get_stock_quote',
+      description: 'Letzten Kurs einer Aktie abrufen. Symbol im Stooq-Format: US-Werte ohne Zusatz (AAPL), deutsche mit .DE (SAP.DE).',
+      parameters: {
+        type: 'object',
+        properties: { symbol: { type: 'string', description: 'Börsenkürzel, z. B. AAPL oder SAP.DE' } },
+        required: ['symbol'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_news',
+      description: 'Aktuelle Meldungen aus den konfigurierten RSS-/Atom-Feeds abrufen, optional nach Stichwort gefiltert.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Stichwort, nach dem gefiltert wird (optional)' },
+          limit: { type: 'number', description: 'Anzahl Meldungen, 1 bis 20 (Vorgabe 8)' },
+        },
+      },
+    },
+  },
+];
+
+const ALL_TOOLS: ToolDef[] = [...TOOLS, ...DATA_TOOLS];
+
+interface Specialist {
+  description: string;
+  system: string;
+  tools: string[];
+}
+
+const SPECIALISTS: Record<SpecialistId, Specialist> = {
+  weather: {
+    description: 'Wetter, Vorhersage und amtliche Warnungen für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.',
+    system: [
+      'Du bist der Wetter-Agent von Apex.',
+      'Hole Wetter und Warnungen immer mit den Werkzeugen, erfinde keine Werte.',
+      'Antworte auf Deutsch und kurz: zuerst die aktive Warnung, falls eine vorliegt, danach das aktuelle Wetter.',
+    ].join(' '),
+    tools: ['get_weather', 'geocode_address', 'check_warnings'],
+  },
+  stocks: {
+    description: 'Aktienkurse abrufen (z. B. AAPL oder SAP.DE). Nur aufrufen, wenn der Nutzer nach einem Kurs fragt.',
+    system: [
+      'Du bist der Aktien-Agent von Apex.',
+      'Ermittle Kurse immer mit dem Werkzeug get_stock_quote, erfinde keine Werte.',
+      'Symbole: US-Werte ohne Zusatz, deutsche mit .DE. Nenne Kurs, Datum und Uhrzeit des Stands sowie Tagesspanne.',
+      'Du gibst nur Daten wieder, keine Anlageempfehlung.',
+    ].join(' '),
+    tools: ['get_stock_quote'],
+  },
+  news: {
+    description: 'Aktuelle Nachrichten aus RSS-Feeds, optional nach Stichwort. Nur aufrufen, wenn der Nutzer nach Nachrichten fragt.',
+    system: [
+      'Du bist der News-Agent von Apex.',
+      'Hole Meldungen immer mit dem Werkzeug get_news, erfinde nichts.',
+      'Antworte auf Deutsch mit einer kurzen Liste: Titel, Quelle, Datum und Link.',
+    ].join(' '),
+    tools: ['get_news'],
+  },
+};
+
+export interface SpecialistResult {
+  answer: string;
+  model: string;
+}
+
+const MAX_ROUNDS = 4;
+
+/** Führt einen Fachagenten aus: Werkzeugrunden, bis das Modell antwortet (höchstens MAX_ROUNDS). */
+export async function runSpecialistAgent(id: SpecialistId, question: string): Promise<SpecialistResult> {
+  const done = beginRun(id, question);
+  try {
+    const out = await runSpecialist(id, question);
+    done();
+    return out;
+  } catch (e) {
+    done((e as Error).message);
+    throw e;
+  }
+}
+
+async function runSpecialist(id: SpecialistId, question: string): Promise<SpecialistResult> {
+  const spec = SPECIALISTS[id];
+  const base = ollamaUrl();
+  const model = agentModel(id);
+  if (!base) throw new Error('Keine Ollama-Adresse hinterlegt');
+  if (!model) throw new Error('Kein Modell gewählt');
+
+  const tools = ALL_TOOLS.filter((t) => spec.tools.includes(t.function.name));
+  const messages: ChatMessage[] = [
+    { role: 'system', content: spec.system },
+    { role: 'user', content: question },
+  ];
+
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const res = await chatStream(base, {
+      model,
+      messages,
+      tools,
+      think: false,
+      signal: AbortSignal.timeout(180000),
+      onToken: () => {},
+    });
+    if (!res.toolCalls?.length) return { answer: res.text.trim(), model };
+
+    messages.push({ role: 'assistant', content: res.text ?? '', tool_calls: res.toolCalls });
+    for (const call of res.toolCalls) {
+      messages.push({ role: 'tool', content: await runTool(call.function.name, call.function.arguments) });
+    }
+  }
+  throw new Error('Zu viele Werkzeugaufrufe in Folge');
+}
+
+/** Chat-Werkzeuge, mit denen das Chat-Modell einen Fachagenten beauftragt (`ask_<id>_agent`). */
+export const SPECIALIST_TOOLS: ToolDef[] = SPECIALIST_IDS.map((id) => ({
+  type: 'function',
+  function: {
+    name: `ask_${id}_agent`,
+    description: SPECIALISTS[id].description,
+    parameters: {
+      type: 'object',
+      properties: { question: { type: 'string', description: 'Frage oder Auftrag an den Agenten, möglichst genau' } },
+      required: ['question'],
+    },
+  },
+}));
+
+/** Führt einen `ask_<id>_agent`-Aufruf aus. Gibt `undefined` zurück, wenn es kein Fachagent-Werkzeug ist. */
+export async function runSpecialistTool(name: string, args: Record<string, unknown>): Promise<string | undefined> {
+  const id = SPECIALIST_IDS.find((k) => name === `ask_${k}_agent`);
+  if (!id) return undefined;
+  const question = String(args.question ?? '').trim();
+  if (!question) return JSON.stringify({ error: 'keine Frage angegeben' });
+  try {
+    return JSON.stringify(await runSpecialistAgent(id, question));
+  } catch (e) {
+    return JSON.stringify({ error: (e as Error).message });
+  }
+}

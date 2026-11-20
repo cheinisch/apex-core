@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { runResearchAgent } from '../agents/research.js';
 import { runCodeAgent } from '../agents/code.js';
+import { SPECIALIST_IDS, runSpecialistAgent } from '../agents/specialists.js';
 import { listAgents } from '../agentStatus.js';
 
 export const agentsRouter = Router();
@@ -19,6 +20,19 @@ agentsRouter.post('/agents/code', async (req, res) => {
     res.status(502).json({ error: (e as Error).message });
   }
 });
+
+/** Fachagenten (Wetter, Aktien, Nachrichten): `{query}` → `{answer, model}`; 502, wenn Daten oder Modell scheitern. */
+for (const id of SPECIALIST_IDS) {
+  agentsRouter.post(`/agents/${id}`, async (req, res) => {
+    const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+    if (query.length < 2) return res.status(400).json({ error: 'Frage fehlt' });
+    try {
+      res.json(await runSpecialistAgent(id, query));
+    } catch (e) {
+      res.status(502).json({ error: (e as Error).message });
+    }
+  });
+}
 
 /** Recherche-Agent: `{query}` → `{answer, sources, model}`; 502, wenn Suche oder Modell scheitert. */
 agentsRouter.post('/agents/research', async (req, res) => {
