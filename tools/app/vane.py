@@ -1,9 +1,9 @@
 """Websuche über Vane (KI-Antwortmaschine mit SearXNG, https://github.com/ItzCrazyKns/Vane).
 
-Die Adresse kommt pro Anfrage vom Core (in den Einstellungen gespeichert). Ohne Angabe gilt die
-Umgebungsvariable APEX_VANE_URL. Der Dienst fragt Vane nach den eingerichteten Modellen
-(GET /api/providers) und schickt die Suche an POST /api/search. Zurück kommen Antwort und Quellen;
-der Rohtext der Quellen bleibt draußen.
+Adresse und Modellwahl kommen pro Anfrage vom Core (Einstellungen in der Datenbank). Fehlt etwas,
+gelten die Umgebungsvariablen (APEX_VANE_URL, APEX_VANE_CHAT_PROVIDER, ...). Der Dienst fragt Vane nach
+den eingerichteten Modellen (GET /api/providers) und schickt die Suche an POST /api/search. Zurück
+kommen Antwort und Quellen; der Rohtext der Quellen bleibt draußen.
 """
 
 import os
@@ -11,10 +11,12 @@ import os
 import httpx
 
 DEFAULT_VANE_URL = os.environ.get("APEX_VANE_URL", "").rstrip("/")
-CHAT_PROVIDER = os.environ.get("APEX_VANE_CHAT_PROVIDER", "MyOllama")
-CHAT_MODEL = os.environ.get("APEX_VANE_CHAT_MODEL", "llama3.1:8b")
-EMBED_PROVIDER = os.environ.get("APEX_VANE_EMBED_PROVIDER", "Transformers")
-EMBED_MODEL = os.environ.get("APEX_VANE_EMBED_MODEL", "Xenova/all-MiniLM-L6-v2")
+DEFAULT_MODELS = {
+    "chat_provider": os.environ.get("APEX_VANE_CHAT_PROVIDER", "MyOllama"),
+    "chat_model": os.environ.get("APEX_VANE_CHAT_MODEL", "llama3.1:8b"),
+    "embed_provider": os.environ.get("APEX_VANE_EMBED_PROVIDER", "Transformers"),
+    "embed_model": os.environ.get("APEX_VANE_EMBED_MODEL", "Xenova/all-MiniLM-L6-v2"),
+}
 
 # Provider-Listen je Vane-Adresse, damit ein Adresswechsel in den Einstellungen sofort greift.
 _providers: dict[str, list[dict]] = {}
@@ -22,6 +24,12 @@ _providers: dict[str, list[dict]] = {}
 
 class VaneError(Exception):
     """Fehler, dessen Meldung unverändert an den Core und das Modell geht."""
+
+
+def _models(overrides: dict | None) -> dict:
+    """Gewählte Modelle; was der Core nicht angibt, kommt aus der Vorgabe."""
+    o = overrides or {}
+    return {k: (o.get(k) or default) for k, default in DEFAULT_MODELS.items()}
 
 
 def _resolve(providers: list[dict], provider_name: str, model: str, kind: str) -> dict:
@@ -37,10 +45,11 @@ def _resolve(providers: list[dict], provider_name: str, model: str, kind: str) -
     return {"providerId": provider["id"], "key": found["key"]}
 
 
-async def search(query: str, vane_url: str | None = None) -> dict:
+async def search(query: str, vane_url: str | None = None, overrides: dict | None = None) -> dict:
     base = (vane_url or DEFAULT_VANE_URL).strip().rstrip("/")
     if not base:
         raise VaneError("Vane ist nicht konfiguriert (IP und Port in den Einstellungen setzen)")
+    m = _models(overrides)
     try:
         async with httpx.AsyncClient(timeout=120.0) as client:
             if base not in _providers:
@@ -49,8 +58,8 @@ async def search(query: str, vane_url: str | None = None) -> dict:
                 _providers[base] = res.json().get("providers", [])
             providers = _providers[base]
             body = {
-                "chatModel": _resolve(providers, CHAT_PROVIDER, CHAT_MODEL, "chatModels"),
-                "embeddingModel": _resolve(providers, EMBED_PROVIDER, EMBED_MODEL, "embeddingModels"),
+                "chatModel": _resolve(providers, m["chat_provider"], m["chat_model"], "chatModels"),
+                "embeddingModel": _resolve(providers, m["embed_provider"], m["embed_model"], "embeddingModels"),
                 "optimizationMode": "speed",
                 "sources": ["web"],
                 "query": query,
@@ -73,11 +82,12 @@ async def search(query: str, vane_url: str | None = None) -> dict:
     return {"answer": (data.get("message") or "")[:4000], "sources": sources}
 
 
-async def check(vane_url: str | None = None) -> dict:
-    """Prüft die Verbindung zu Vane und ob die konfigurierten Modelle gefunden werden."""
+async def check(vane_url: str | None = None, overrides: dict | None = None) -> dict:
+    """Prüft die Verbindung zu Vane, die gewählten Modelle und listet alle Anbieter mit ihren Modellen."""
     base = (vane_url or DEFAULT_VANE_URL).strip().rstrip("/")
     if not base:
         raise VaneError("Keine Adresse hinterlegt")
+    m = _models(overrides)
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             res = await client.get(f"{base}/api/providers")
@@ -96,15 +106,15 @@ async def check(vane_url: str | None = None) -> dict:
 
     return {
         "providers": len(providers),
-        "chatModel": found(CHAT_PROVIDER, CHAT_MODEL, "chatModels"),
-        "embedModel": found(EMBED_PROVIDER, EMBED_MODEL, "embeddingModels"),
-        "chat": {"provider": CHAT_PROVIDER, "model": CHAT_MODEL},
-        "embed": {"provider": EMBED_PROVIDER, "model": EMBED_MODEL},
+        "chatModel": found(m["chat_provider"], m["chat_model"], "chatModels"),
+        "embedModel": found(m["embed_provider"], m["embed_model"], "embeddingModels"),
+        "chat": {"provider": m["chat_provider"], "model": m["chat_model"]},
+        "embed": {"provider": m["embed_provider"], "model": m["embed_model"]},
         "list": [
             {
                 "name": p.get("name", ""),
-                "chatModels": [m.get("name", "") for m in p.get("chatModels", [])],
-                "embeddingModels": [m.get("name", "") for m in p.get("embeddingModels", [])],
+                "chatModels": [x.get("name", "") for x in p.get("chatModels", [])],
+                "embeddingModels": [x.get("name", "") for x in p.get("embeddingModels", [])],
             }
             for p in providers
         ],

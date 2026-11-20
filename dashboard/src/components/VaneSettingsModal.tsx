@@ -13,10 +13,12 @@ interface Props {
   onConnect: () => void;
   status: VaneConnStatus;
   info: VaneStatus | null;
+  onSelect: (kind: 'chat' | 'embed', provider: string, model: string) => void;
+  onReset: () => void;
 }
 
 /** Adresse der Vane-Instanz (Websuche) eintragen, prüfen und die Modelle von Vane anzeigen. */
-export function VaneSettingsModal({ open, onClose, host, port, onHostChange, onPortChange, onConnect, status, info }: Props) {
+export function VaneSettingsModal({ open, onClose, host, port, onHostChange, onPortChange, onConnect, status, info, onSelect, onReset }: Props) {
   const [error, setError] = useState('');
   if (!open) return null;
 
@@ -60,7 +62,10 @@ export function VaneSettingsModal({ open, onClose, host, port, onHostChange, onP
         {info && info.list.length > 0 && (
           <div className="field">
             <div className="label">Gefundene Modelle</div>
-            <div className="hint">Markiert (✓) ist das eingestellte Chat- bzw. Embedding-Modell.</div>
+            <div className="hint">
+              Klick auf ein Modell setzt es für Chat bzw. Embedding. Ohne Auswahl gilt die Vorgabe des Tools-Dienstes.
+            </div>
+            <button type="button" className="btn" style={{ marginTop: 8 }} onClick={onReset}>Auswahl zurücksetzen</button>
             <div className="models">
               {info.list.map((p) => (
                 <div key={p.name} className="model-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
@@ -69,14 +74,30 @@ export function VaneSettingsModal({ open, onClose, host, port, onHostChange, onP
                     <span className="mono muted">Chat:</span>
                     {p.chatModels.length === 0 && <span className="muted">–</span>}
                     {p.chatModels.map((m) => (
-                      <span key={`c-${m}`} className="pill">{isActive(p.name, m, info.chat) ? '✓ ' : ''}{m}</span>
+                      <button
+                        key={`c-${m}`}
+                        type="button"
+                        className="pill"
+                        style={isActive(p.name, m, info.chat) ? { borderColor: 'var(--cyan)', color: 'var(--cyan)' } : undefined}
+                        onClick={() => onSelect('chat', p.name, m)}
+                      >
+                        {isActive(p.name, m, info.chat) ? '✓ ' : ''}{m}
+                      </button>
                     ))}
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     <span className="mono muted">Embedding:</span>
                     {p.embeddingModels.length === 0 && <span className="muted">–</span>}
                     {p.embeddingModels.map((m) => (
-                      <span key={`e-${m}`} className="pill">{isActive(p.name, m, info.embed) ? '✓ ' : ''}{m}</span>
+                      <button
+                        key={`e-${m}`}
+                        type="button"
+                        className="pill"
+                        style={isActive(p.name, m, info.embed) ? { borderColor: 'var(--cyan)', color: 'var(--cyan)' } : undefined}
+                        onClick={() => onSelect('embed', p.name, m)}
+                      >
+                        {isActive(p.name, m, info.embed) ? '✓ ' : ''}{m}
+                      </button>
                     ))}
                   </div>
                 </div>

@@ -48,20 +48,40 @@ class ResearchIn(BaseModel):
     query: str = Field(min_length=2, max_length=500)
     # Vane-Adresse aus den Einstellungen des Cores; fehlt sie, gilt APEX_VANE_URL
     vane_url: str | None = Field(default=None, max_length=300, pattern=r'^https?://')
+    # Gewählte Modelle aus den Einstellungen; fehlt eines, gilt die Vorgabe
+    chat_provider: str | None = Field(default=None, max_length=100)
+    chat_model: str | None = Field(default=None, max_length=200)
+    embed_provider: str | None = Field(default=None, max_length=100)
+    embed_model: str | None = Field(default=None, max_length=200)
+
+
+MODEL_KEYS = ('chat_provider', 'chat_model', 'embed_provider', 'embed_model')
 
 
 @app.post("/research")
 async def research(body: ResearchIn) -> dict:
     try:
-        return await vane_search(body.query, body.vane_url)
+        return await vane_search(body.query, body.vane_url, {k: getattr(body, k) for k in MODEL_KEYS})
     except VaneError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.get("/vane/status")
-async def vane_status(url: str | None = Query(default=None, pattern=r"^https?://")) -> dict:
+async def vane_status(
+    url: str | None = Query(default=None, pattern=r"^https?://"),
+    chat_provider: str | None = Query(default=None, max_length=100),
+    chat_model: str | None = Query(default=None, max_length=200),
+    embed_provider: str | None = Query(default=None, max_length=100),
+    embed_model: str | None = Query(default=None, max_length=200),
+) -> dict:
+    overrides = {
+        "chat_provider": chat_provider,
+        "chat_model": chat_model,
+        "embed_provider": embed_provider,
+        "embed_model": embed_model,
+    }
     try:
-        return await vane_check(url)
+        return await vane_check(url, overrides)
     except VaneError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
