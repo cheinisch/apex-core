@@ -53,7 +53,7 @@ export function Settings() {
     try {
       const v = await api.vaneStatus();
       const parts = [
-        `Verbunden · ${v.providers} ${v.providers === 1 ? 'Anbieter' : 'Anbieter'}`,
+        `Verbunden · ${v.providers} Anbieter`,
         v.chatModel ? 'Chat-Modell gefunden' : 'Chat-Modell fehlt',
         v.embedModel ? 'Embedding-Modell gefunden' : 'Embedding-Modell fehlt',
       ];
