@@ -73,7 +73,9 @@ export default function App() {
       {view === 'memory' && <Memory />}
       {view === 'system' && <System system={system} />}
       {view === 'settings' && <Settings />}
-      <VoiceBar state={state} onToggle={() => setState((s) => (s === 'listening' ? 'standby' : 'listening'))} />
+      {view !== 'chat' && view !== 'settings' && (
+        <VoiceBar state={state} onToggle={() => setState((s) => (s === 'listening' ? 'standby' : 'listening'))} />
+      )}
       {api.isDemo() && <div className="demo">DEMO-DATEN</div>}
       {coreOnline === false && (
         <div className="core-offline">

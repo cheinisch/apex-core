@@ -498,3 +498,13 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .chat-toggle { font-size: 12px; letter-spacing: 0.06em; color: var(--cyan-soft); padding: 7px 12px; border-radius: 16px; border: 1px solid rgba(79, 214, 255, 0.25); white-space: nowrap; }
 .chat-toggle:hover { background: rgba(79, 214, 255, 0.08); }
 .chat-shell--closed .chat-sidebar { display: none; }
+
+/* Schmale Bildschirme: Die Chat-Seitenleiste liegt als Fläche über dem Chat, statt ihn zu verschieben. */
+@media (max-width: 1050px) {
+  .chat-shell { position: relative; }
+  .chat-shell .chat-sidebar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 5; width: auto; max-height: 72vh;
+    background: #0b0f15; border: 1px solid rgba(79, 214, 255, 0.15); border-radius: 12px; padding: 14px;
+  }
+  .chat-shell .chat-history { max-height: 50vh; }
+}
