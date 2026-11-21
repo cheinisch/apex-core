@@ -9,6 +9,8 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .alerts import fetch_alerts
+from .chromecast import discover as discover_chromecast
+from .chromecast import list_interfaces
 from .caldav_client import (
     CalDAVError,
     complete_task,
@@ -396,3 +398,16 @@ class MailPeriodIn(BaseModel):
 @app.post("/mail/period")
 def mail_period(body: MailPeriodIn) -> dict:
     return {"messages": _mail(list_period, body.cfg.model_dump(), body.folder, body.since, body.before, body.limit)}
+
+
+@app.get("/chromecast")
+def chromecast(
+    timeout: float = Query(5.0, ge=1.0, le=15.0),
+    interface: str | None = Query(None, pattern=r"^\d{1,3}(\.\d{1,3}){3}$"),
+) -> dict:
+    return {"devices": discover_chromecast(timeout, interface)}
+
+
+@app.get("/network/interfaces")
+def network_interfaces() -> dict:
+    return {"interfaces": list_interfaces()}

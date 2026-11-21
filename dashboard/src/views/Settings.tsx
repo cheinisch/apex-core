@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { MailStatus, NextcloudStatus, ProfileDoc, ProfileInterviewStep, TelegramStatus, VaneStatus } from '../lib/types';
+import type { MailStatus, NetworkInterfaces, NextcloudStatus, ProfileDoc, ProfileInterviewStep, TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
@@ -131,6 +131,10 @@ export function Settings() {
   const [modalOpen, setModalOpen] = useState(false);
   const [vaneOpen, setVaneOpen] = useState(false);
   const [routingOpen, setRoutingOpen] = useState(false);
+  const [nics, setNics] = useState<NetworkInterfaces | null>(null);
+  useEffect(() => {
+    api.networkInterfaces().then(setNics).catch(() => setNics(null));
+  }, []);
   const [mailOpen, setMailOpen] = useState(false);
   const [mail, setMail] = useState<MailStatus>({ configured: false, keyMissing: false, host: '', port: 993, ssl: true, username: '' });
   const [geocoderOpen, setGeocoderOpen] = useState(false);
@@ -315,6 +319,28 @@ export function Settings() {
             </div>
           </div>
           <button type="button" className="btn" onClick={() => setMailOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <div className="label">Netzwerkkarte (Chromecast-Suche)</div>
+            {nics && nics.interfaces.length > 1 ? (
+              <select
+                className="model-select"
+                value={s.chromecastInterface}
+                onChange={(e) => saveSettings({ chromecastInterface: e.target.value })}
+              >
+                <option value="">Standard</option>
+                {nics.interfaces.map((n) => (
+                  <option key={n.ip} value={n.ip}>{n.name} · {n.ip}</option>
+                ))}
+              </select>
+            ) : (
+              <div className="status small">
+                {nics?.interfaces[0] ? `${nics.interfaces[0].name} · ${nics.interfaces[0].ip}` : 'nicht ermittelbar'}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="field settings-summary">

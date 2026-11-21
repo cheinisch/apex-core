@@ -47,6 +47,8 @@ export interface Settings {
   routingUrl: string;
   /** Fortbewegungsart: Auto, Fahrrad oder zu Fuß. */
   routingProfile: 'driving' | 'cycling' | 'walking';
+  /** IPv4-Adresse der Netzwerkkarte für die Chromecast-Suche; leer = Standard. */
+  chromecastInterface: string;
   /** Geocoder für den Routen-Agenten: Nominatim oder Photon. */
   geocoderProvider: 'nominatim' | 'photon';
   /** Adresse des Photon-Servers (nur bei Photon); Nominatim braucht keine Adresse. */
@@ -77,6 +79,7 @@ const DEFAULTS: Settings = {
   routingProvider: 'osrm',
   routingUrl: '',
   routingProfile: 'driving',
+  chromecastInterface: '',
   geocoderProvider: 'nominatim',
   geocoderUrl: '',
 };

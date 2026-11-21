@@ -10,6 +10,7 @@ import { addPlannerTask, plannerTasks } from './plannerClient.js';
 import { cleanDescription, cleanName, createProject, linkTask, listProjects, progressOf } from './projectStore.js';
 import { beginRun } from './agentStatus.js';
 import { mailConfig, mailPeriod } from './mail.js';
+import { discoverChromecast } from './chromecast.js';
 import { runCodeAgent } from './agents/code.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
@@ -143,6 +144,22 @@ export const TOOLS: ToolDef[] = [
           },
         },
         required: ['title'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'find_chromecast',
+      description:
+        'Sucht Chromecast-Geräte im lokalen Netz (mDNS) und nennt Name, Modell und IP-Adresse. ' +
+        'Für Fragen wie „welche Chromecasts gibt es“. Nur suchen, nichts abspielen.',
+      parameters: {
+        type: 'object',
+        properties: {
+          timeout: { type: 'number', description: 'Suchdauer in Sekunden, 1 bis 15. Standard 5.' },
+        },
+        required: [],
       },
     },
   },
@@ -331,6 +348,15 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       }
       case 'write_code':
         return (await writeCode(args)).forModel;
+      case 'find_chromecast': {
+        const timeout = typeof args.timeout === 'number' ? Math.min(15, Math.max(1, args.timeout)) : 5;
+        const r = await discoverChromecast(timeout);
+        return JSON.stringify({
+          status: 'ok',
+          anzahl: r.devices.length,
+          geraete: r.devices.map((d) => ({ name: d.name, modell: d.model, ip: d.host, port: d.port })),
+        });
+      }
       case 'check_mail': {
         if (!mailConfig()) return JSON.stringify({ error: 'Postfach ist nicht verbunden' });
         const today = new Date().toLocaleDateString('sv-SE', { timeZone: appTimezone() });

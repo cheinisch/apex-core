@@ -184,6 +184,11 @@ export interface Warnings {
 }
 
 /** Telegram-Anbindung ohne Token (der bleibt im Core). */
+export interface NetworkInterfaces {
+  interfaces: { name: string; ip: string }[];
+  selected: string | null;
+}
+
 export interface TelegramStatus {
   configured: boolean;
   chatId: string | null;
