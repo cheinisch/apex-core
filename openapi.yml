@@ -88,6 +88,27 @@ paths:
       responses:
         '204':
           description: 'Abgemeldet'
+  /auth/me:
+    get:
+      tags: [Anmeldung]
+      summary: Angemeldeten Benutzer abrufen
+      description: Die App prüft damit beim Start, ob ihr gespeicherter Token noch gilt. 401, wenn er abgelaufen oder widerrufen ist.
+      responses:
+        '200':
+          description: Angemeldeter Benutzer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username]
+                properties:
+                  username:
+                    type: string
+                  email:
+                    type: string
+                    nullable: true
+        '401':
+          $ref: '#/components/responses/Error'
   /auth/account:
     get:
       tags: [Konto]

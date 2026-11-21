@@ -84,3 +84,10 @@ authRouter.delete('/auth/sessions/:id', (req, res) => {
   if (own?.current) clearCookie(req, res);
   res.status(204).end();
 });
+
+// Wer ist angemeldet? Für die App beim Start, um einen gespeicherten Token zu prüfen.
+authRouter.get('/auth/me', (_req, res) => {
+  const info = accountInfo();
+  if (!info) return res.status(404).json({ error: 'Kein Konto vorhanden' });
+  res.json({ username: info.username, email: info.email });
+});
