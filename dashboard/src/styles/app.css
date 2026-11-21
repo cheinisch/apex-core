@@ -464,7 +464,7 @@ button.check { padding: 0; background: none; cursor: pointer; }
 /* Leerer Chat: zentrierte Begrüßung mit Eingabefeld, wie im Startbildschirm */
 .chat-full--empty { justify-content: center; }
 .chat-welcome { display: flex; flex-direction: column; align-items: center; gap: 22px; width: 100%; }
-.chat-full--empty { background: radial-gradient(ellipse at 50% 35%, #0f1d33 0%, transparent 70%); }
+.chat-full--empty { background: radial-gradient(ellipse closest-side at 50% 45%, #0f1d33 0%, transparent 100%); }
 .chat-welcome-title { font-size: 26px; font-weight: 300; color: #ffffff; margin: 0; }
 .chat-box { width: 100%; max-width: 680px; border: 1px solid rgba(79, 214, 255, 0.3); border-radius: 16px; background: #0d131c; padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px; }
 .chat-full:not(.chat-full--empty) .chat-box { margin-top: 18px; }
@@ -497,6 +497,8 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .chat-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .chat-toggle { font-size: 12px; letter-spacing: 0.06em; color: var(--cyan-soft); padding: 7px 12px; border-radius: 16px; border: 1px solid rgba(79, 214, 255, 0.25); white-space: nowrap; }
 .chat-toggle:hover { background: rgba(79, 214, 255, 0.08); }
+.chat-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.chat-toggle-icon { flex: none; }
 .chat-shell--closed .chat-sidebar { display: none; }
 
 /* Schmale Bildschirme: Die Chat-Seitenleiste liegt als Fläche über dem Chat, statt ihn zu verschieben. */
@@ -507,6 +509,8 @@ button.check { padding: 0; background: none; cursor: pointer; }
     background: #0b0f15; border: 1px solid rgba(79, 214, 255, 0.15); border-radius: 12px; padding: 14px;
   }
   .chat-shell .chat-history { max-height: 50vh; }
+  .chat-toggle { padding: 7px; width: 32px; height: 32px; justify-content: center; }
+  .chat-toggle-text { display: none; }
 }
 
 /* Diktier-Knopf neben dem Eingabefeld */

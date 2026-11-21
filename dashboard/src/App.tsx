@@ -94,7 +94,7 @@ export default function App() {
       {view === 'system' && <System system={system} />}
       {view === 'profile' && <ProfilePage />}
       {view === 'settings' && <Settings />}
-      {view !== 'chat' && view !== 'settings' && (
+      {view !== 'chat' && view !== 'settings' && view !== 'profile' && (
         <VoiceBar state={state} onToggle={() => setState((s) => (s === 'listening' ? 'standby' : 'listening'))} />
       )}
       {api.isDemo() && <div className="demo">DEMO-DATEN</div>}

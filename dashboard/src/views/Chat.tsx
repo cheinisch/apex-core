@@ -197,8 +197,12 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
           <div className="label">Gespräch</div>
           <h1>Chat</h1>
         </div>
-        <button type="button" className="chat-toggle" onClick={() => setSidebarOpen((o) => !o)} aria-expanded={sidebarOpen}>
-          {sidebarOpen ? 'Chats ausblenden' : 'Chats'}
+        <button type="button" className="chat-toggle" onClick={() => setSidebarOpen((o) => !o)} aria-expanded={sidebarOpen} aria-label={sidebarOpen ? 'Chats ausblenden' : 'Chats'} title={sidebarOpen ? 'Chats ausblenden' : 'Chats'}>
+          <svg className="chat-toggle-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M9 4v16" />
+          </svg>
+          <span className="chat-toggle-text">{sidebarOpen ? 'Chats ausblenden' : 'Chats'}</span>
         </button>
       </header>
       <div className={`chat-shell${sidebarOpen ? '' : ' chat-shell--closed'}`}>
