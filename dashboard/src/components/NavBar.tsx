@@ -1,4 +1,6 @@
-export type View = 'dashboard' | 'chat' | 'agents' | 'tasks' | 'mail' | 'memory' | 'system' | 'settings';
+import { api } from '../lib/api';
+
+export type View = 'dashboard' | 'chat' | 'agents' | 'tasks' | 'mail' | 'memory' | 'system' | 'profile' | 'settings';
 
 const ITEMS: { id: View; label: string }[] = [
   { id: 'dashboard', label: 'Übersicht' },
@@ -28,6 +30,18 @@ export function NavBar({ view, onChange }: { view: View; onChange: (v: View) => 
       ))}
       <i className="sep" />
       <a
+        href="/profile"
+        className={`icon ${view === 'profile' ? 'on' : ''}`}
+        aria-label="Profil"
+        title="Profil"
+        onClick={navClick(onChange, 'profile')}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+        </svg>
+      </a>
+      <a
         href="/settings"
         className={`icon ${view === 'settings' ? 'on' : ''}`}
         aria-label="Einstellungen"
@@ -39,6 +53,17 @@ export function NavBar({ view, onChange }: { view: View; onChange: (v: View) => 
           <path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" />
         </svg>
       </a>
+      <button
+        type="button"
+        className="icon"
+        aria-label="Abmelden"
+        title="Abmelden"
+        onClick={() => void api.authLogout().then(() => location.reload())}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <path d="M9 4H5v16h4M15 8l4 4-4 4M19 12H9" />
+        </svg>
+      </button>
     </nav>
   );
 }

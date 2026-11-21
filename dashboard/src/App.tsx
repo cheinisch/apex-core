@@ -10,12 +10,13 @@ import { Memory } from './views/Memory';
 import { System } from './views/System';
 import { Settings } from './views/Settings';
 import { Login } from './views/Login';
+import { ProfilePage } from './views/Profile';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import { useSettings } from './lib/settings';
 import type { AuthStatus, CoreState, Warnings, Weather } from './lib/types';
 
-const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'mail', 'memory', 'system', 'settings'];
+const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'mail', 'memory', 'system', 'profile', 'settings'];
 const fromPath = (): View => {
   const v = location.pathname.replace(/^\/+/, '').split('/')[0] as View;
   return VIEWS.includes(v) ? v : 'dashboard';
@@ -91,6 +92,7 @@ export default function App() {
       {view === 'mail' && <Mail />}
       {view === 'memory' && <Memory />}
       {view === 'system' && <System system={system} />}
+      {view === 'profile' && <ProfilePage />}
       {view === 'settings' && <Settings />}
       {view !== 'chat' && view !== 'settings' && (
         <VoiceBar state={state} onToggle={() => setState((s) => (s === 'listening' ? 'standby' : 'listening'))} />
