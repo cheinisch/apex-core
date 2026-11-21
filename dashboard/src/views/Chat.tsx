@@ -164,6 +164,20 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
     setOpenCode(null);
   }, [conversationId]);
 
+  const inputBox = (
+    <div className="chat-box">
+      <form className="chat-box-form" onSubmit={submit}>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Frag Apex … oder /neu" disabled={busy} autoFocus />
+        {busy ? (
+          <button type="button" onClick={stop} aria-label="Stoppen">■</button>
+        ) : (
+          <button type="submit" aria-label="Senden">➜</button>
+        )}
+      </form>
+      <ChatControls settings={settings} onOpenSettings={onOpenSettings} />
+    </div>
+  );
+
   return (
     <div className="page chat-page">
       <header className="page-head">
@@ -186,25 +200,36 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
           </div>
         </aside>
 
-        <div className="chat-full">
-          <div className="chat-log" ref={listRef}>
-            {log.length === 0 && <div className="msg"><div className="txt muted">Noch nichts gefragt.</div></div>}
-            {log.map((m) => (
-              <div key={m.id} className={`msg ${m.from === 'apex' ? 'bot' : m.from === 'error' ? 'err' : ''}`}>
-                <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : 'Apex'} · {time(m.at)}</div>
-                <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} onOpenCode={setOpenCode} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
+        <div className={`chat-full${log.length === 0 ? ' chat-full--empty' : ''}`}>
+          {log.length === 0 ? (
+            <div className="chat-welcome">
+              <h2 className="chat-welcome-title">Womit kann ich dir helfen?</h2>
+              {inputBox}
+              {(conversations ?? []).length > 0 && (
+                <div className="chat-recent">
+                  <div className="label">Zuletzt</div>
+                  {(conversations ?? []).slice(0, 3).map((c) => (
+                    <button key={c.id} type="button" className="chat-recent-item" onClick={() => loadConversation(c.id)}>
+                      <span className="title">{c.title || 'Neues Gespräch'}</span>
+                      <span className="mono muted">{day(c.createdAt)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="chat-log" ref={listRef}>
+                {log.map((m) => (
+                  <div key={m.id} className={`msg ${m.from === 'apex' ? 'bot' : m.from === 'error' ? 'err' : ''}`}>
+                    <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : 'Apex'} · {time(m.at)}</div>
+                    <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} onOpenCode={setOpenCode} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <form className="input" onSubmit={submit}>
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Frag Apex … oder /neu" disabled={busy} autoFocus />
-            {busy ? (
-              <button type="button" onClick={stop} aria-label="Stoppen">■</button>
-            ) : (
-              <button type="submit" aria-label="Senden">➜</button>
-            )}
-          </form>
-      <ChatControls settings={settings} onOpenSettings={onOpenSettings} />
+              {inputBox}
+            </>
+          )}
         </div>
         {openCode && <CodeAside docked block={openCode} onClose={() => setOpenCode(null)} />}
       </div>

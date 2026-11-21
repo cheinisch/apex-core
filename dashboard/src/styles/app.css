@@ -460,3 +460,21 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .chat-group-empty, .chat-group-more { font-size: 12px; padding: 4px 10px; text-align: left; background: none; border: none; opacity: 0.6; color: inherit; }
 .chat-menu-sep { font-size: 11px; padding: 6px 10px 2px; opacity: 0.6; }
 .menu button.on { color: var(--cyan); }
+
+/* Leerer Chat: zentrierte Begrüßung mit Eingabefeld, wie im Startbildschirm */
+.chat-full--empty { justify-content: center; }
+.chat-welcome { display: flex; flex-direction: column; align-items: center; gap: 22px; width: 100%; }
+.chat-full--empty { background: radial-gradient(ellipse at 50% 35%, #0f1d33 0%, transparent 70%); }
+.chat-welcome-title { font-size: 26px; font-weight: 300; color: #ffffff; margin: 0; }
+.chat-box { width: 100%; max-width: 680px; border: 1px solid rgba(79, 214, 255, 0.3); border-radius: 16px; background: #0d131c; padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px; }
+.chat-full:not(.chat-full--empty) .chat-box { margin-top: 18px; }
+.chat-box-form { display: flex; align-items: center; gap: 10px; }
+.chat-box-form input { flex: 1; background: none; border: none; outline: none; color: var(--text); font: inherit; font-size: 15px; padding: 6px 0; }
+.chat-box-form input::placeholder { color: var(--muted); }
+.chat-box-form input:disabled { opacity: 0.5; }
+.chat-box-form button { color: var(--cyan); font-size: 16px; }
+.chat-box .chat-controls { justify-content: flex-end; }
+.chat-recent { width: 100%; max-width: 680px; display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+.chat-recent .label { margin-bottom: 4px; }
+.chat-recent-item { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; text-align: left; color: #e6eef6; }
+.chat-recent-item:hover { background: rgba(79, 214, 255, 0.06); }
