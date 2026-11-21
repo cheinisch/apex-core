@@ -1,7 +1,7 @@
 import { Orb } from '../components/Orb';
 import { Chat } from '../components/Chat';
 import { Agenda } from '../components/Agenda';
-import { Clock, greeting } from '../components/Clock';
+import { Clock } from '../components/Clock';
 import { SystemStrip } from '../components/SystemStrip';
 import type { Agent, CoreState, SystemInfo, Task, Warnings, Weather } from '../lib/types';
 
@@ -29,7 +29,6 @@ export function Overview({ state, setState, agents, tasks, system, weather, warn
         <Orb state={state} />
         <div className="state">
           <div className="s">{LABEL[state]}</div>
-          <div className="g">{greeting()}</div>
         </div>
       </div>
       <Chat onState={setState} onOpenSettings={onOpenSettings} />

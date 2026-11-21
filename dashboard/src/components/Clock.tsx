@@ -41,13 +41,3 @@ export function Clock({ weather, warnings }: { weather: Weather | null; warnings
     </div>
   );
 }
-
-export function greeting(d = new Date()) {
-  const h = d.getHours();
-  if (h < 5) return 'Gute Nacht.';
-  if (h < 11) return 'Guten Morgen.';
-  if (h < 14) return 'Guten Tag.';
-  if (h < 18) return 'Schönen Nachmittag.';
-  if (h < 22) return 'Guten Abend.';
-  return 'Gute Nacht.';
-}
