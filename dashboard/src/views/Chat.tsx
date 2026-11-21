@@ -24,6 +24,13 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [query, setQuery] = useState('');
+  // Auf schmalen Bildschirmen startet die Seitenleiste eingeklappt und schließt nach der Auswahl.
+  const narrow = () => window.matchMedia('(max-width: 1050px)').matches;
+  const [sidebarOpen, setSidebarOpen] = useState(() => !narrow());
+  const pick = (id: string) => {
+    void loadConversation(id);
+    if (narrow()) setSidebarOpen(false);
+  };
 
   useEffect(() => { api.projects().then(setProjects); }, []);
 
@@ -61,7 +68,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
           }}
         />
       ) : (
-        <button className="chat-history-open" onClick={() => loadConversation(c.id)}>
+        <button className="chat-history-open" onClick={() => pick(c.id)}>
           <span className="title">{c.title || 'Neues Gespräch'}</span>
           <span className="mono muted">{day(c.createdAt)}</span>
         </button>
@@ -183,11 +190,16 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
 
   return (
     <div className="page chat-page">
-      <header className="page-head">
-        <div className="label">Gespräch</div>
-        <h1>Chat</h1>
+      <header className="page-head chat-head">
+        <div>
+          <div className="label">Gespräch</div>
+          <h1>Chat</h1>
+        </div>
+        <button type="button" className="chat-toggle" onClick={() => setSidebarOpen((o) => !o)} aria-expanded={sidebarOpen}>
+          {sidebarOpen ? 'Chats ausblenden' : 'Chats'}
+        </button>
       </header>
-      <div className="chat-shell">
+      <div className={`chat-shell${sidebarOpen ? '' : ' chat-shell--closed'}`}>
         <aside className="chat-sidebar">
           <div className="chat-sidebar-brand">Apex</div>
           <label className="chat-search">
@@ -220,7 +232,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
                 <div className="chat-recent">
                   <div className="label">Zuletzt</div>
                   {(conversations ?? []).slice(0, 3).map((c) => (
-                    <button key={c.id} type="button" className="chat-recent-item" onClick={() => loadConversation(c.id)}>
+                    <button key={c.id} type="button" className="chat-recent-item" onClick={() => pick(c.id)}>
                       <span className="title">{c.title || 'Neues Gespräch'}</span>
                       <span className="mono muted">{day(c.createdAt)}</span>
                     </button>

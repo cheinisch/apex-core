@@ -492,3 +492,9 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .chat-history-item { font-size: 13px; }
 .chat-sidebar-foot { margin-top: auto; padding: 12px 10px; text-align: left; font-size: 13px; color: var(--muted); border-top: 1px solid rgba(79, 214, 255, 0.12); }
 .chat-sidebar-foot:hover { color: var(--text); }
+
+/* Chat-Kopf mit Schalter für die Seitenleiste */
+.chat-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.chat-toggle { font-size: 12px; letter-spacing: 0.06em; color: var(--cyan-soft); padding: 7px 12px; border-radius: 16px; border: 1px solid rgba(79, 214, 255, 0.25); white-space: nowrap; }
+.chat-toggle:hover { background: rgba(79, 214, 255, 0.08); }
+.chat-shell--closed .chat-sidebar { display: none; }
