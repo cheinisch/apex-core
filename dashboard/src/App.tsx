@@ -9,10 +9,11 @@ import { Mail } from './views/Mail';
 import { Memory } from './views/Memory';
 import { System } from './views/System';
 import { Settings } from './views/Settings';
+import { Login } from './views/Login';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import { useSettings } from './lib/settings';
-import type { CoreState, Warnings, Weather } from './lib/types';
+import type { AuthStatus, CoreState, Warnings, Weather } from './lib/types';
 
 const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'mail', 'memory', 'system', 'settings'];
 const fromPath = (): View => {
@@ -55,10 +56,28 @@ export default function App() {
     return () => removeEventListener('popstate', on);
   }, []);
 
+  // Anmeldung: ohne gültige Sitzung (oder ohne eingerichtetes Konto) nur das Anmeldefenster zeigen.
+  const [auth, setAuth] = useState<'checking' | 'ok' | 'setup' | 'login'>('checking');
+  useEffect(() => {
+    const resolve = () =>
+      api.authStatus()
+        .then((s: AuthStatus) => setAuth(s.authenticated ? 'ok' : s.configured ? 'login' : 'setup'))
+        .catch(() => setAuth('login'));
+    void resolve();
+    const lost = () => void resolve();
+    addEventListener('apex:auth-required', lost);
+    return () => removeEventListener('apex:auth-required', lost);
+  }, []);
+
   const go = (v: View) => {
     if (location.pathname !== `/${v}`) history.pushState(null, '', `/${v}`);
     setView(v);
   };
+
+  if (auth !== 'ok') {
+    if (auth === 'checking') return null;
+    return <Login mode={auth} onDone={() => location.reload()} />;
+  }
 
   return (
     <div className="app">

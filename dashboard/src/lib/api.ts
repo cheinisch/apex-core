@@ -1,4 +1,7 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo } from './types';
+
+// Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
+const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
 import type { OllamaModel, OllamaState } from './ollama';
 import * as mock from './mock';
 
@@ -19,6 +22,7 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
   if (FORCE_MOCK) return fallback();
   try {
     const res = await fetch(`${BASE}${path}`, { headers: { Accept: 'application/json' } });
+    if (res.status === 401) window.dispatchEvent(new Event('apex:auth-required'));
     if (!res.ok) throw new Error(String(res.status));
     online = true;
     return (await res.json()) as T;
@@ -72,6 +76,7 @@ async function coreJson<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
   });
+  if (res.status === 401 && !PUBLIC_AUTH.some((p) => path.startsWith(p))) window.dispatchEvent(new Event('apex:auth-required'));
   const body = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) throw new Error(body.error ?? `Fehler ${res.status}`);
   return body as T;
@@ -99,6 +104,16 @@ export const api = {
   /** Verbindung zu Vane prüfen (über den Core); wirft mit der Fehlermeldung, wenn nicht erreichbar. */
   vaneStatus: () => coreJson<VaneStatus>('/vane/status'),
   networkInterfaces: () => coreJson<NetworkInterfaces>('/network/interfaces'),
+  authStatus: () => coreJson<AuthStatus>('/auth/status'),
+  authSetup: (username: string, password: string) =>
+    coreJson<{ username: string }>('/auth/setup', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  authLogin: (username: string, password: string) =>
+    coreJson<{ username: string }>('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  authLogout: () => coreJson<void>('/auth/logout', { method: 'POST' }),
+  authAccount: () => coreJson<AccountInfo>('/auth/account'),
+  authUpdateAccount: (body: { username?: string; email?: string; currentPassword: string; newPassword?: string }) =>
+    coreJson<{ username: string; email: string | null }>('/auth/account', { method: 'PATCH', body: JSON.stringify(body) }),
+  authRevokeSession: (id: string) => coreJson<void>(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** Telegram-Status (ohne Token); ohne Core gilt „nicht verbunden“. */
   telegramStatus: () => get<TelegramStatus>('/telegram/status', () => mock.telegram),
   telegramConnect: (token: string, chatId: string) =>

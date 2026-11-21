@@ -41,6 +41,9 @@ services:
     environment:
       APEX_DB_PATH: /data/apex.db
       APEX_SECRET_KEY: ${APEX_SECRET_KEY:-}
+      # Anmeldung: Konto beim ersten Start anlegen (danach wirkungslos, Passwort wird nur gehasht gespeichert)
+      APEX_ADMIN_USER: ${APEX_ADMIN_USER:-}
+      APEX_ADMIN_PASSWORD: ${APEX_ADMIN_PASSWORD:-}
       # Interner Python-Tools-Dienst (Wetter etc.) – kein öffentlicher Zugriff nötig
       APEX_TOOLS_URL: http://apex-tools:8081
       # Ollama-Adresse, falls nicht über das Dashboard gesetzt (Einstellungen haben Vorrang)

@@ -3,6 +3,7 @@ import { useChat } from '../lib/useChat';
 import { Markdown, type CodeBlockData } from '../lib/markdown';
 import { CodeAside } from './CodeAside';
 import { ChatControls } from './ChatControls';
+import { DictateButton } from './DictateButton';
 import type { CoreState } from '../lib/types';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -34,6 +35,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
       </div>
       <form className="input" onSubmit={submit}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Frag Apex … oder /neu" disabled={busy} />
+        <DictateButton />
         {busy ? (
           <button type="button" onClick={stop} aria-label="Stoppen">■</button>
         ) : (

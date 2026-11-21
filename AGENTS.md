@@ -159,6 +159,10 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | DELETE  | `/mail`                          | `204`; entfernt die Zugangsdaten |
 | GET     | `/mail/messages?folder=&limit=`  | `MailSummary[]` (neueste zuerst; Standard INBOX, Limit 20, max. 50); 400 ohne Verbindung, 502 sonst |
 | GET     | `/mail/messages/:uid?folder=`    | `MailMessage` mit Klartext (max. 8 000 Zeichen); Nachricht bleibt ungelesen |
+| GET     | `/auth/status`                   | `{configured, authenticated, username}` – ohne Anmeldung abrufbar |
+| POST    | `/auth/setup`                    | `{username, password, client?}` → 201; nur solange noch kein Konto existiert, sonst 409 |
+| POST    | `/auth/login`                    | `{username, password, client?}` → `{username, expiresAt, token?}`; `client: "app"` liefert den Token im Body, sonst Cookie; 401 bei falschen Daten, 429 nach 10 Fehlversuchen in 15 Minuten |
+| POST    | `/auth/logout`                   | `204`; beendet die aktuelle Sitzung und löscht das Cookie |
 
 Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
 
@@ -170,6 +174,14 @@ Aufgaben-Ablauf (`flow`): `{nodes: [{id, type, x, y, config}], edges: [{s, t, h}
 
 Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
 Änderungen am Vertrag beide gemeinsam anpassen.
+
+## Anmeldung
+
+- Ein Konto für die ganze Instanz (Benutzername + Passwort). Das Passwort wird mit scrypt gehasht, Zeile `auth` in `settings`. Sitzungs-Token werden nur als SHA-256 gespeichert, Zeile `authSessions`, 30 Tage gültig.
+- Ersteinrichtung über `POST /auth/setup`. Solange kein Konto existiert, sind alle Routen außer `/auth/*` und `/healthz` gesperrt. Die Einrichtung sollte direkt nach dem Start erfolgen.
+- Dashboard: Cookie `apex_session` (HttpOnly, SameSite=Strict). Wird die Sitzung ungültig, zeigt das Dashboard das Anmeldefenster (Ereignis `apex:auth-required`).
+- Android-App: `POST /auth/login` mit `client: "app"`, den Token danach in jedem Request als `Authorization: Bearer <token>` senden. Chat läuft über dieselben Routen wie im Dashboard (`/conversations`, `/conversations/:id/messages`, `/chat/:id`, `/chat/:id/stream`, `/chat/:id/stop`).
+- CLI `apex`: Token in `APEX_TOKEN` setzen, dann sendet der Terminal-Chat den Header mit.
 
 ## Datenbank
 

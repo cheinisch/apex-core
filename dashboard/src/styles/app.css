@@ -508,3 +508,28 @@ button.check { padding: 0; background: none; cursor: pointer; }
   }
   .chat-shell .chat-history { max-height: 50vh; }
 }
+
+/* Diktier-Knopf neben dem Eingabefeld */
+.dictate { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; color: var(--cyan-soft); border: 1px solid rgba(79, 214, 255, 0.25); flex: none; }
+.dictate:hover { background: rgba(79, 214, 255, 0.08); }
+.dictate.on { color: #ffffff; border-color: var(--violet); background: rgba(164, 107, 255, 0.25); }
+
+/* Anmeldung */
+.login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.login-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 14px; padding: 28px; border: 1px solid rgba(79, 214, 255, 0.18); border-radius: 16px; background: #0b0f15; }
+.login-card h1 { font-size: 24px; font-weight: 300; color: #ffffff; margin: 0 0 6px; }
+.login-field { display: flex; flex-direction: column; gap: 6px; }
+.login-field input { background: #07090d; border: 1px solid rgba(79, 214, 255, 0.2); border-radius: 8px; color: var(--text); font: inherit; font-size: 15px; padding: 10px 12px; outline: none; }
+.login-field input:focus { border-color: var(--cyan); }
+.login-error { font-size: 13px; color: #ff8fa3; }
+.login-card .btn { margin-top: 6px; }
+
+/* Konto-Einstellungen und Geräteliste */
+.account-form { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin-top: 12px; }
+.account-form .login-field input { background: #07090d; border: 1px solid rgba(79, 214, 255, 0.2); border-radius: 8px; color: var(--text); font: inherit; font-size: 14px; padding: 9px 11px; outline: none; }
+.account-form .login-field input:focus { border-color: var(--cyan); }
+.account-form .btn { align-self: flex-start; }
+.account-ok { font-size: 13px; color: var(--cyan-soft); }
+.account-sub { font-size: 14px; font-weight: 400; color: var(--muted); margin: 26px 0 8px; letter-spacing: 0.04em; }
+.account-sessions { display: flex; flex-direction: column; gap: 8px; }
+.account-session { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid rgba(79, 214, 255, 0.12); border-radius: 10px; }

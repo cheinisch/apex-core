@@ -3,6 +3,7 @@ import { useChat } from '../lib/useChat';
 import { Markdown, type CodeBlockData } from '../lib/markdown';
 import { CodeAside } from '../components/CodeAside';
 import { ChatControls } from '../components/ChatControls';
+import { DictateButton } from '../components/DictateButton';
 import type { Conversation, CoreState, Project } from '../lib/types';
 import { api } from '../lib/api';
 
@@ -178,6 +179,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
     <div className="chat-box">
       <form className="chat-box-form" onSubmit={submit}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Frag Apex … oder /neu" disabled={busy} autoFocus />
+        <DictateButton />
         {busy ? (
           <button type="button" onClick={stop} aria-label="Stoppen">■</button>
         ) : (

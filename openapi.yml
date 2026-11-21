@@ -1,0 +1,522 @@
+openapi: 3.0.3
+info:
+  title: 'Apex Core API (Android-App)'
+  version: 1.0.0
+  description: |
+    Schnittstelle des Apex-Cores für die Android-App. Die App meldet sich mit Benutzername und Passwort an,
+    bekommt einen Sitzungs-Token und sendet ihn bei jeder Anfrage als `Authorization: Bearer <token>`.
+    Die App nutzt den Chat; die übrigen Routen des Cores sind hier nicht beschrieben.
+    Zeitangaben sind ISO-8601-Zeitpunkte in UTC.
+servers:
+  - url: https://apex.example.de/api
+    description: 'Über das Dashboard-Nginx (Präfix `/api`, der Core läuft intern unter `/`)'
+security:
+  - bearerAuth: []
+tags:
+  - name: Anmeldung
+  - name: Konto
+  - name: Geräte
+  - name: Chat
+  - name: Gesprächsverlauf
+paths:
+  /auth/status:
+    get:
+      tags: [Anmeldung]
+      summary: 'Zustand der Anmeldung abfragen'
+      description: 'Ohne Anmeldung abrufbar. Zeigt, ob ein Konto existiert und ob diese Anfrage angemeldet ist.'
+      security: []
+      responses:
+        '200':
+          description: 'Zustand'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatus'
+  /auth/login:
+    post:
+      tags: [Anmeldung]
+      summary: 'Anmelden'
+      description: |
+        Mit `client: "app"` kommt der Token im Body zurück. Ohne diesen Wert (Browser) wird er als Cookie gesetzt.
+        Nach 10 Fehlversuchen in 15 Minuten ist die Anmeldung für alle gesperrt (429).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 'Angemeldet'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/setup:
+    post:
+      tags: [Anmeldung]
+      summary: 'Konto einrichten (nur wenn noch keines existiert)'
+      description: 'Ist `APEX_ADMIN_USER` und `APEX_ADMIN_PASSWORD` gesetzt, wird das Konto beim Start angelegt und dieser Aufruf ist nicht mehr nötig.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '201':
+          description: 'Konto angelegt und angemeldet'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      tags: [Anmeldung]
+      summary: 'Abmelden (diese Sitzung beenden)'
+      security: []
+      responses:
+        '204':
+          description: 'Abgemeldet'
+  /auth/account:
+    get:
+      tags: [Konto]
+      summary: 'Konto und angemeldete Geräte abrufen'
+      responses:
+        '200':
+          description: 'Konto mit Geräteliste'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Error'
+    patch:
+      tags: [Konto]
+      summary: 'Benutzername, E-Mail oder Passwort ändern'
+      description: |
+        Jede Änderung braucht das aktuelle Passwort. Wird das Passwort geändert, werden alle anderen Geräte abgemeldet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountUpdate'
+      responses:
+        '200':
+          description: 'Gespeichert'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  username:
+                    type: string
+                  email:
+                    type: string
+                    nullable: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          description: 'Aktuelles Passwort falsch oder keine Anmeldung'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /auth/sessions/{id}:
+    delete:
+      tags: [Geräte]
+      summary: 'Angemeldetes Gerät abmelden'
+      description: 'Die `id` steht in der Geräteliste aus `GET /auth/account`. Ist es das aktuelle Gerät, wird auch das Cookie gelöscht.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: 'Gerät abgemeldet'
+        '404':
+          $ref: '#/components/responses/Error'
+  /conversations:
+    get:
+      tags: [Gesprächsverlauf]
+      summary: 'Gespräche auflisten (neueste zuerst)'
+      responses:
+        '200':
+          description: 'Gespräche'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Conversation'
+    post:
+      tags: [Gesprächsverlauf]
+      summary: 'Neues Gespräch anlegen'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                projectId:
+                  type: string
+                  nullable: true
+      responses:
+        '201':
+          description: 'Angelegt'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+  /conversations/{id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    get:
+      tags: [Gesprächsverlauf]
+      summary: 'Nachrichten eines Gesprächs (älteste zuerst, höchstens 500)'
+      responses:
+        '200':
+          description: 'Nachrichten'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+        '401':
+          $ref: '#/components/responses/Error'
+  /chat/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      tags: [Chat]
+      summary: 'Nachricht senden und Antwort starten'
+      description: |
+        Die Antwort läuft im Core weiter, auch wenn die App die Verbindung schließt. Den Verlauf liest man
+        über `GET /chat/{id}/stream` (SSE) oder später über `GET /conversations/{id}/messages`.
+        Pro Gespräch läuft höchstens eine Antwort.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+      responses:
+        '202':
+          description: 'Antwort gestartet'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          description: 'Für dieses Gespräch läuft bereits eine Antwort'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /chat/{id}/stream:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    get:
+      tags: [Chat]
+      summary: 'Antwort als Server-Sent Events verfolgen'
+      description: |
+        Die erste Nachricht ist immer `snapshot` mit dem Stand. Danach kommen die Ereignisse der laufenden Antwort.
+        Mit `done` endet der Stream. Läuft gerade keine Antwort, endet er nach dem Snapshot mit `done`.
+        Zeilenformat: `event: <name>` und `data: <JSON>`.
+      responses:
+        '200':
+          description: 'Ereignisstrom (text/event-stream)'
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/StreamEvent'
+  /chat/{id}/stop:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      tags: [Chat]
+      summary: 'Laufende Antwort abbrechen'
+      description: 'Der bisherige Text wird gespeichert.'
+      responses:
+        '200':
+          description: 'Abgebrochen'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 'Token aus POST /auth/login mit client "app" oder aus POST /auth/setup.'
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: apex_session
+      description: 'Wird für das Dashboard im Browser gesetzt.'
+  parameters:
+    ConversationId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    Error:
+      description: 'Fehler'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  schemas:
+    ErrorBody:
+      type: object
+      properties:
+        error:
+          type: string
+          example: Anmeldung erforderlich
+        setup:
+          type: boolean
+          description: 'Nur bei 401, wenn noch kein Konto existiert.'
+    AuthStatus:
+      type: object
+      required: [configured, authenticated, username]
+      properties:
+        configured:
+          type: boolean
+        authenticated:
+          type: boolean
+        username:
+          type: string
+          nullable: true
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          minLength: 1
+          maxLength: 200
+        client:
+          type: string
+          enum: [app, web]
+          description: '`app` liefert den Token im Body. Ohne Angabe wird ein Cookie gesetzt.'
+    LoginResponse:
+      type: object
+      required: [username, expiresAt]
+      properties:
+        username:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        token:
+          type: string
+          description: 'Nur bei `client: "app"`. Bitte sicher speichern, er wird nicht erneut angezeigt.'
+    Account:
+      type: object
+      required: [username, email, sessions]
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+          nullable: true
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+    Session:
+      type: object
+      required: [id, client, createdAt, lastUsed, expiresAt, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        client:
+          type: string
+          enum: [app, web]
+        userAgent:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        lastUsed:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        current:
+          type: boolean
+          description: 'Ob es die Sitzung dieser Anfrage ist.'
+    AccountUpdate:
+      type: object
+      required: [currentPassword]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: '^[A-Za-z0-9._-]+$'
+        email:
+          type: string
+          description: 'Leer lassen oder `""` entfernt die Adresse.'
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 200
+    Conversation:
+      type: object
+      required: [id, title, createdAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        projectId:
+          type: string
+          nullable: true
+    Message:
+      type: object
+      required: [id, conversationId, role, content, createdAt]
+      properties:
+        id:
+          type: string
+        conversationId:
+          type: string
+        role:
+          type: string
+          enum: [system, user, assistant, error]
+        content:
+          type: string
+        model:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    ChatRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+        model:
+          type: string
+          description: 'Überschreibt das Modell aus den Einstellungen.'
+        tools:
+          type: boolean
+          default: true
+          description: '`false` schaltet die Werkzeuge für diese Antwort ab.'
+    StreamEvent:
+      description: 'Jedes Ereignis hat den Namen als `event:` und dieses JSON als `data:`.'
+      oneOf:
+        - type: object
+          title: 'snapshot'
+          required: [running, phase, text]
+          properties:
+            running:
+              type: boolean
+            phase:
+              $ref: '#/components/schemas/Phase'
+            text:
+              type: string
+              description: 'Bisheriger Text der laufenden Antwort.'
+        - type: object
+          title: 'phase'
+          required: [type, phase]
+          properties:
+            type:
+              type: string
+              enum: [phase]
+            phase:
+              $ref: '#/components/schemas/Phase'
+        - type: object
+          title: 'token'
+          required: [type, text]
+          properties:
+            type:
+              type: string
+              enum: [token]
+            text:
+              type: string
+              description: 'Neuer Textabschnitt.'
+        - type: object
+          title: 'tool'
+          required: [type, names]
+          properties:
+            type:
+              type: string
+              enum: [tool]
+            names:
+              type: string
+              description: 'Aufgerufene Werkzeuge, kommagetrennt.'
+        - type: object
+          title: 'notice'
+          required: [type, message]
+          properties:
+            type:
+              type: string
+              enum: [notice]
+            message:
+              type: string
+        - type: object
+          title: 'error'
+          required: [type, message]
+          properties:
+            type:
+              type: string
+              enum: [error]
+            message:
+              type: string
+        - type: object
+          title: 'done'
+          required: [type]
+          properties:
+            type:
+              type: string
+              enum: [done]
+    Phase:
+      type: string
+      enum: [idle, sending, thinking, answering, tools]

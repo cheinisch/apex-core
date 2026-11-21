@@ -184,6 +184,28 @@ export interface Warnings {
 }
 
 /** Telegram-Anbindung ohne Token (der bleibt im Core). */
+export interface SessionInfo {
+  id: string;
+  client: 'web' | 'app';
+  userAgent: string | null;
+  createdAt: string;
+  lastUsed: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface AccountInfo {
+  username: string;
+  email: string | null;
+  sessions: SessionInfo[];
+}
+
+export interface AuthStatus {
+  configured: boolean;
+  authenticated: boolean;
+  username: string | null;
+}
+
 export interface NetworkInterfaces {
   interfaces: { name: string; ip: string }[];
   selected: string | null;

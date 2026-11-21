@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useDictatedText } from './dictation';
 import { api } from './api';
 import { useSettings } from './settings';
 import { refreshModelStatus, setModelPhase } from './modelStatus';
@@ -178,6 +179,7 @@ export function useChat(onState?: (s: CoreState) => void) {
   const currentId = useSyncExternalStore(subscribe, () => conversationId);
   const convs = useSyncExternalStore(subscribe, () => conversations);
   const [text, setText] = useState('');
+  useDictatedText(setText);
 
   // Beim Einhängen: ist das Gespräch schon angehängt, nichts tun; sonst das letzte aus dem Core laden.
   // Adresse hat Vorrang (/chat/<id>, z. B. Lesezeichen), sonst das zuletzt offene Gespräch.

@@ -52,9 +52,19 @@ def cmd_shell(args):
 
 # --- Tools (über den Core, wie das Dashboard auch) ----------------------------------
 
+def _auth(headers: dict | None = None) -> dict:
+    """Header mit dem Anmelde-Token aus APEX_TOKEN (Konto-Anmeldung des Cores)."""
+    h = dict(headers or {})
+    token = os.environ.get("APEX_TOKEN", "").strip()
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    return h
+
+
 def api_get(path: str) -> dict:
     try:
-        with urllib.request.urlopen(f"{API_URL}{path}", timeout=10) as r:
+        req = urllib.request.Request(f"{API_URL}{path}", headers=_auth())
+        with urllib.request.urlopen(req, timeout=10) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="replace")
@@ -77,7 +87,7 @@ def _error_detail(e: urllib.error.HTTPError) -> str:
 
 def api_post(path: str, body: dict) -> dict:
     data = json.dumps(body).encode()
-    req = urllib.request.Request(f"{API_URL}{path}", data=data, headers={"Content-Type": "application/json"}, method="POST")
+    req = urllib.request.Request(f"{API_URL}{path}", data=data, headers=_auth({"Content-Type": "application/json"}), method="POST")
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.load(r)
@@ -88,7 +98,7 @@ def api_post(path: str, body: dict) -> dict:
 
 
 def api_delete(path: str) -> None:
-    req = urllib.request.Request(f"{API_URL}{path}", method="DELETE")
+    req = urllib.request.Request(f"{API_URL}{path}", headers=_auth(), method="DELETE")
     try:
         with urllib.request.urlopen(req, timeout=10):
             pass
@@ -141,7 +151,7 @@ def cmd_warnings(args):
 
 def stream_chat(conv_id: str, on_event) -> None:
     """Liest den SSE-Stream einer Antwort (`/chat/:id/stream`) bis `done`."""
-    with urllib.request.urlopen(f"{API_URL}/chat/{conv_id}/stream", timeout=600) as r:
+    with urllib.request.urlopen(urllib.request.Request(f"{API_URL}/chat/{conv_id}/stream", headers=_auth()), timeout=600) as r:
         name, data = "message", ""
         for raw in r:
             line = raw.decode().rstrip("\r\n")

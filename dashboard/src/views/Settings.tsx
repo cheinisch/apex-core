@@ -9,6 +9,7 @@ import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { NextcloudSettingsModal } from '../components/NextcloudSettingsModal';
 import { RoutingSettingsModal, GeocoderSettingsModal } from '../components/RoutingSettingsModal';
 import { MailSettingsModal } from '../components/MailSettingsModal';
+import { AccountSection } from '../components/AccountSection';
 import { saveSettings, useSettings, useSettingsHydrated, type Settings } from '../lib/settings';
 
 /** Alle IANA-Zeitzonen des Browsers; fällt auf eine kurze Liste zurück, falls die Browser-Funktion fehlt. */
@@ -276,6 +277,10 @@ export function Settings() {
           <textarea id="sys-prompt" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onBlur={() => saveSettings({ systemPrompt: prompt })} />
           <div className="hint">Wird jedem Gespräch vorangestellt. Gespeichert beim Verlassen des Feldes.</div>
         </div>
+      </section>
+
+      <section className="narrow">
+        <AccountSection />
       </section>
 
       <section className="narrow">
