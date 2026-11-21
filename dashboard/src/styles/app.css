@@ -478,3 +478,17 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .chat-recent .label { margin-bottom: 4px; }
 .chat-recent-item { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; text-align: left; color: #e6eef6; }
 .chat-recent-item:hover { background: rgba(79, 214, 255, 0.06); }
+
+/* Chat-Menü im Stil der Claude-Seitenleiste: Suche, Neu, Gruppen, Fuß */
+.chat-sidebar { width: 240px; gap: 6px; padding-right: 4px; }
+.chat-sidebar-brand { font-size: 13px; letter-spacing: 0.22em; color: #5d7187; padding: 4px 10px 10px; text-transform: uppercase; }
+.chat-search { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--muted); font-size: 14px; }
+.chat-search input { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--text); font: inherit; font-size: 14px; }
+.chat-search input::placeholder { color: var(--muted); }
+.chat-new-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.07); text-align: left; }
+.chat-new-row:hover { background: rgba(79, 214, 255, 0.1); }
+.chat-new-row span { font-size: 18px; color: var(--cyan); }
+.chat-history { margin-top: 10px; }
+.chat-history-item { font-size: 13px; }
+.chat-sidebar-foot { margin-top: auto; padding: 12px 10px; text-align: left; font-size: 13px; color: var(--muted); border-top: 1px solid rgba(79, 214, 255, 0.12); }
+.chat-sidebar-foot:hover { color: var(--text); }

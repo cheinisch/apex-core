@@ -23,6 +23,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [query, setQuery] = useState('');
 
   useEffect(() => { api.projects().then(setProjects); }, []);
 
@@ -38,9 +39,11 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
   }
 
   const knownProjects = new Set(projects.map((p) => p.id));
+  const q = query.trim().toLocaleLowerCase('de-DE');
   const chatsIn = (key: string): Conversation[] =>
     (conversations ?? []).filter((c) =>
-      key === NONE ? !c.projectId || !knownProjects.has(c.projectId) : c.projectId === key,
+      (key === NONE ? !c.projectId || !knownProjects.has(c.projectId) : c.projectId === key) &&
+      (!q || (c.title || 'Neues Gespräch').toLocaleLowerCase('de-DE').includes(q)),
     );
 
   const renderItem = (c: Conversation) => (
@@ -186,7 +189,14 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
       </header>
       <div className="chat-shell">
         <aside className="chat-sidebar">
-          <button className="btn chat-new" onClick={startNew}>+ Neues Gespräch</button>
+          <div className="chat-sidebar-brand">Apex</div>
+          <label className="chat-search">
+            <span aria-hidden="true">⌕</span>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Suchen" aria-label="Gespräche suchen" />
+          </label>
+          <button type="button" className="chat-new-row" onClick={startNew}>
+            <span aria-hidden="true">+</span> Neu
+          </button>
           <div className="chat-history">
             {conversations === null && <div className="empty">Lädt …</div>}
             {conversations && (
@@ -198,6 +208,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
               </>
             )}
           </div>
+          <button type="button" className="chat-sidebar-foot" onClick={onOpenSettings}>Einstellungen</button>
         </aside>
 
         <div className={`chat-full${log.length === 0 ? ' chat-full--empty' : ''}`}>
