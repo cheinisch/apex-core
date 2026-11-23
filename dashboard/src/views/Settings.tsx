@@ -242,7 +242,7 @@ export function Settings() {
 
         <div className="field settings-summary">
           <div className="grow">
-            <div className="label">Nextcloud (Termine &amp; Aufgaben)</div>
+            <div className="label">Nextcloud (Termine, Aufgaben &amp; Notizen)</div>
             <div className={`status small ${nc.configured ? 'ok' : ''}`}>
               {nc.configured ? `Verbunden als ${nc.username} · ${nc.url}` : 'noch nicht gesetzt'}
             </div>

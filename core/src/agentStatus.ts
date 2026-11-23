@@ -38,7 +38,7 @@ const DEFS: { id: AgentId; name: string; role: string }[] = [
   { id: 'warnings', name: 'Warnungen', role: 'DWD-Wetterwarnungen und Bevölkerungsschutz (MoWaS/NINA)' },
   { id: 'stocks', name: 'Aktien', role: 'Aktienkurse (Stooq)' },
   { id: 'news', name: 'Nachrichten', role: 'Meldungen aus RSS- und Atom-Feeds' },
-  { id: 'calendar', name: 'Termine & Aufgaben', role: 'Nextcloud-Termine und -Aufgaben abrufen, anlegen und erledigen' },
+  { id: 'calendar', name: 'Termine, Aufgaben & Notizen', role: 'Nextcloud-Termine, -Aufgaben und -Notizen abrufen, anlegen, ergänzen und erledigen' },
   { id: 'route', name: 'Routen', role: 'Strecke und Fahrzeit mit dem Auto zwischen zwei Orten (OSRM)' },
   { id: 'memory', name: 'Gedächtnis', role: 'Prüft Gespräche auf Wichtiges und speichert es in der Wissen-Ansicht' },
 ];

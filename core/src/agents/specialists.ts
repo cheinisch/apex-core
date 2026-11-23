@@ -1,15 +1,15 @@
-import { chatStream, ollamaUrl, type ChatMessage, type ToolDef } from '../ollama.js';
+import { ollamaUrl, type ToolDef } from '../ollama.js';
 import { toolsPost } from '../tools.js';
 import { agentModel, beginRun, type AgentId } from '../agentStatus.js';
 import { readSettings } from '../settingsStore.js';
-import { CALENDAR_TOOLS, runCalendarTool } from '../calendarTools.js';
+import { nextcloudConfig } from '../nextcloud.js';
 import { appTimezone } from '../timezone.js';
 
 /**
  * Fachagenten. Wetter (inklusive Himmel: Nordlicht, Astronomie, Raketenstarts), Warnungen, Aktien, Nachrichten und
  * Routen laufen in Python (`tools/app/specialists.py`, `tools/app/route_agent.py`); der Core reicht nur Ollama-Adresse,
- * Modell, Zeitzone und Einstellungen durch. Nur der Termin- und Aufgaben-Agent läuft noch in Node (er braucht die
- * Nextcloud-Zugangsdaten aus dem Core) und ist noch zu migrieren.
+ * Modell, Zeitzone und Einstellungen durch. Der Agent für Termine, Aufgaben und Notizen (`calendar`) läuft ebenfalls in
+ * Python (`tools/app/calendar_agent.py`); der Core gibt ihm nur pro Anfrage die Nextcloud-Zugangsdaten mit.
  */
 
 export const SPECIALIST_IDS = ['weather', 'warnings', 'stocks', 'news', 'calendar', 'route'] as const;
@@ -27,7 +27,7 @@ const DESCRIPTIONS: Record<SpecialistId, string> = {
   stocks: 'Aktienkurse abrufen (z. B. AAPL oder SAP.DE). Nur aufrufen, wenn der Nutzer nach einem Kurs fragt.',
   news: 'Aktuelle Nachrichten aus RSS-Feeds, optional nach Stichwort. Nur aufrufen, wenn der Nutzer nach Nachrichten fragt.',
   calendar:
-    'Termine und Aufgaben in Nextcloud abrufen, anlegen oder erledigen. Nur aufrufen, wenn der Nutzer ausdrücklich nach Terminen oder Aufgaben fragt oder etwas davon anlegen will.',
+    'Termine, Aufgaben und Notizen in Nextcloud: abrufen, anlegen, Aufgaben erledigen, Notizen suchen, lesen, neu anlegen oder um Text ergänzen. Nur aufrufen, wenn der Nutzer ausdrücklich nach Terminen, Aufgaben oder Notizen fragt oder etwas davon anlegen will.',
   route:
     'Strecke und Fahrzeit zwischen zwei Orten berechnen (Profil laut Einstellungen). Nur aufrufen, wenn der Nutzer nach einer Route, Entfernung oder Fahrzeit fragt.',
 };
@@ -98,53 +98,12 @@ export async function runRouteAgentInPython(question: string, origin?: { lat: nu
   });
 }
 
-const MAX_ROUNDS = 4;
-
-/** Aktuelles Datum und Uhrzeit in der eingestellten Zeitzone, damit relative Angaben wie „morgen“ stimmen. */
-function nowContext(): string {
-  const tz = appTimezone();
-  const now = new Date().toLocaleString('de-DE', { timeZone: tz, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `Jetzt ist es ${now} (Zeitzone ${tz}). Zeitangaben in Werkzeugaufrufen gelten in dieser Zeitzone.`;
-}
-
-const CALENDAR_SYSTEM = [
-  'Du bist der Termin- und Aufgaben-Agent von Apex (Nextcloud).',
-  'Nutze für Termine und Aufgaben immer die Werkzeuge, erfinde keine Einträge.',
-  'Lege nur an oder erledige, was der Nutzer ausdrücklich verlangt. Fehlen Titel oder Zeit, frage nach, statt zu raten.',
-  'Antworte auf Deutsch, kurz: Bei Terminen Titel, Datum und Uhrzeit, bei Aufgaben Titel und Fälligkeit. Bei Angelegtem nenne, was genau angelegt wurde.',
-].join(' ');
-
-/** Noch in Node: Termin- und Aufgaben-Agent (Nextcloud-Zugangsdaten liegen im Core). Migrationsbedarf. */
-async function runCalendarAgent(question: string): Promise<SpecialistResult> {
-  const base = ollamaUrl();
-  const model = agentModel('calendar');
-  if (!base) throw new Error('Keine Ollama-Adresse hinterlegt');
-  if (!model) throw new Error('Kein Modell gewählt');
-
-  const tools: ToolDef[] = CALENDAR_TOOLS;
-  const messages: ChatMessage[] = [
-    { role: 'system', content: `${CALENDAR_SYSTEM} ${nowContext()}` },
-    { role: 'user', content: question },
-  ];
-
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const res = await chatStream(base, {
-      model,
-      messages,
-      tools,
-      think: false,
-      signal: AbortSignal.timeout(180000),
-      onToken: () => {},
-    });
-    if (!res.toolCalls?.length) return { answer: res.text.trim(), model };
-
-    messages.push({ role: 'assistant', content: res.text ?? '', tool_calls: res.toolCalls });
-    for (const call of res.toolCalls) {
-      const out = await runCalendarTool(call.function.name, call.function.arguments);
-      messages.push({ role: 'tool', content: out ?? JSON.stringify({ error: `unbekanntes Werkzeug "${call.function.name}"` }) });
-    }
-  }
-  throw new Error('Zu viele Werkzeugaufrufe in Folge');
+/** Agent für Termine, Aufgaben und Notizen im Tools-Dienst; die Nextcloud-Zugangsdaten gehen nur mit dieser Anfrage mit. */
+async function runCalendarAgentInPython(question: string): Promise<SpecialistResult> {
+  const cfg = nextcloudConfig();
+  if (!cfg) throw new Error('Nextcloud ist nicht verbunden – bitte in den Einstellungen unter Dienste eintragen.');
+  const { geocoder_provider, geocoder_url, ...common } = baseBody('calendar', question);
+  return toolsPost<SpecialistResult>('/agents/calendar', { ...common, cfg });
 }
 
 /** Führt einen Fachagenten aus und meldet den Lauf für die Agenten-Ansicht an. */
@@ -152,7 +111,7 @@ export async function runSpecialistAgent(id: SpecialistId, question: string): Pr
   const done = beginRun(id, question);
   try {
     const out =
-      id === 'route' ? await runRouteAgentInPython(question) : id === 'calendar' ? await runCalendarAgent(question) : await runPythonAgent(id, question);
+      id === 'route' ? await runRouteAgentInPython(question) : id === 'calendar' ? await runCalendarAgentInPython(question) : await runPythonAgent(id, question);
     done();
     return out;
   } catch (e) {

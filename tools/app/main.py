@@ -26,6 +26,7 @@ from .caldav_client import (
     verify,
 )
 from .geocoding import geocode as geocode_address
+from .calendar_agent import run_calendar
 from .comm_agent import run_comm
 from .mail_agent import triage as mail_triage
 from .mail_client import MailError, list_folders, list_messages, list_period, read_message
@@ -496,6 +497,26 @@ async def agent_ops(body: OpsIn) -> dict:
         )
     except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
         raise HTTPException(status_code=502, detail=f"OPS-Agent fehlgeschlagen: {exc}") from exc
+
+
+class CalendarIn(OllamaIn):
+    query: str = Field(min_length=2, max_length=2000)
+    cfg: CalCfg  # Nextcloud-Zugangsdaten, nur für diese Anfrage
+
+
+@app.post("/agents/calendar")
+async def agent_calendar(body: CalendarIn) -> dict:
+    """Agent für Termine, Aufgaben und Notizen (Nextcloud): Werkzeuge laufen direkt hier, der Core liefert nur die Zugangsdaten."""
+    try:
+        return await run_calendar(
+            body.query,
+            body.cfg.model_dump(),
+            ollama_url=body.ollama_url,
+            model=body.model,
+            timezone=body.timezone,
+        )
+    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
+        raise HTTPException(status_code=502, detail=f"Termin-Agent fehlgeschlagen: {exc}") from exc
 
 
 class CommIn(OllamaIn):

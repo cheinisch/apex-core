@@ -1,11 +1,10 @@
 import { db } from './db.js';
-import { appTimezone } from './timezone.js';
 
 /*
  * Nextcloud-Konfiguration im Core: Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen
  * Zeile `nextcloud` der Tabelle `settings`; `GET /settings` liefert sie nicht aus.
- * Die eigentliche CalDAV-Arbeit (Termine und Aufgaben) erledigt der Python-Dienst `tools/`
- * (app/caldav_client.py). Der Core reicht Zugangsdaten und Zeitzone nur durch.
+ * Die eigentliche Arbeit (Termine und Aufgaben über CalDAV, Notizen über die Notes-API) erledigt der Python-Dienst `tools/`
+ * (app/caldav_client.py, app/notes_client.py, Agent in app/calendar_agent.py). Der Core reicht die Zugangsdaten nur durch.
  */
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
@@ -14,24 +13,6 @@ export interface NextcloudConfig {
   url: string;
   username: string;
   password: string;
-}
-
-export interface NextcloudEvent {
-  uid: string;
-  title: string;
-  start: string;
-  end: string | null;
-  allDay: boolean;
-  location: string | null;
-  calendar: string;
-}
-
-export interface NextcloudTask {
-  uid: string;
-  title: string;
-  due: string | null;
-  done: boolean;
-  calendar: string;
 }
 
 export function nextcloudConfig(): NextcloudConfig | null {
@@ -63,12 +44,6 @@ export function checkNextcloudInput(url: string, username: string, password: str
   return null;
 }
 
-function requireConfig(): NextcloudConfig {
-  const cfg = nextcloudConfig();
-  if (!cfg) throw new Error('Nextcloud ist nicht verbunden');
-  return cfg;
-}
-
 /** Aufruf des Python-Dienstes; Fehlermeldungen des Dienstes werden durchgereicht. */
 async function callTools<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${TOOLS_URL}${path}`, {
@@ -85,36 +60,8 @@ async function callTools<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-const withTz = (extra: Record<string, unknown>) => ({ cfg: requireConfig(), tz: appTimezone(), ...extra });
-
 /** Prüft die Zugangsdaten am Nextcloud-Server; gibt die Kalendernamen zurück. */
 export async function verifyNextcloud(cfg: NextcloudConfig): Promise<string[]> {
   const r = await callTools<{ calendars: string[] }>('/caldav/verify', cfg);
   return r.calendars;
-}
-
-export async function listEvents(range: { from?: string; to?: string }): Promise<{ events: NextcloudEvent[] }> {
-  return callTools('/caldav/events', withTz({ start: range.from, end: range.to }));
-}
-
-export async function createEvent(input: {
-  title: string;
-  start: string;
-  end?: string;
-  allDay?: boolean;
-  location?: string;
-}): Promise<{ created: boolean; uid: string; calendar: string; title: string; start: string }> {
-  return callTools('/caldav/events/create', withTz({ title: input.title, start: input.start, end: input.end, all_day: input.allDay === true, location: input.location }));
-}
-
-export async function listTasks(includeDone = false): Promise<{ tasks: NextcloudTask[] }> {
-  return callTools('/caldav/tasks', withTz({ include_done: includeDone }));
-}
-
-export async function createTask(input: { title: string; due?: string }): Promise<{ created: boolean; uid: string; calendar: string; title: string }> {
-  return callTools('/caldav/tasks/create', withTz({ title: input.title, due: input.due }));
-}
-
-export async function completeTask(uid: string): Promise<{ completed: NextcloudTask }> {
-  return callTools('/caldav/tasks/complete', withTz({ uid }));
 }

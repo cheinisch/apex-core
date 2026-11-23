@@ -28,8 +28,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings, projects, notifications; tasks nur noch Altbestand)
   src/routes/tasks.ts Aufgabenplaner: reiner Proxy auf `tools/` (`/planner`), einmaliger Import aus der alten Tabelle `tasks`
   src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
-  src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Weiterleitung an `tools/` (`/caldav/*`)
-  src/calendarTools.ts Werkzeuge des Termin- und Aufgaben-Agenten (list_events, create_event, list_tasks, create_task, complete_task)
+  src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Prüfung der Zugangsdaten über `tools/` (`/caldav/verify`)
   src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
   src/memoryAgent.ts  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
@@ -43,7 +42,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt
   src/telegramInbox.ts Telegram-Eingang (Long-Polling, nur konfigurierter Chat): Routenfragen werden vorgemerkt, der Bot fragt nach dem Standort; der Standort gilt nur für diese Anfrage und wird nie gespeichert oder protokolliert
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
-  src/agents/specialists.ts Reicht die Fachagenten Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten (`/agents/<id>`) und Routen (`/agents/route`) an `tools/` durch; nur der Termine/Aufgaben-Agent läuft noch in Node. Chat-Werkzeuge `ask_<id>_agent`
+  src/agents/specialists.ts Reicht die Fachagenten Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten (`/agents/<id>`), Routen (`/agents/route`) sowie Termine, Aufgaben und Notizen (`/agents/calendar`, mit den Nextcloud-Zugangsdaten nur für diese Anfrage) an `tools/` durch. Chat-Werkzeuge `ask_<id>_agent`
   src/agents/supervisor.ts Supervisor-Anbindung: reicht Ziel, Einstellungen und – nur pro Anfrage, nie gespeichert – die Zugangsdaten für Nextcloud und Postfach an `tools/` (`/agents/supervisor`); Chat-Werkzeug `ask_supervisor`; Vorgaben des Morning Briefings (`BRIEFING_AGENTS`, `BRIEFING_STYLE`)
   src/routes/supervisor.ts Routen `/agents/supervisor` und `/agents/briefing`
   src/agents/ops.ts   OPS (Projektmanager): baut die Momentaufnahme der Projekte samt Planer-Aufgaben (`projectSnapshot()`), ruft `tools/` (`/agents/ops`), prüft und führt die vorgeschlagenen Änderungen aus (Aufgabe anlegen und dem Projekt zuordnen, Status ändern); Chat-Werkzeug `ask_ops_agent`
@@ -65,6 +64,8 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/stocks.py       Aktienkurse über Stooq-CSV (kein Key); `GET /stocks?symbol=` (US ohne Zusatz = .us, deutsche Werte z. B. SAP.DE)
   app/planner.py      Aufgabenplaner: Aufgaben als YAML unter `APEX_TASKS_DIR` (eine Datei je Aufgabe), Prüfung der Abläufe, Sortierung, Herkunft `manual`/`agent`; Routen unter `/planner/*`
   app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
+  app/notes_client.py Nextcloud Notizen über die Notes-API v1 (`/index.php/apps/notes/api/v1`): suchen, lesen, anlegen, am Ende ergänzen (mit `If-Match`); kein Löschen, kein Überschreiben
+  app/calendar_agent.py Agent für Termine, Aufgaben und Notizen (Python): Werkzeuge `list_events`, `create_event`, `list_tasks`, `create_task`, `complete_task`, `search_notes`, `read_note`, `create_note`, `append_to_note`; höchstens 5 Schreibvorgänge je Auftrag; `POST /agents/calendar` mit `{query, ollama_url, model, timezone, cfg}`
   app/routing.py      Routenplanung über OSRM (Standard öffentlicher Demo-Server, nur driving) oder Valhalla (`provider=valhalla`, Kostenmodelle auto/bicycle/pedestrian); `GET /route?from_lat=&from_lon=&to_lat=&to_lon=&provider=&routing_url=&profile=` → `{distanceKm, durationMin, profile, provider}`, 404 ohne Route
   app/route_agent.py  Routen-Agent (Python): Ollama-Schleife mit Werkzeug `get_route` (Geocoder + Routing-Anbieter aus `Services`); `POST /agents/route` mit `{query, ollama_url, model, timezone, routing_provider?, routing_url?, geocoder_provider?, geocoder_url?, profile?, origin_lat?, origin_lon?}` (Standort optional, nur für diese Anfrage) → `{answer, model}`
   app/astronomy.py    Astronomie offline mit `ephem`: Mondphase, Sonne und Dunkelheit, Planeten, Milchstraße, Meteorströme (feste Maxima ± 1 Tag); `GET /astronomy?lat=&lon=`
@@ -156,6 +157,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/agents/warnings`               | Warnungs-Agent: `{query}` → `{answer, model}`; nutzt `check_warnings` (DWD und MoWaS/NINA getrennt), läuft in Python, 502 bei Fehler |
 | POST    | `/agents/stocks`                 | Aktien-Agent: `{query}` → `{answer, model}`; nutzt `get_stock_quote` (Stooq), 502 bei Fehler |
 | POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (RSS/Atom), 502 bei Fehler |
+| POST    | `/agents/calendar`               | Termine-, Aufgaben- und Notizen-Agent (Nextcloud, Python): `{query}` → `{answer, model}`; Termine/Aufgaben über CalDAV, Notizen über die Notizen-App (suchen, lesen, anlegen, am Ende ergänzen); 502 bei Fehler oder ohne verbundene Nextcloud |
 | POST    | `/agents/route`                  | Routen-Agent: `{query}` → `{answer, model}`; läuft im Tools-Dienst (`tools/app/route_agent.py`), der Core reicht Ollama-Adresse, Modell, Zeitzone und Routing-Einstellungen mit; 502 bei Fehler |
 | POST    | `/agents/supervisor`             | Supervisor: `{goal, agents?}` → `{answer, model, steps, skipped}`; ohne `agents` plant das Modell selbst, mit `agents` laufen genau diese gleichzeitig (Standardauftrag); 400 bei fehlendem Ziel, 502 bei Fehler |
 | POST    | `/agents/briefing`               | Morning Briefing: wie `/agents/supervisor` mit festen Arbeitern und fester Gliederung, ohne Eingabe → `{answer, model, steps, skipped}`; nicht verbundene Quellen stehen in `skipped`, mit `{deliver: true}` stellt der Core das Ergebnis über die Kommunikation zu (`delivery`), 502 bei Fehler |
@@ -259,7 +261,7 @@ laufende Sitzung im Speicher.
 
 Postfach-Zugangsdaten (Server, Port, Benutzer, Passwort) liegen in der Zeile `mail` der Tabelle `settings`, AES-256-GCM verschlüsselt (`core/src/mail.ts`). Der Schlüssel kommt aus `APEX_SECRET_KEY` (in `.env`, von `docker-compose.yml` an den Core weitergereicht), nie aus der Datenbank. Ohne Schlüssel wird nichts gespeichert. Geht der Schlüssel verloren, sind die gespeicherten Zugangsdaten unbrauchbar und müssen neu eingegeben werden. Der Python-Dienst speichert nichts; er bekommt die Zugangsdaten pro Anfrage.
 
-Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Termin- und Aufgaben-Agent (`calendar`, Chat-Werkzeug `ask_calendar_agent`) nutzt die Werkzeuge aus `core/src/calendarTools.ts`; die CalDAV-Arbeit macht der Python-Dienst `tools/app/caldav_client.py` über die internen Routen `POST /caldav/verify`, `/caldav/events`, `/caldav/events/create`, `/caldav/tasks`, `/caldav/tasks/create` und `/caldav/tasks/complete` (Zugangsdaten und Zeitzone pro Anfrage, nichts gespeichert). Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.ts`). Wiederkehrende Termine erscheinen nur mit ihrem ersten Termin.
+Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Agent für Termine, Aufgaben und Notizen (`calendar`, Chat-Werkzeug `ask_calendar_agent`) läuft komplett im Python-Dienst (`tools/app/calendar_agent.py`): Termine und Aufgaben über CalDAV (`caldav_client.py`), Notizen über die REST-API der Nextcloud-App „Notizen“ (`notes_client.py`, braucht keine zusätzlichen Zugangsdaten). Der Core gibt die Zugangsdaten und die Zeitzone nur mit der jeweiligen Anfrage mit, nichts wird dort gespeichert. Notizen kann der Agent suchen, lesen, neu anlegen und am Ende ergänzen; Löschen und Überschreiben gibt es nicht. Die internen Routen `POST /caldav/*` bleiben bestehen (`/caldav/verify` prüft die Zugangsdaten). Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.ts`). Wiederkehrende Termine erscheinen nur mit ihrem ersten Termin.
 
 „Wissen über mich“ ist eine Markdown-Datei `data/profile.md` (`core/src/profileStore.ts`, Route `routes/profile.ts`), die in den Einstellungen unter „Wissen“ bearbeitet wird. Ist „Wissen über mich im Chat verwenden“ an (`settings.useProfile`, Vorgabe an), hängt `routes/chat.ts` den Inhalt, auf 6 000 Zeichen gekürzt, an den Systemprompt.
 
@@ -283,7 +285,7 @@ ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
 
 Websuche: `POST /research` (`app/vane.py`) fragt die Vane-Instanz (`APEX_VANE_URL`) und gibt `answer` und `sources` zurück. Der Core reicht das über das Werkzeug `research` durch.
 
-Feste Agenten-Pfade (`/agents/route`, `/agents/supervisor`, `/agents/ops`, `/agents/comm`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
+Feste Agenten-Pfade (`/agents/route`, `/agents/calendar`, `/agents/supervisor`, `/agents/ops`, `/agents/comm`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
 
 Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und eine passende Route im Core unter
 `core/src/routes/`, die nur durchreicht (Muster wie `weather.ts`) – der Browser spricht `tools/` nie direkt an.
@@ -425,7 +427,7 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
 - Neue Core-Routen bekommen einen eigenen Router unter `core/src/routes/`, in `core/src/index.ts` eingehängt.
 - **Alle Agenten laufen in Python** (`tools/`): Agentenschleife, Modellaufrufe und Werkzeuge. Der Core (Node) reicht nur durch
   und übergibt Ollama-Adresse, Modell, Zeitzone und Routing-Einstellungen. Neue Agenten entstehen nicht mehr in `core/src/agents/`;
-  die verbleibenden Node-Agenten (Recherche, Programmierer, Termine/Aufgaben, Gedächtnis, Orchestrator) sind Migrationsbedarf. Wetter, Warnungen, Aktien, Nachrichten, Routen, Supervisor, OPS und Comm sind bereits in Python.
+  die verbleibenden Node-Agenten (Recherche, Programmierer, Gedächtnis, Orchestrator) sind Migrationsbedarf. Wetter, Warnungen, Aktien, Nachrichten, Routen, Termine/Aufgaben/Notizen, Supervisor, OPS und Comm sind bereits in Python.
 - Neues Werkzeug/Tool: reine API-Anfragen weiterreichen reicht auch in Node/`core/src/routes/`; sobald eine
   ML-Bibliothek (Embeddings, Vektorsuche, …) gebraucht wird, gehört es nach `tools/` (Python/FastAPI), nie in den
   Node-Core gemischt. Der Browser spricht `tools/` nie direkt an, nur der Core reicht durch.
