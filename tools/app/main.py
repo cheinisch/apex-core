@@ -5,6 +5,8 @@ spätere ML-lastige Tools (Embeddings etc.) nicht nachträglich umgezogen werden
 
 Wird nur intern vom Apex-Core aufgerufen (kein öffentlicher Zugriff, kein CORS nötig)."""
 
+from typing import Any
+
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -24,9 +26,11 @@ from .caldav_client import (
     verify,
 )
 from .geocoding import geocode as geocode_address
+from .comm_agent import run_comm
 from .mail_agent import triage as mail_triage
 from .mail_client import MailError, list_folders, list_messages, list_period, read_message
 from .news import fetch_news
+from .ops_agent import run_ops
 from .planner import router as planner_router
 from .route_agent import Services, run_route_agent
 from .routing import NoRoute, fetch_route
@@ -449,6 +453,73 @@ def mail_period(body: MailPeriodIn) -> dict:
     return {"messages": _mail(list_period, body.cfg.model_dump(), body.folder, body.since, body.before, body.limit)}
 
 
+class TaskSnap(BaseModel):
+    id: str = Field(max_length=100)
+    title: str = Field(max_length=400)
+    due: str | None = Field(default=None, max_length=64)
+    done: bool = False
+    updatedAt: str | None = Field(default=None, max_length=64)
+
+
+class ProjectSnap(BaseModel):
+    """Momentaufnahme eines Projekts, vom Core pro Anfrage mitgegeben (der Agent liest nur)."""
+
+    id: str = Field(max_length=100)
+    name: str = Field(max_length=200)
+    status: str = Field(max_length=20)
+    description: str = Field(default="", max_length=2000)
+    updatedAt: str | None = Field(default=None, max_length=64)
+    tasks: list[TaskSnap] = Field(default_factory=list, max_length=100)
+
+
+class OllamaIn(BaseModel):
+    ollama_url: str = Field(max_length=300, pattern=r"^https?://")
+    model: str = Field(min_length=1, max_length=200)
+    timezone: str = Field(default="Europe/Berlin", max_length=64)
+
+
+class OpsIn(OllamaIn):
+    query: str = Field(min_length=2, max_length=2000)
+    projects: list[ProjectSnap] = Field(default_factory=list, max_length=50)
+
+
+@app.post("/agents/ops")
+async def agent_ops(body: OpsIn) -> dict:
+    """OPS-Agent (Projektmanager): beantwortet Fragen zu den Projekten; Änderungen kommen als `actions` zurück, der Core führt sie aus."""
+    try:
+        return await run_ops(
+            body.query,
+            [p.model_dump() for p in body.projects],
+            ollama_url=body.ollama_url,
+            model=body.model,
+            timezone=body.timezone,
+        )
+    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
+        raise HTTPException(status_code=502, detail=f"OPS-Agent fehlgeschlagen: {exc}") from exc
+
+
+class CommIn(OllamaIn):
+    query: str = Field(min_length=2, max_length=2000)
+    channels: dict[str, Any] = Field(default_factory=dict)  # Stand der Kanäle vom Core
+    recent: list[dict[str, Any]] = Field(default_factory=list, max_length=20)  # letzte Meldungen
+
+
+@app.post("/agents/comm")
+async def agent_comm(body: CommIn) -> dict:
+    """Comm-Agent (Kommunikation): Kanalstand und Zustellaufträge; Versand kommt als `actions` zurück, der Core stellt zu."""
+    try:
+        return await run_comm(
+            body.query,
+            body.channels,
+            body.recent,
+            ollama_url=body.ollama_url,
+            model=body.model,
+            timezone=body.timezone,
+        )
+    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
+        raise HTTPException(status_code=502, detail=f"Comm-Agent fehlgeschlagen: {exc}") from exc
+
+
 class SupervisorIn(AgentContextIn):
     goal: str = Field(min_length=2, max_length=2000)
     # Gesetzt: genau diese Arbeiter laufen gleichzeitig mit Standardauftrag (kein Planen). Fehlt: das Modell plant selbst.
@@ -458,6 +529,7 @@ class SupervisorIn(AgentContextIn):
     # Datenquellen mit Zugangsdaten; fehlt eine, steht der Arbeiter nicht zur Verfügung
     nextcloud: CalCfg | None = None
     mail: MailCfg | None = None
+    projects: list[ProjectSnap] | None = Field(default=None, max_length=50)  # Momentaufnahme der Projekte
 
 
 @app.post("/agents/supervisor")
@@ -466,6 +538,7 @@ async def agent_supervisor(body: SupervisorIn) -> dict:
     sources = Sources(
         nextcloud=body.nextcloud.model_dump() if body.nextcloud else None,
         mail=body.mail.model_dump() if body.mail else None,
+        projects=[p.model_dump() for p in body.projects] if body.projects else None,
     )
     try:
         return await run_supervisor(

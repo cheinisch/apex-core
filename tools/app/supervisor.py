@@ -33,6 +33,7 @@ from .agent_loop import AgentError, dumps, now_context, parse_args
 from .caldav_client import list_events
 from .caldav_client import list_tasks as caldav_tasks
 from .mail_client import list_messages
+from .ops_agent import digest as projects_digest
 from .specialists import Context, run_specialist
 
 MAX_PLAN_ROUNDS = 3  # Runden, in denen das Modell Arbeiter starten darf
@@ -48,6 +49,7 @@ class Sources:
 
     nextcloud: dict[str, str] | None = None
     mail: dict[str, Any] | None = None
+    projects: list[dict[str, Any]] | None = None  # Momentaufnahme der Projekte vom Core
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,13 @@ def _mail(cfg: dict[str, Any]) -> Callable[[str], Awaitable[str]]:
     return run
 
 
+def _projects(snapshot: list[dict[str, Any]], tz_name: str) -> Callable[[str], Awaitable[str]]:
+    async def run(_task: str) -> str:
+        return dumps(projects_digest(snapshot, tz_name))
+
+    return run
+
+
 def build_workers(ctx: Context, src: Sources) -> dict[str, Worker]:
     workers = {name: Worker(desc, _specialist(name, ctx), default) for name, (desc, default) in SPECIALISTS.items()}
     if src.nextcloud:
@@ -144,6 +153,12 @@ def build_workers(ctx: Context, src: Sources) -> dict[str, Worker]:
         _planner,
         "Offene Aufgaben",
     )
+    if src.projects:
+        workers["projects"] = Worker(
+            "Apex-Projekte: nur Auffälliges aus aktiven Projekten – überfällige und bald fällige Aufgaben, stockende Projekte (Rohdaten, der Auftragstext wird nicht ausgewertet).",
+            _projects(src.projects, ctx.timezone),
+            "Auffälligkeiten in den Projekten",
+        )
     if src.mail:
         workers["mail"] = Worker(
             "Postfach: ungelesene Nachrichten, nur Absender und Betreff (Rohdaten, der Auftragstext wird nicht ausgewertet).",

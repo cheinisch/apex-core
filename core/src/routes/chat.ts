@@ -16,6 +16,8 @@ import type { WeatherCardData } from '../types.js';
 import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
 import { beginRun } from '../agentStatus.js';
 import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
+import { OPS_TOOL, runOpsTool } from '../agents/ops.js';
+import { COMM_TOOL, runCommTool } from '../agents/comm.js';
 import { saveLongCode } from '../files.js';
 import { autoMemoryEnabled, reviewExchange } from '../memoryAgent.js';
 import { getProject } from '../projectStore.js';
@@ -184,7 +186,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
         result = await chatStream(base, {
           model,
           messages: convo,
-          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL] : undefined,
+          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL, OPS_TOOL, COMM_TOOL] : undefined,
           think: thinkNow ? effort : false,
           signal,
           onToken: (tok) => {
@@ -234,6 +236,8 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
           content =
             (await runSpecialistTool(call.function.name, call.function.arguments)) ??
             (await runSupervisorTool(call.function.name, call.function.arguments)) ??
+            (await runOpsTool(call.function.name, call.function.arguments)) ??
+            (await runCommTool(call.function.name, call.function.arguments)) ??
             (await runTool(call.function.name, call.function.arguments));
         }
         toolResults.push({ role: 'tool', content });

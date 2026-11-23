@@ -34,6 +34,18 @@ def dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False)
 
 
+def tool_def(name: str, description: str, properties: dict | None = None, required: list[str] | None = None) -> dict:
+    """Werkzeugbeschreibung im Format von Ollama."""
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {"type": "object", "properties": properties or {}, "required": required or []},
+        },
+    }
+
+
 def parse_args(raw) -> dict:
     if isinstance(raw, str):  # manche Modelle liefern die Argumente als JSON-Text
         try:

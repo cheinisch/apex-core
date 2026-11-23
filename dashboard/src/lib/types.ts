@@ -358,3 +358,22 @@ export interface ProfileInterviewStep {
   content: string | null;
   done: boolean;
 }
+
+/** Meldung der Kommunikation (Telegram, Web-Oberfläche, App). Siehe `core/src/comm.ts`. */
+export interface Notification {
+  id: string;
+  createdAt: string;
+  kind: string;
+  priority: 'low' | 'normal' | 'high';
+  title: string;
+  text: string;
+  channels: ('telegram' | 'web' | 'app')[];
+  telegram: 'sent' | 'failed' | 'skipped' | null;
+  error: string | null;
+  read: boolean;
+}
+
+export interface NotificationList {
+  items: Notification[];
+  unread: number;
+}

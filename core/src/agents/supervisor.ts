@@ -1,5 +1,6 @@
 import { beginRun } from '../agentStatus.js';
 import { baseBody, skyBody } from './specialists.js';
+import { projectSnapshot, type ProjectSnapshot } from './ops.js';
 import { mailConfig } from '../mail.js';
 import { nextcloudConfig } from '../nextcloud.js';
 import { readProfile } from '../profileStore.js';
@@ -35,13 +36,13 @@ export interface SupervisorResult {
 const SUPERVISOR_TIMEOUT_MS = 20 * 60 * 1000;
 
 /** Arbeiter des Morning Briefings: alles, was ohne weiteren Auftrag etwas liefern kann. */
-export const BRIEFING_AGENTS = ['warnings', 'calendar', 'planner', 'mail', 'weather', 'news'];
+export const BRIEFING_AGENTS = ['warnings', 'calendar', 'planner', 'projects', 'mail', 'weather', 'news'];
 
 export const BRIEFING_GOAL = 'Morning Briefing für heute';
 
 export const BRIEFING_STYLE = [
   'Schreibe ein Morning Briefing: eine Begrüßung mit Wochentag und Datum in einem Satz, dann kurze Abschnitte in dieser Reihenfolge:',
-  'Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Post (nur Absender und Betreff, höchstens fünf), Wetter, Nachrichten.',
+  'Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Projekte (nur Auffälliges: überfällig, bald fällig, stockend), Post (nur Absender und Betreff, höchstens fünf), Wetter, Nachrichten.',
   'Lass Abschnitte ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln, höchstens etwa 200 Wörter.',
 ].join(' ');
 
@@ -53,6 +54,8 @@ export async function runSupervisor(goal: string, opts: { agents?: string[]; sty
     const profile = s.useProfile === false ? '' : readProfile().content.trim();
     const nextcloud = nextcloudConfig();
     const mail = mailConfig();
+    // Projekte sind eine Momentaufnahme aus dem Core; ist der Planer nicht erreichbar, steht der Arbeiter einfach nicht zur Verfügung.
+    const projects: ProjectSnapshot[] = await projectSnapshot().catch(() => []);
     const out = await toolsPostLong<SupervisorResult>(
       '/agents/supervisor',
       {
@@ -64,6 +67,7 @@ export async function runSupervisor(goal: string, opts: { agents?: string[]; sty
         profile: profile || undefined,
         nextcloud: nextcloud ?? undefined,
         mail: mail ?? undefined,
+        projects: projects.length ? projects : undefined,
       },
       SUPERVISOR_TIMEOUT_MS,
     );

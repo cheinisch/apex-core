@@ -69,6 +69,20 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_project_tasks_task ON project_tasks(task_id);
 
+  CREATE TABLE IF NOT EXISTS notifications (
+    id         TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    kind       TEXT NOT NULL DEFAULT 'message',
+    priority   TEXT NOT NULL DEFAULT 'normal',
+    title      TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    channels   TEXT NOT NULL DEFAULT '[]',
+    telegram   TEXT,
+    error      TEXT,
+    read_at    TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at);
+
   CREATE TABLE IF NOT EXISTS tasks (
     id         TEXT PRIMARY KEY,
     title      TEXT NOT NULL,

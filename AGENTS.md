@@ -17,6 +17,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
   src/lib/types.ts    gemeinsame Typen (Agent, Task, TaskFlow, SystemInfo …)
   src/lib/flowBlocks.ts Bausteine des Ablauf-Editors (Katalog, Felder, Startwerte, Kreiserkennung)
+  src/components/Notifications.tsx Glocke in der Navigation: ungelesene Meldungen der Kommunikation (Kanal `web`), alle 30 s abgefragt, aufklappbar
   src/components/FlowEditor.tsx Ablauf-Editor der Aufgaben: Bausteine verschieben und verbinden (Ausgang → Eingang)
   src/lib/ollama.ts   Typen rund um Ollama (Modelle, Zustand); Zugriffe laufen über den Core
   src/lib/modelStatus.ts Zustand des Chat-Modells aus dem Core (/ollama/status), Punkt-Logik
@@ -24,7 +25,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
-  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings; tasks nur noch Altbestand)
+  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings, projects, notifications; tasks nur noch Altbestand)
   src/routes/tasks.ts Aufgabenplaner: reiner Proxy auf `tools/` (`/planner`), einmaliger Import aus der alten Tabelle `tasks`
   src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
   src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Weiterleitung an `tools/` (`/caldav/*`)
@@ -45,6 +46,11 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/agents/specialists.ts Reicht die Fachagenten Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten (`/agents/<id>`) und Routen (`/agents/route`) an `tools/` durch; nur der Termine/Aufgaben-Agent läuft noch in Node. Chat-Werkzeuge `ask_<id>_agent`
   src/agents/supervisor.ts Supervisor-Anbindung: reicht Ziel, Einstellungen und – nur pro Anfrage, nie gespeichert – die Zugangsdaten für Nextcloud und Postfach an `tools/` (`/agents/supervisor`); Chat-Werkzeug `ask_supervisor`; Vorgaben des Morning Briefings (`BRIEFING_AGENTS`, `BRIEFING_STYLE`)
   src/routes/supervisor.ts Routen `/agents/supervisor` und `/agents/briefing`
+  src/agents/ops.ts   OPS (Projektmanager): baut die Momentaufnahme der Projekte samt Planer-Aufgaben (`projectSnapshot()`), ruft `tools/` (`/agents/ops`), prüft und führt die vorgeschlagenen Änderungen aus (Aufgabe anlegen und dem Projekt zuordnen, Status ändern); Chat-Werkzeug `ask_ops_agent`
+  src/routes/ops.ts   Route `/agents/ops`
+  src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
+  src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
+  src/routes/comm.ts  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
   src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts, aurora.ts, sky.ts)
@@ -66,7 +72,9 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/warnings.py     DWD- und NINA/BBK-Warnungen zusammengeführt (für `GET /warnings` und den Warnungs-Agenten)
   app/agent_loop.py   gemeinsame Ollama-Agentenschleife der Fachagenten (Werkzeugrunden bis 4)
   app/specialists.py  Fachagenten in Python: Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten; `POST /agents/{weather,warnings,stocks,news}` mit Ollama-Adresse, Modell, Zeitzone, Standort und Schaltern der Himmelsquellen vom Core
-  app/supervisor.py   Supervisor (Python): startet Fachagenten und Datenquellen selbstständig, unabhängige gleichzeitig, und fasst die Ergebnisse zusammen; Arbeiter `weather`, `warnings`, `stocks`, `news` (Fachagenten) sowie `calendar`, `planner`, `mail` (reine Datenquellen ohne Modell); `POST /agents/supervisor`, siehe „Supervisor“
+  app/supervisor.py   Supervisor (Python): startet Fachagenten und Datenquellen selbstständig, unabhängige gleichzeitig, und fasst die Ergebnisse zusammen; Arbeiter `weather`, `warnings`, `stocks`, `news` (Fachagenten) sowie `calendar`, `planner`, `projects`, `mail` (reine Datenquellen ohne Modell); `POST /agents/supervisor`, siehe „Supervisor“
+  app/ops_agent.py    OPS (Python): Projektmanager auf einer Momentaufnahme der Projekte vom Core; Kennzahlen (Fortschritt, überfällig, Tage ohne Änderung, „stockt“ ab 14 Tagen) rechnet das Modul, nicht das Modell; Änderungen nur als Vorschläge (`actions`); `digest()` liefert dem Supervisor nur Auffälliges; `POST /agents/ops`
+  app/comm_agent.py   Comm (Python): Kommunikations-Agent auf Kanalstand und letzten Meldungen vom Core; Zustellaufträge nur als Vorschläge (`actions`, höchstens 3); `POST /agents/comm`
   app/aurora.py       Nordlicht-Lage über NOAA SWPC (kein Key): aktueller Kp (`planetary_k_index_1m`), Kp-Vorhersage 3 Tage, Sonnenwind Bz/Geschwindigkeit als Echtzeit-Frühwarnung (best effort); `GET /aurora?min_kp=` → `alert`, `reasons`
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   app/mail_client.py  Postfach per IMAP, nur lesend (SELECT readonly, BODY.PEEK): Ordner, neueste Nachrichten, Klartext (gekürzt); `POST /mail/verify`, `/mail/messages`, `/mail/message`
@@ -150,7 +158,14 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (RSS/Atom), 502 bei Fehler |
 | POST    | `/agents/route`                  | Routen-Agent: `{query}` → `{answer, model}`; läuft im Tools-Dienst (`tools/app/route_agent.py`), der Core reicht Ollama-Adresse, Modell, Zeitzone und Routing-Einstellungen mit; 502 bei Fehler |
 | POST    | `/agents/supervisor`             | Supervisor: `{goal, agents?}` → `{answer, model, steps, skipped}`; ohne `agents` plant das Modell selbst, mit `agents` laufen genau diese gleichzeitig (Standardauftrag); 400 bei fehlendem Ziel, 502 bei Fehler |
-| POST    | `/agents/briefing`               | Morning Briefing: wie `/agents/supervisor` mit festen Arbeitern und fester Gliederung, ohne Eingabe → `{answer, model, steps, skipped}`; nicht verbundene Quellen stehen in `skipped`, 502 bei Fehler |
+| POST    | `/agents/briefing`               | Morning Briefing: wie `/agents/supervisor` mit festen Arbeitern und fester Gliederung, ohne Eingabe → `{answer, model, steps, skipped}`; nicht verbundene Quellen stehen in `skipped`, mit `{deliver: true}` stellt der Core das Ergebnis über die Kommunikation zu (`delivery`), 502 bei Fehler |
+| POST    | `/agents/ops`                    | OPS (Projektmanager): `{question}` → `{answer, model, actions}`; `actions` sind die vom Agenten vorgeschlagenen und vom Core ausgeführten Änderungen (`type`: `add_task`/`set_status`, `ok`, `detail`); 400 ohne Frage, 502 bei Fehler |
+| POST    | `/agents/comm`                   | Comm (Kommunikation): `{request}` → `{answer, model, delivered}`; `delivered` sind die zugestellten Meldungen (`title`, `channels`, `telegram`, `fallback`, `error`); 400 ohne Auftrag, 502 bei Fehler |
+| GET     | `/comm/channels`                 | Kanalstand `{telegram: {connected, bot}, web: {sessions}, app: {connected, lastSeen}}`; ohne Modell |
+| POST    | `/comm/send`                     | Meldung direkt zustellen: `{title, text, priority?, channels?}` (`priority` `low`/`normal`/`high`, `channels` aus `telegram`/`web`/`app`, Vorgabe alle) → 201 mit der Meldung samt `telegram` (`sent`/`failed`/`skipped`) und `fallback`; 400 bei ungültiger Eingabe |
+| GET     | `/notifications?channel=&unread=&limit=` | `{items, unread}`, neueste zuerst; `channel=web` oder `app` zeigt nur dafür bestimmte Meldungen (Standard 30, höchstens 100); 400 bei ungültigem `channel` |
+| POST    | `/notifications/:id/read`        | `204`; markiert eine Meldung als gelesen |
+| POST    | `/notifications/read-all`        | `{updated}`; markiert alle als gelesen |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
 | GET     | `/telegram/status`               | `TelegramStatus` `{configured, chatId, botName}` – ohne Token |
 | POST    | `/telegram`                      | `{token, chatId}` → `TelegramStatus`; prüft den Token bei Telegram (`getMe`), 400 bei ungültiger Eingabe, 502 wenn Telegram scheitert |
@@ -268,7 +283,7 @@ ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
 
 Websuche: `POST /research` (`app/vane.py`) fragt die Vane-Instanz (`APEX_VANE_URL`) und gibt `answer` und `sources` zurück. Der Core reicht das über das Werkzeug `research` durch.
 
-Feste Agenten-Pfade (`/agents/route`, `/agents/supervisor`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
+Feste Agenten-Pfade (`/agents/route`, `/agents/supervisor`, `/agents/ops`, `/agents/comm`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
 
 Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und eine passende Route im Core unter
 `core/src/routes/`, die nur durchreicht (Muster wie `weather.ts`) – der Browser spricht `tools/` nie direkt an.
@@ -299,10 +314,25 @@ Der Orchestrator im Chat ruft Fachagenten nur auf ausdrückliche Frage auf, höc
 
 - **Planen** (`POST /agents/supervisor` ohne `agents`): Das Modell bekommt das Ziel und das Werkzeug `start_agent`, entscheidet selbst, welche Arbeiter es braucht, startet unabhängige gleichzeitig und sieht danach die Ergebnisse. Höchstens 3 Planungsrunden und 8 Arbeiterläufe, danach muss es antworten.
 - **Festgelegt** (`agents` gesetzt, z. B. Morning Briefing über `POST /agents/briefing`): Die Arbeiter laufen ohne Planung gleichzeitig mit ihrem Standardauftrag, das Modell fasst nur zusammen. Verlässlicher für kleine lokale Modelle. `stocks` braucht Symbole und wird hier übersprungen.
-- **Arbeiter**: Fachagenten (eigene Modellschleife) und Datenquellen ohne Modell: `calendar` (Termine heute bis übermorgen, offene Aufgaben aus Nextcloud), `planner` (offene Aufgaben), `mail` (ungelesene Nachrichten, **nur Absender, Betreff, Datum**, nie der Text). `calendar` und `mail` stehen nur zur Verfügung, wenn die Zugangsdaten gespeichert sind; sonst steht der Arbeiter in `skipped`.
+- **Arbeiter**: Fachagenten (eigene Modellschleife) und Datenquellen ohne Modell: `calendar` (Termine heute bis übermorgen, offene Aufgaben aus Nextcloud), `planner` (offene Aufgaben), `projects` (nur Auffälliges aus aktiven Projekten: überfällig, bald fällig, stockend; Momentaufnahme vom Core), `mail` (ungelesene Nachrichten, **nur Absender, Betreff, Datum**, nie der Text). `calendar` und `mail` stehen nur zur Verfügung, wenn die Zugangsdaten gespeichert sind; sonst steht der Arbeiter in `skipped`.
 - Der Supervisor **liest nur**: Er legt nichts an, erledigt nichts und verschickt nichts. Fällt eine Quelle aus oder läuft in die Zeitgrenze (150 s je Arbeiter), wird das im Ergebnis genannt; der Lauf bricht nicht ab.
 - Zugangsdaten und „Wissen über mich“ (nur wenn `settings.useProfile` an ist) gehen pro Anfrage vom Core an den Tools-Dienst und werden dort nicht gespeichert; das Modell sieht die Zugangsdaten nie.
 - Modell: `settings.agentModels.supervisor`, sonst das Chat-Modell. Im Chat nutzt der Orchestrator ihn über das Werkzeug `ask_supervisor`.
+
+## OPS und Comm
+
+Beide Agenten laufen in Python (`tools/`), der Core liefert Daten und führt aus. Sie schreiben nie selbst, sondern schlagen vor (`actions`); der Core prüft und führt aus. Das gilt auch für Aufrufe aus dem Chat (`ask_ops_agent`, `ask_comm_agent`). Beide legen nur auf ausdrücklichen Wunsch etwas an oder verschicken etwas. Modell: `settings.agentModels.ops` und `.comm`, sonst das Chat-Modell.
+
+**OPS (Projektmanager)** (`tools/app/ops_agent.py`, Core: `agents/ops.ts`): Die Projekte liegen im Core, die Aufgaben im Planer. Der Core gibt pro Anfrage eine Momentaufnahme mit (bis 50 Projekte mit Beschreibung und Aufgaben). Der Agent beantwortet Fragen zu Stand, Fortschritt, überfälligen und stockenden Projekten (aktiv, offene Aufgaben, 14 Tage ohne Änderung an Projekt oder Aufgaben) und kann zwei Änderungen vorschlagen: eine Aufgabe in einem Projekt anlegen (Herkunft `agent`, wird dem Projekt zugeordnet, nicht in abgeschlossenen Projekten) und den Status wechseln. Höchstens 5 Änderungen je Auftrag. **Löschen kann er nichts.** Der Supervisor nutzt dieselbe Momentaufnahme als Arbeiter `projects`.
+
+**Comm (Kommunikation)** (`tools/app/comm_agent.py`, Core: `comm.ts`, `agents/comm.ts`): Drei Kanäle.
+- `telegram`: Nachricht des Bots (`telegram.ts`). Hohe Priorität bekommt „‼️“ vorangestellt.
+- `web`: Meldungsliste in der Web-Oberfläche (Glocke in der Navigation).
+- `app`: dieselbe Liste, von der Android-App mit `GET /notifications?channel=app` abgerufen (Bearer-Token wie beim Chat). **Es gibt keinen Push**: Die App sieht eine Meldung erst beim nächsten Abruf. Als verbunden gilt sie, wenn eine Sitzung mit `client: "app"` existiert.
+- Jede Zustellung steht in der Tabelle `notifications` (die letzten 200). „Gelesen“ gilt für alle Kanäle zugleich.
+- Regeln im Core, nicht im Modell: Priorität `low` geht nie an Telegram; ist Telegram nicht verbunden oder schlägt der Versand fehl und die Meldung wäre sonst nirgends sichtbar, geht sie zusätzlich in die Web-Liste (`fallback`).
+- Der Planer-Scheduler (`scheduler.ts`) meldet fällige Aufgaben weiterhin direkt über Telegram und nutzt Comm noch nicht.
+- Der Telegram-Eingang (`telegramInbox.ts`) versteht weiter nur Routenfragen.
 
 ## CLI (`./apex`)
 
@@ -318,6 +348,7 @@ den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
   (`POST /conversations`), schickt jede Eingabe an `POST /chat/:id` und liest die Antwort aus dem Stream. Modell und
   Werkzeuge laufen im Core (dieselbe Logik wie im Dashboard). Strg+C bricht eine laufende Antwort ab, die CLI nimmt danach
   wieder Eingaben an. `--no-history` löscht die Unterhaltung beim Beenden.
+- `./apex ops <Frage>` / `./apex comm <Auftrag>` – OPS bzw. Comm beauftragen; `./apex channels` zeigt den Kanalstand ohne Modell; `./apex briefing --senden` stellt das Briefing zusätzlich über die Kommunikation zu.
 - `./apex briefing` / `./apex supervisor <Ziel> [--agents a,b]` – Morning Briefing bzw. ein freies Ziel über den Supervisor (kann mehrere Minuten dauern, der Core wartet bis zu 20 Minuten auf den Tools-Dienst, die CLI etwas länger).
 - `./apex tool <name> ['{"place": "Geisenheim"}']` – führt ein Werkzeug direkt über `POST /tools/:name` aus und zeigt das
   JSON-Ergebnis. So lassen sich `get_weather`, `geocode_address` und `check_warnings` ohne Modell testen.
@@ -394,7 +425,7 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
 - Neue Core-Routen bekommen einen eigenen Router unter `core/src/routes/`, in `core/src/index.ts` eingehängt.
 - **Alle Agenten laufen in Python** (`tools/`): Agentenschleife, Modellaufrufe und Werkzeuge. Der Core (Node) reicht nur durch
   und übergibt Ollama-Adresse, Modell, Zeitzone und Routing-Einstellungen. Neue Agenten entstehen nicht mehr in `core/src/agents/`;
-  die verbleibenden Node-Agenten (Recherche, Programmierer, Termine/Aufgaben, Gedächtnis, Orchestrator) sind Migrationsbedarf. Wetter, Warnungen, Aktien, Nachrichten, Routen und der Supervisor sind bereits in Python.
+  die verbleibenden Node-Agenten (Recherche, Programmierer, Termine/Aufgaben, Gedächtnis, Orchestrator) sind Migrationsbedarf. Wetter, Warnungen, Aktien, Nachrichten, Routen, Supervisor, OPS und Comm sind bereits in Python.
 - Neues Werkzeug/Tool: reine API-Anfragen weiterreichen reicht auch in Node/`core/src/routes/`; sobald eine
   ML-Bibliothek (Embeddings, Vektorsuche, …) gebraucht wird, gehört es nach `tools/` (Python/FastAPI), nie in den
   Node-Core gemischt. Der Browser spricht `tools/` nie direkt an, nur der Core reicht durch.

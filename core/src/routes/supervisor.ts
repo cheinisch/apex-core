@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { BRIEFING_AGENTS, BRIEFING_GOAL, BRIEFING_STYLE, runSupervisor } from '../agents/supervisor.js';
+import { deliver } from '../comm.js';
 
 export const supervisorRouter = Router();
 
@@ -21,10 +22,16 @@ supervisorRouter.post('/agents/supervisor', async (req, res) => {
   }
 });
 
-/** Morning Briefing: feste Quellen, feste Gliederung. Liest nur; es wird nichts geschrieben oder gesendet. */
-supervisorRouter.post('/agents/briefing', async (_req, res) => {
+/**
+ * Morning Briefing: feste Quellen, feste Gliederung. Der Supervisor liest nur. Mit `{deliver: true}` stellt der Core das
+ * Ergebnis danach über die Kommunikation zu (Telegram, Web, App); `delivery` nennt das Ergebnis des Versands.
+ */
+supervisorRouter.post('/agents/briefing', async (req, res) => {
   try {
-    res.json(await runSupervisor(BRIEFING_GOAL, { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE }));
+    const result = await runSupervisor(BRIEFING_GOAL, { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE });
+    if (req.body?.deliver !== true || !result.answer) return res.json(result);
+    const n = await deliver({ title: 'Morning Briefing', text: result.answer, kind: 'briefing' });
+    res.json({ ...result, delivery: { channels: n.channels, telegram: n.telegram, fallback: n.fallback, error: n.error } });
   } catch (e) {
     res.status(502).json({ error: (e as Error).message });
   }

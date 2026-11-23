@@ -537,3 +537,33 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .account-sub { font-size: 14px; font-weight: 400; color: var(--muted); margin: 26px 0 8px; letter-spacing: 0.04em; }
 .account-sessions { display: flex; flex-direction: column; gap: 8px; }
 .account-session { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid rgba(79, 214, 255, 0.12); border-radius: 10px; }
+
+/* Meldungen (Glocke in der Navigation) */
+.notif { position: relative; display: flex; }
+.notif > .icon {
+  position: relative; display: flex; align-items: center; padding: 7px 10px; border: 0; border-radius: 18px;
+  background: none; color: var(--muted); cursor: pointer; transition: color 0.2s;
+}
+.notif > .icon:hover { color: var(--cyan-soft); }
+.notif-badge {
+  position: absolute; top: 2px; right: 3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
+  background: var(--violet, #a46bff); color: #fff; font-size: 9px; line-height: 14px; text-align: center;
+}
+.notif-pop {
+  position: absolute; top: calc(100% + 10px); right: 0; z-index: 5; width: 320px; max-height: 60vh; overflow-y: auto;
+  border: 1px solid rgba(79, 214, 255, 0.15); border-radius: 12px; background: rgba(6, 16, 26, 0.92); backdrop-filter: blur(10px);
+}
+.notif-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; font-size: 11px; letter-spacing: 0.08em; color: var(--muted); }
+.notif-all { border: 0; background: none; color: var(--cyan-soft); font-size: 11px; cursor: pointer; }
+.notif-empty { padding: 18px 14px; font-size: 12px; }
+.notif-pop ul { list-style: none; margin: 0; padding: 0; }
+.notif-pop li button {
+  display: block; width: 100%; text-align: left; padding: 10px 14px; border: 0; border-top: 1px solid rgba(79, 214, 255, 0.08);
+  background: none; color: inherit; cursor: pointer; font: inherit;
+}
+.notif-pop li.unread button { background: rgba(79, 214, 255, 0.05); }
+.notif-pop li.unread b::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--cyan); }
+.notif-pop li.high b { color: #ffb86b; }
+.notif-pop b { display: block; font-size: 12px; font-weight: 500; }
+.notif-text { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); white-space: pre-wrap; max-height: 5.5em; overflow: hidden; }
+.notif-pop time { display: block; margin-top: 4px; }

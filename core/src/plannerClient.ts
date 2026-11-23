@@ -10,6 +10,7 @@ export interface PlannerTask {
   title: string;
   due: string | null;
   done: boolean;
+  updatedAt?: string;
 }
 
 /** Alle Planer-Aufgaben. Wirft, wenn der Tools-Dienst nicht antwortet. */
@@ -20,11 +21,11 @@ export async function plannerTasks(): Promise<PlannerTask[]> {
 }
 
 /** Legt eine Aufgabe im Planer an; die Herkunft `agent` setzt der Core fest. */
-export async function addPlannerTask(title: string): Promise<PlannerTask> {
+export async function addPlannerTask(title: string, due: string | null = null): Promise<PlannerTask> {
   const res = await fetch(`${TOOLS_URL}/planner/tasks`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, due: null, source: 'agent' }),
+    body: JSON.stringify({ title, due, source: 'agent' }),
     signal: AbortSignal.timeout(10000),
   });
   if (!res.ok) throw new Error(`Aufgabe konnte nicht angelegt werden (${res.status})`);

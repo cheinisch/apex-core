@@ -1,4 +1,5 @@
 import { api } from '../lib/api';
+import { Notifications } from './Notifications';
 
 export type View = 'dashboard' | 'chat' | 'agents' | 'tasks' | 'mail' | 'memory' | 'system' | 'profile' | 'settings';
 
@@ -29,6 +30,7 @@ export function NavBar({ view, onChange }: { view: View; onChange: (v: View) => 
         </a>
       ))}
       <i className="sep" />
+      <Notifications />
       <a
         href="/profile"
         className={`icon ${view === 'profile' ? 'on' : ''}`}

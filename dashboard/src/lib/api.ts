@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -341,6 +341,12 @@ export const api = {
 
   /** Eine Nachricht als Klartext. */
   mailMessage: (uid: number) => coreJson<MailMessage>(`/mail/messages/${uid}`),
+
+  // --- Meldungen der Kommunikation (Web-Liste; die App liest dieselbe Liste mit channel=app) ---
+
+  notifications: () => get<NotificationList>('/notifications?channel=web&limit=20', () => mock.notifications),
+  notificationRead: (id: string) => post<unknown>(`/notifications/${encodeURIComponent(id)}/read`, {}),
+  notificationsReadAll: () => post<unknown>('/notifications/read-all', {}),
 
   // --- Projekte (SQLite-Index und YAML-Beschreibung im Core) ---
 

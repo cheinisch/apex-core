@@ -246,6 +246,10 @@ def _print_supervisor(result: dict) -> None:
     ran = ", ".join(f"{s['agent']}{'' if s.get('ok') else ' (Fehler: ' + str(s.get('error')) + ')'}" for s in steps)
     skipped = ", ".join(f"{s['agent']} ({s['reason']})" for s in result.get("skipped") or [])
     print(f"\n[Supervisor] gelaufen: {ran or '-'}" + (f" | übersprungen: {skipped}" if skipped else ""), file=sys.stderr)
+    d = result.get("delivery")
+    if d:
+        tg = {"sent": "Telegram gesendet", "failed": "Telegram fehlgeschlagen", "skipped": "Telegram nicht verbunden"}.get(d.get("telegram"), "")
+        print(f"[Zustellung] Kanäle: {', '.join(d.get('channels') or [])}" + (f" | {tg}" if tg else "") + (" | Rückfall auf Web" if d.get("fallback") else ""), file=sys.stderr)
 
 
 def _supervisor_call(path: str, body: dict) -> None:
@@ -257,8 +261,44 @@ def _supervisor_call(path: str, body: dict) -> None:
         sys.exit(1)
 
 
-def cmd_briefing(_args):
-    _supervisor_call("/agents/briefing", {})
+def cmd_briefing(args):
+    _supervisor_call("/agents/briefing", {"deliver": True} if args.senden else {})
+
+
+def _agent_call(path: str, body: dict, label: str) -> dict:
+    print(f"{label} arbeitet …", file=sys.stderr)
+    try:
+        return api_post(path, body, timeout=620)
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+def cmd_ops(args):
+    r = _agent_call("/agents/ops", {"question": " ".join(args.frage)}, "OPS")
+    print(r.get("answer", "").strip() or "(keine Antwort)")
+    for a in r.get("actions") or []:
+        print(f"[{'ok' if a.get('ok') else 'abgelehnt'}] {a.get('detail')}", file=sys.stderr)
+
+
+def cmd_comm(args):
+    r = _agent_call("/agents/comm", {"request": " ".join(args.auftrag)}, "Comm")
+    print(r.get("answer", "").strip() or "(keine Antwort)")
+    for d in r.get("delivered") or []:
+        tg = {"sent": "Telegram gesendet", "failed": "Telegram fehlgeschlagen", "skipped": "Telegram nicht verbunden"}.get(d.get("telegram"), "")
+        print(f"[zugestellt] {d.get('title')} → {', '.join(d.get('channels') or [])}" + (f" | {tg}" if tg else "") + (" | Rückfall auf Web" if d.get("fallback") else ""), file=sys.stderr)
+
+
+def cmd_channels(_args):
+    try:
+        c = api_get("/comm/channels")
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+    tg, web, app = c["telegram"], c["web"], c["app"]
+    print(f"Telegram: {'verbunden (' + str(tg.get('bot')) + ')' if tg['connected'] else 'nicht verbunden'}")
+    print(f"Web:      {web['sessions']} Sitzung(en)")
+    print(f"App:      {'verbunden, zuletzt ' + str(app.get('lastSeen')) if app['connected'] else 'keine Sitzung'}")
 
 
 def cmd_supervisor(args):
@@ -321,8 +361,20 @@ def main():
     s.add_argument("json", nargs="?", help='Argumente als JSON, z. B. \'{"place": "Geisenheim"}\'')
     s.set_defaults(func=cmd_tool)
 
-    s = sub.add_parser("briefing", help="Morning Briefing: Supervisor holt Warnungen, Termine, Aufgaben, Post, Wetter, Nachrichten")
+    s = sub.add_parser("briefing", help="Morning Briefing: Supervisor holt Warnungen, Termine, Aufgaben, Projekte, Post, Wetter, Nachrichten")
+    s.add_argument("--senden", action="store_true", help="Ergebnis zusätzlich über die Kommunikation zustellen (Telegram, Web, App)")
     s.set_defaults(func=cmd_briefing)
+
+    s = sub.add_parser("ops", help="OPS, den Projektmanager, fragen oder beauftragen")
+    s.add_argument("frage", nargs="+", help="z. B. welche Projekte stocken?")
+    s.set_defaults(func=cmd_ops)
+
+    s = sub.add_parser("comm", help="Comm, den Kommunikations-Agenten, beauftragen (Meldung verschicken, Kanäle abfragen)")
+    s.add_argument("auftrag", nargs="+", help="z. B. schick mir aufs Handy: Backup ist durch")
+    s.set_defaults(func=cmd_comm)
+
+    s = sub.add_parser("channels", help="Stand der Kanäle anzeigen (Telegram, Web, App), ohne Modell")
+    s.set_defaults(func=cmd_channels)
 
     s = sub.add_parser("supervisor", help="Supervisor mit einem Ziel beauftragen; er startet die nötigen Agenten selbst")
     s.add_argument("ziel", nargs="+", help="z. B. was steht heute an und brauche ich eine Jacke?")
