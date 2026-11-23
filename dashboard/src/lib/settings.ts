@@ -57,6 +57,12 @@ export interface Settings {
   auroraEnabled: boolean;
   /** Kp-Schwelle (1 bis 9), ab der Apex Nordlicht meldet; in Mitteleuropa realistisch ab etwa 7. */
   auroraMinKp: number;
+  /** Astronomie (Mond, Sterne, Planeten, Meteore) für den Heimatstandort berechnen. */
+  astronomyEnabled: boolean;
+  /** Anstehende Raketenstarts abfragen. */
+  launchesEnabled: boolean;
+  /** Anzahl angezeigter Raketenstarts (1 bis 10). */
+  launchesLimit: number;
 }
 
 const DEFAULTS: Settings = {
@@ -88,6 +94,9 @@ const DEFAULTS: Settings = {
   geocoderUrl: '',
   auroraEnabled: true,
   auroraMinKp: 7,
+  astronomyEnabled: true,
+  launchesEnabled: true,
+  launchesLimit: 5,
 };
 
 /**

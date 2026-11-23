@@ -8,8 +8,9 @@ Wird nur intern vom Apex-Core aufgerufen (kein öffentlicher Zugriff, kein CORS 
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from .alerts import fetch_alerts
+from .astronomy import fetch_sky
 from .aurora import fetch_aurora
+from .launches import fetch_launches
 from .chromecast import discover as discover_chromecast
 from .chromecast import list_interfaces
 from .caldav_client import (
@@ -22,9 +23,7 @@ from .caldav_client import (
     parse_time,
     verify,
 )
-from .bund_warnings import fetch_bund_warnings
 from .geocoding import geocode as geocode_address
-from .geocoding import regionalschluessel
 from .mail_agent import triage as mail_triage
 from .mail_client import MailError, list_folders, list_messages, list_period, read_message
 from .news import fetch_news
@@ -35,6 +34,8 @@ from .stocks import StockNotFound, fetch_quote
 from .vane import VaneError
 from .vane import check as vane_check
 from .vane import search as vane_search
+from .specialists import AGENT_IDS, Context, run_specialist
+from .warnings import fetch_warnings
 from .weather import fetch_forecast, fetch_weather
 
 app = FastAPI(title="Apex Tools")
@@ -123,28 +124,29 @@ async def vane_status(
 @app.get("/warnings")
 async def warnings(lat: float = Query(...), lon: float = Query(...)) -> dict:
     try:
-        dwd = await fetch_alerts(lat, lon)
+        return await fetch_warnings(lat, lon)
     except Exception as exc:  # DWD/Bright Sky nicht erreichbar, ...
         raise HTTPException(status_code=502, detail=f"DWD-Warnungen nicht erreichbar: {exc}") from exc
 
-    bund: list[dict] = []
+
+@app.get("/astronomy")
+def astronomy(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    meteor_days: int = Query(60, ge=1, le=366),
+) -> dict:
     try:
-        ars = await regionalschluessel(lat, lon)
-        if ars:
-            bund = await fetch_bund_warnings(ars)
-    except Exception:
-        pass  # MoWaS/NINA ist ein Best-Effort-Zusatz: ohne auflösbaren Regionalschlüssel oder
-        # bei Fehler bleibt die Liste einfach leer, statt die ganze Anfrage scheitern zu lassen.
-
-    return {"dwd": dwd, "bund": bund}
+        return fetch_sky(lat, lon, meteor_days)
+    except Exception as exc:  # ephem-Fehler bei ungültigen Werten
+        raise HTTPException(status_code=500, detail=f"Astronomie-Berechnung fehlgeschlagen: {exc}") from exc
 
 
-@app.get("/aurora")
-async def aurora(min_kp: float = Query(7.0, ge=1, le=9)) -> dict:
+@app.get("/launches")
+async def launches(limit: int = Query(5, ge=1, le=10)) -> dict:
     try:
-        return await fetch_aurora(min_kp)
-    except Exception as exc:  # NOAA SWPC nicht erreichbar, Format geändert, ...
-        raise HTTPException(status_code=502, detail=f"Nordlicht-Daten nicht erreichbar: {exc}") from exc
+        return await fetch_launches(limit)
+    except Exception as exc:  # Launch Library nicht erreichbar oder Rate-Limit ohne Zwischenspeicher
+        raise HTTPException(status_code=502, detail=f"Raketenstart-Daten nicht erreichbar: {exc}") from exc
 
 
 @app.get("/stocks")
@@ -216,6 +218,46 @@ async def agent_route(body: RouteAgentIn) -> dict:
         )
     except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
         raise HTTPException(status_code=502, detail=f"Routen-Agent fehlgeschlagen: {exc}") from exc
+
+
+class SpecialistIn(BaseModel):
+    query: str = Field(min_length=2, max_length=2000)
+    ollama_url: str = Field(max_length=300, pattern=r"^https?://")
+    model: str = Field(min_length=1, max_length=200)
+    timezone: str = Field(default="Europe/Berlin", max_length=64)
+    geocoder_provider: str = Field(default="nominatim", pattern=r"^(nominatim|photon)$")
+    geocoder_url: str | None = Field(default=None, max_length=300, pattern=r"^https?://")
+    # Heimatstandort aus den Einstellungen (Standardort für Wetter, Warnungen und Himmel)
+    home_name: str | None = Field(default=None, max_length=200)
+    home_lat: float | None = Field(default=None, ge=-90, le=90)
+    home_lon: float | None = Field(default=None, ge=-180, le=180)
+    # Himmelsquellen: fehlt der Wert, ist die Quelle abgeschaltet
+    aurora_min_kp: float | None = Field(default=None, ge=1, le=9)
+    astronomy: bool = False
+    launches_limit: int | None = Field(default=None, ge=1, le=10)
+
+
+@app.post("/agents/{agent_id}")
+async def agent_specialist(agent_id: str, body: SpecialistIn) -> dict:
+    """Fachagenten Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten. `/agents/route` ist ein eigener Agent."""
+    if agent_id not in AGENT_IDS:
+        raise HTTPException(status_code=404, detail="Unbekannter Agent")
+    home = (body.home_name or "Heimatstandort", body.home_lat, body.home_lon) if body.home_lat is not None and body.home_lon is not None else None
+    ctx = Context(
+        ollama_url=body.ollama_url,
+        model=body.model,
+        timezone=body.timezone,
+        geocoder_provider=body.geocoder_provider,
+        geocoder_url=body.geocoder_url,
+        home=home,
+        aurora_min_kp=body.aurora_min_kp,
+        astronomy=body.astronomy,
+        launches_limit=body.launches_limit,
+    )
+    try:
+        return await run_specialist(agent_id, body.query, ctx)
+    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
+        raise HTTPException(status_code=502, detail=f"Agent fehlgeschlagen: {exc}") from exc
 
 
 @app.get("/news")

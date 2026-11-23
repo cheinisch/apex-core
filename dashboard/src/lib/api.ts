@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -131,6 +131,12 @@ export const api = {
 
   /** Nordlicht-Lage (NOAA SWPC über apex-tools); wirft mit der Fehlermeldung, wenn nicht erreichbar oder abgeschaltet. */
   aurora: () => coreJson<Aurora>('/aurora'),
+
+  /** Astronomie für den Heimatstandort (Mond, Sonne, Planeten, Milchstraße, Meteore); wirft ohne Standort oder wenn abgeschaltet. */
+  astronomy: () => coreJson<Astronomy>('/astronomy'),
+
+  /** Anstehende Raketenstarts (Launch Library 2); wirft, wenn nicht erreichbar oder abgeschaltet. */
+  launches: () => coreJson<Launches>('/launches'),
 
   /** Adresse → Koordinaten (Nominatim/OpenStreetMap, über apex-tools). Wirft bei "nicht gefunden" oder Fehler. */
   async geocode(query: string): Promise<GeocodeResult> {

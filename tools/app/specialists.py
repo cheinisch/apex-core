@@ -1,0 +1,238 @@
+"""Fachagenten in Python: Wetter (inklusive Himmel: Nordlicht, Astronomie, Raketenstarts), Warnungen, Aktien
+und Nachrichten. Jeder hat einen eigenen Systemprompt und nur die Werkzeuge, die er braucht; die Werkzeuge
+rufen die Datenfunktionen dieses Dienstes direkt auf (kein Umweg über den Core).
+
+Ollama-Adresse, Modell, Zeitzone, Standort und die Schalter für die Himmelsquellen kommen vom Core
+(aus den Einstellungen); `None` heißt „abgeschaltet“."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from . import geocoding
+from .agent_loop import dumps, run_agent
+from .astronomy import fetch_sky
+from .aurora import fetch_aurora
+from .launches import fetch_launches
+from .news import fetch_news
+from .stocks import StockNotFound, fetch_quote
+from .warnings import fetch_warnings
+from .weather import fetch_forecast
+
+AGENT_IDS = ("weather", "warnings", "stocks", "news")
+
+
+@dataclass(frozen=True)
+class Context:
+    ollama_url: str
+    model: str
+    timezone: str = "Europe/Berlin"
+    geocoder_provider: str = "nominatim"
+    geocoder_url: str | None = None
+    # Heimatstandort (Name, Breite, Länge) aus den Einstellungen
+    home: tuple[str, float, float] | None = None
+    aurora_min_kp: float | None = 7.0  # None = Nordlicht abgeschaltet
+    astronomy: bool = True
+    launches_limit: int | None = 5  # None = Raketenstarts abgeschaltet
+
+
+def _tool(name: str, description: str, properties: dict | None = None, required: list[str] | None = None) -> dict:
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {"type": "object", "properties": properties or {}, "required": required or []},
+        },
+    }
+
+
+PLACE = {"type": "string", "description": 'Ortsname oder Adresse, z. B. "Geisenheim". Weglassen = Heimatstandort.'}
+
+TOOLS: dict[str, dict] = {
+    "get_weather": _tool(
+        "get_weather",
+        "Wetter für einen Ort: aktuell und die Tage ab heute (Vorhersage bis etwa 7 Tage).",
+        {"place": PLACE, "days": {"type": "integer", "minimum": 1, "maximum": 7, "description": "Anzahl Tage ab heute, Standard 2"}},
+    ),
+    "geocode_address": _tool(
+        "geocode_address",
+        "Adresse oder Ortsname in Koordinaten übersetzen.",
+        {"query": {"type": "string", "description": "Adresse oder Ortsname"}},
+        ["query"],
+    ),
+    "check_warnings": _tool(
+        "check_warnings",
+        "Aktuelle DWD-Wetterwarnungen und Bevölkerungsschutz-Warnungen (MoWaS/NINA) für einen Ort. Leere Listen heißen: keine Warnung aktiv.",
+        {"place": PLACE},
+    ),
+    "get_stock_quote": _tool(
+        "get_stock_quote",
+        "Letzten Kurs einer Aktie abrufen. Symbol im Stooq-Format: US-Werte ohne Zusatz (AAPL), deutsche mit .DE (SAP.DE).",
+        {"symbol": {"type": "string", "description": "Börsenkürzel, z. B. AAPL oder SAP.DE"}},
+        ["symbol"],
+    ),
+    "get_news": _tool(
+        "get_news",
+        "Aktuelle Meldungen aus den konfigurierten RSS-/Atom-Feeds abrufen, optional nach Stichwort gefiltert.",
+        {
+            "query": {"type": "string", "description": "Stichwort, nach dem gefiltert wird (optional)"},
+            "limit": {"type": "number", "description": "Anzahl Meldungen, 1 bis 20 (Vorgabe 8)"},
+        },
+    ),
+    "check_aurora": _tool(
+        "check_aurora",
+        "Nordlicht-Lage (NOAA SWPC): aktueller Kp-Index, Kp-Vorhersage für 3 Tage, Sonnenwind. `alert` ist wahr, wenn die eingestellte Schwelle erreicht ist.",
+    ),
+    "get_sky": _tool(
+        "get_sky",
+        "Astronomie für einen Ort: Mondphase und Mondauf-/untergang, Sonne und Dunkelheit der nächsten 24 Stunden, "
+        "sichtbare Planeten, Milchstraße und die nächsten Meteorströme mit der Mondlage zum Maximum.",
+        {"place": PLACE},
+    ),
+    "get_launches": _tool(
+        "get_launches",
+        "Anstehende Raketenstarts weltweit (Termin in UTC, Rakete, Anbieter, Startplatz, Status).",
+        {"limit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Anzahl Starts, Standard aus den Einstellungen"}},
+    ),
+}
+
+
+def _specs(ctx: Context) -> dict[str, tuple[str, list[str]]]:
+    sky_tools = ["get_weather", "geocode_address"]
+    sky_rules = ["Du bist der Wetter-Agent von Apex.", "Hole Daten immer mit den Werkzeugen, erfinde keine Werte. Warnungen sind nicht deine Aufgabe."]
+    if ctx.aurora_min_kp is not None:
+        sky_tools.append("check_aurora")
+        sky_rules.append("Nordlicht: check_aurora. In Mitteleuropa ist Nordlicht nur bei `alert` realistisch sichtbar, sonst sag, dass es unwahrscheinlich ist.")
+    if ctx.astronomy:
+        sky_tools.append("get_sky")
+        sky_rules.append("Mond, Sterne, Planeten, Milchstraße und Meteore: get_sky. Für Sternenhimmel zusätzlich die Bewölkung aus get_weather und die mondfreien Dunkelstunden beachten.")
+    if ctx.launches_limit is not None:
+        sky_tools.append("get_launches")
+        sky_rules.append("Raketenstarts: get_launches. Termine sind UTC, rechne sie in die Ortszeit um.")
+    sky_rules.append("Antworte auf Deutsch und kurz; nenne nur Werte, die in den Werkzeugergebnissen stehen.")
+
+    return {
+        "weather": (" ".join(sky_rules), sky_tools),
+        "warnings": (
+            " ".join(
+                [
+                    "Du bist der Warnungs-Agent von Apex.",
+                    "Hole Warnungen immer mit dem Werkzeug check_warnings, erfinde keine Warnungen.",
+                    "Antworte auf Deutsch in zwei getrennten Teilen: zuerst die DWD-Wetterwarnungen, danach die Bevölkerungsschutz-Warnungen (bund).",
+                    "Ist ein Teil leer, schreibe das ausdrücklich dazu. Nenne bei jeder Warnung Ereignis, Schwere, Gültigkeit und die Handlungsempfehlung, falls vorhanden.",
+                ]
+            ),
+            ["check_warnings", "geocode_address"],
+        ),
+        "stocks": (
+            " ".join(
+                [
+                    "Du bist der Aktien-Agent von Apex.",
+                    "Ermittle Kurse immer mit dem Werkzeug get_stock_quote, erfinde keine Werte.",
+                    "Symbole: US-Werte ohne Zusatz, deutsche mit .DE. Nenne Kurs, Datum und Uhrzeit des Stands sowie Tagesspanne.",
+                    "Du gibst nur Daten wieder, keine Anlageempfehlung.",
+                ]
+            ),
+            ["get_stock_quote"],
+        ),
+        "news": (
+            " ".join(
+                [
+                    "Du bist der News-Agent von Apex.",
+                    "Hole Meldungen immer mit dem Werkzeug get_news, erfinde nichts.",
+                    "Antworte auf Deutsch mit einer kurzen Liste: Titel, Quelle, Datum und Link.",
+                ]
+            ),
+            ["get_news"],
+        ),
+    }
+
+
+async def _locate(args: dict, ctx: Context) -> tuple[str, float, float] | str:
+    """Ort aus den Argumenten oder der Heimatstandort; bei Fehlern eine Fehlermeldung als Text."""
+    place = str(args.get("place") or "").strip()
+    if not place:
+        if ctx.home:
+            return ctx.home
+        return "Kein Ort angegeben und kein Heimatstandort in den Einstellungen gesetzt"
+    geo = await geocoding.geocode_with(place, ctx.geocoder_provider, ctx.geocoder_url)
+    if geo is None:
+        return f'Ort "{place}" nicht gefunden'
+    return geo["displayName"], geo["lat"], geo["lon"]
+
+
+def _executor(ctx: Context):
+    async def execute(name: str, args: dict) -> str:
+        if name == "geocode_address":
+            query = str(args.get("query") or "").strip()
+            if not query:
+                return dumps({"error": "keine Adresse angegeben"})
+            geo = await geocoding.geocode_with(query, ctx.geocoder_provider, ctx.geocoder_url)
+            return dumps(geo if geo else {"error": f'"{query}" nicht gefunden'})
+
+        if name in ("get_weather", "check_warnings", "get_sky"):
+            loc = await _locate(args, ctx)
+            if isinstance(loc, str):
+                return dumps({"error": loc})
+            place, lat, lon = loc
+            if name == "get_weather":
+                try:
+                    days = min(7, max(1, round(float(args.get("days") or 2))))
+                except (TypeError, ValueError):
+                    days = 2
+                f = await fetch_forecast(lat, lon, days, ctx.timezone)
+                return dumps({"ort": place, "aktuell": f["current"], "tage": f["days"]})
+            if name == "check_warnings":
+                return dumps({"place": place, **await fetch_warnings(lat, lon)})
+            return dumps({"place": place, **fetch_sky(lat, lon)})
+
+        if name == "get_stock_quote":
+            symbol = str(args.get("symbol") or "").strip()
+            if not symbol:
+                return dumps({"error": "kein Symbol angegeben"})
+            try:
+                return dumps(await fetch_quote(symbol))
+            except StockNotFound:
+                return dumps({"error": f"Kein Kurs für {symbol} gefunden"})
+            except ValueError as exc:
+                return dumps({"error": str(exc)})
+
+        if name == "get_news":
+            query = str(args.get("query") or "").strip() or None
+            try:
+                limit = min(20, max(1, round(float(args.get("limit") or 8))))
+            except (TypeError, ValueError):
+                limit = 8
+            return dumps({"items": await fetch_news(query, limit)})
+
+        if name == "check_aurora":
+            if ctx.aurora_min_kp is None:
+                return dumps({"error": "Nordlicht-Quelle ist in den Einstellungen abgeschaltet"})
+            return dumps(await fetch_aurora(ctx.aurora_min_kp))
+
+        if name == "get_launches":
+            if ctx.launches_limit is None:
+                return dumps({"error": "Raketenstarts sind in den Einstellungen abgeschaltet"})
+            try:
+                limit = min(10, max(1, round(float(args.get("limit") or ctx.launches_limit))))
+            except (TypeError, ValueError):
+                limit = ctx.launches_limit
+            return dumps(await fetch_launches(limit))
+
+        return dumps({"error": f'unbekanntes Werkzeug "{name}"'})
+
+    return execute
+
+
+async def run_specialist(agent_id: str, query: str, ctx: Context) -> dict:
+    system, tool_names = _specs(ctx)[agent_id]
+    return await run_agent(
+        system=system,
+        query=query,
+        tools=[TOOLS[n] for n in tool_names],
+        execute=_executor(ctx),
+        ollama_url=ctx.ollama_url,
+        model=ctx.model,
+        timezone=ctx.timezone,
+    )

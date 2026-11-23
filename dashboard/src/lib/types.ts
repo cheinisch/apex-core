@@ -191,6 +191,63 @@ export interface AuroraKpPoint {
   observed: boolean;
 }
 
+/** Astronomie für den Heimatstandort, offline berechnet (ephem). Zeiten sind UTC (ISO mit Z). */
+export interface Astronomy {
+  source: string;
+  now: string;
+  moon: {
+    phase: string;
+    illumination: number;
+    waxing: boolean;
+    ageDays: number;
+    altitude: number;
+    rise: string | null;
+    set: string | null;
+    nextFull: string;
+    nextNew: string;
+  };
+  sun: {
+    rise: string | null;
+    set: string | null;
+    darkStart: string | null;
+    darkEnd: string | null;
+    darkHours: number;
+    moonFreeDarkHours: number;
+  };
+  planets: { name: string; visible: boolean; maxAltitude: number | null; bestTime: string | null; magnitude: number | null }[];
+  milkyWay: { visible: boolean; maxAltitude: number | null; bestTime: string | null };
+  meteors: { name: string; peak: string; daysUntil: number; zhr: number; moonIllumination: number; conditions: string; note: string | null }[];
+}
+
+/** Anstehender Raketenstart (Launch Library 2). Zeiten sind UTC; fehlende Angaben sind `null`. */
+export interface Launch {
+  name: string | null;
+  net: string | null;
+  windowStart: string | null;
+  windowEnd: string | null;
+  status: string | null;
+  statusName: string | null;
+  provider: string | null;
+  rocket: string | null;
+  mission: string | null;
+  missionType: string | null;
+  description: string | null;
+  pad: string | null;
+  location: string | null;
+  country: string | null;
+  probability: number | null;
+  webcastLive: boolean;
+  image: string | null;
+}
+
+export interface Launches {
+  source: string;
+  fetchedAt: string;
+  /** true, wenn die Quelle gerade nicht antwortet und der letzte Stand gezeigt wird */
+  stale: boolean;
+  launches: Launch[];
+}
+
 export interface Aurora {
   source: string;
   kpNow: { kp: number | null; time: string | null };

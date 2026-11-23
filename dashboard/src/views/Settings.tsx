@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { MailStatus, NetworkInterfaces, NextcloudStatus, TelegramStatus, VaneStatus } from '../lib/types';
+import type { Astronomy, Launches, MailStatus, NetworkInterfaces, NextcloudStatus, TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
@@ -61,6 +61,23 @@ export function Settings() {
   const [geocoderOpen, setGeocoderOpen] = useState(false);
   const [auroraOpen, setAuroraOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [sky, setSky] = useState<Astronomy | null>(null);
+  const [skyError, setSkyError] = useState('');
+  const [launches, setLaunches] = useState<Launches | null>(null);
+  const [launchesError, setLaunchesError] = useState('');
+  // Himmelsdaten kurz anzeigen, damit die Zeilen zeigen, ob die Quelle funktioniert.
+  useEffect(() => {
+    if (!hydrated || !s.astronomyEnabled) return;
+    setSky(null);
+    setSkyError('');
+    api.astronomy().then(setSky).catch((e: Error) => setSkyError(e.message));
+  }, [hydrated, s.astronomyEnabled, s.homeLat, s.homeLon]);
+  useEffect(() => {
+    if (!hydrated || !s.launchesEnabled) return;
+    setLaunches(null);
+    setLaunchesError('');
+    api.launches().then(setLaunches).catch((e: Error) => setLaunchesError(e.message));
+  }, [hydrated, s.launchesEnabled, s.launchesLimit]);
   const [tgOpen, setTgOpen] = useState(false);
   const [tgStatus, setTgStatus] = useState<TelegramStatus>({ configured: false, chatId: null, botName: null });
   const [tgFeedback, setTgFeedback] = useState<TelegramFeedback>({ kind: 'idle' });
@@ -285,6 +302,24 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setGeocoderOpen(true)}>Einstellungen</button>
         </div>
+      </section>
+
+      <section className="narrow">
+        <h2 className="settings-section">Wetter &amp; Himmel</h2>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <div className="label">Standort</div>
+            <div className="status small">
+              {s.homeName ? `${s.homeName} · ${s.homeLat?.toFixed(2)}, ${s.homeLon?.toFixed(2)}` : 'noch nicht gesetzt'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setLocationOpen(true)}>Einstellungen</button>
+        </div>
+        <div className="hint" style={{ marginTop: -4, marginBottom: 12 }}>
+          Der Heimatstandort gilt für Wetter und Warnungen (DWD über Bright Sky, Bevölkerungsschutz über NINA/BBK) sowie für die Himmelsdaten unten.
+        </div>
+
         <div className="field settings-summary">
           <div className="grow">
             <div className="label">Nordlicht (NOAA SWPC)</div>
@@ -293,6 +328,62 @@ export function Settings() {
             </div>
           </div>
           <button type="button" className="btn" onClick={() => setAuroraOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <label className="label" htmlFor="astronomy-enabled">
+              <input
+                id="astronomy-enabled"
+                type="checkbox"
+                checked={s.astronomyEnabled}
+                onChange={(e) => saveSettings({ astronomyEnabled: e.target.checked })}
+              />{' '}
+              Astronomie (Mond, Sterne, Meteore)
+            </label>
+            <div className="status small">
+              {!s.astronomyEnabled
+                ? 'aus'
+                : sky
+                  ? `${sky.moon.phase} · ${Math.round(sky.moon.illumination)} % beleuchtet${sky.meteors[0] ? ` · nächster Meteorstrom: ${sky.meteors[0].name} in ${sky.meteors[0].daysUntil} Tagen` : ''}`
+                  : skyError || 'Prüft …'}
+            </div>
+          </div>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <label className="label" htmlFor="launches-enabled">
+              <input
+                id="launches-enabled"
+                type="checkbox"
+                checked={s.launchesEnabled}
+                onChange={(e) => saveSettings({ launchesEnabled: e.target.checked })}
+              />{' '}
+              Raketenstarts
+            </label>
+            <div className="status small">
+              {!s.launchesEnabled
+                ? 'aus'
+                : launches
+                  ? launches.launches[0]
+                    ? `Nächster Start: ${launches.launches[0].name ?? 'unbekannt'}${launches.launches[0].net ? ` · ${new Date(launches.launches[0].net).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}${launches.stale ? ' (letzter Stand)' : ''}`
+                    : 'keine anstehenden Starts'
+                  : launchesError || 'Prüft …'}
+            </div>
+          </div>
+          {s.launchesEnabled && (
+            <select
+              aria-label="Anzahl Starts"
+              className="model-select"
+              value={s.launchesLimit}
+              onChange={(e) => saveSettings({ launchesLimit: Number(e.target.value) })}
+            >
+              {[3, 5, 10].map((n) => (
+                <option key={n} value={n}>{n} Starts</option>
+              ))}
+            </select>
+          )}
         </div>
       </section>
 
@@ -335,16 +426,6 @@ export function Settings() {
             <option value="both">Telegram und Web-Oberfläche</option>
           </select>
           <div className="hint">Telegram braucht einen verbundenen Bot. In der Web-Oberfläche sind überfällige Aufgaben markiert.</div>
-        </div>
-
-        <div className="field settings-summary">
-          <div className="grow">
-            <div className="label">Standort</div>
-            <div className="status small">
-              {s.homeName ? `${s.homeName} · ${s.homeLat?.toFixed(2)}, ${s.homeLon?.toFixed(2)}` : 'noch nicht gesetzt'}
-            </div>
-          </div>
-          <button type="button" className="btn" onClick={() => setLocationOpen(true)}>Einstellungen</button>
         </div>
       </section>
 

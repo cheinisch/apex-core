@@ -6,3 +6,4 @@ icalendar==7.3.2
 pyyaml==6.0.3
 zeroconf==0.132.2
 ifaddr==0.2.0
+ephem==4.2.1

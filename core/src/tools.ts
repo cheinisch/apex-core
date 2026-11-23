@@ -348,19 +348,6 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
           throw e;
         }
       }
-      case 'get_stock_quote': {
-        const symbol = String(args.symbol ?? '').trim();
-        if (!symbol) return JSON.stringify({ error: 'kein Symbol angegeben' });
-        return JSON.stringify(await toolsGet(`/stocks?symbol=${encodeURIComponent(symbol)}`));
-      }
-      case 'get_news': {
-        const p = new URLSearchParams();
-        const query = String(args.query ?? '').trim();
-        if (query) p.set('query', query);
-        const limit = Number(args.limit);
-        if (Number.isFinite(limit) && limit > 0) p.set('limit', String(Math.min(20, Math.floor(limit))));
-        return JSON.stringify(await toolsGet(`/news?${p}`));
-      }
       case 'write_code':
         return (await writeCode(args)).forModel;
       case 'find_chromecast': {

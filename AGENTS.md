@@ -42,10 +42,10 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt
   src/telegramInbox.ts Telegram-Eingang (Long-Polling, nur konfigurierter Chat): Routenfragen werden vorgemerkt, der Bot fragt nach dem Standort; der Standort gilt nur für diese Anfrage und wird nie gespeichert oder protokolliert
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
-  src/agents/specialists.ts Fachagenten Wetter, Warnungen, Aktien, Nachrichten, Termine/Aufgaben (Node); Routen-Agent wird an `tools/` (`/agents/route`) durchgereicht. Chat-Werkzeuge `ask_<id>_agent`
+  src/agents/specialists.ts Reicht die Fachagenten Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten (`/agents/<id>`) und Routen (`/agents/route`) an `tools/` durch; nur der Termine/Aufgaben-Agent läuft noch in Node. Chat-Werkzeuge `ask_<id>_agent`
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
-  src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts)
+  src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts, aurora.ts, sky.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
   Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
 tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/Warnungen über DWD, Geocoding über Nominatim, Bevölkerungsschutz-Warnungen über NINA/BBK)
@@ -59,6 +59,11 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
   app/routing.py      Routenplanung über OSRM (Standard öffentlicher Demo-Server, nur driving) oder Valhalla (`provider=valhalla`, Kostenmodelle auto/bicycle/pedestrian); `GET /route?from_lat=&from_lon=&to_lat=&to_lon=&provider=&routing_url=&profile=` → `{distanceKm, durationMin, profile, provider}`, 404 ohne Route
   app/route_agent.py  Routen-Agent (Python): Ollama-Schleife mit Werkzeug `get_route` (Geocoder + Routing-Anbieter aus `Services`); `POST /agents/route` mit `{query, ollama_url, model, timezone, routing_provider?, routing_url?, geocoder_provider?, geocoder_url?, profile?, origin_lat?, origin_lon?}` (Standort optional, nur für diese Anfrage) → `{answer, model}`
+  app/astronomy.py    Astronomie offline mit `ephem`: Mondphase, Sonne und Dunkelheit, Planeten, Milchstraße, Meteorströme (feste Maxima ± 1 Tag); `GET /astronomy?lat=&lon=`
+  app/launches.py     Raketenstarts über Launch Library 2 (kein Key, ca. 15 Abfragen/Stunde, deshalb 20 Minuten Zwischenspeicher); `GET /launches?limit=`
+  app/warnings.py     DWD- und NINA/BBK-Warnungen zusammengeführt (für `GET /warnings` und den Warnungs-Agenten)
+  app/agent_loop.py   gemeinsame Ollama-Agentenschleife der Fachagenten (Werkzeugrunden bis 4)
+  app/specialists.py  Fachagenten in Python: Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten; `POST /agents/{weather,warnings,stocks,news}` mit Ollama-Adresse, Modell, Zeitzone, Standort und Schaltern der Himmelsquellen vom Core
   app/aurora.py       Nordlicht-Lage über NOAA SWPC (kein Key): aktueller Kp (`planetary_k_index_1m`), Kp-Vorhersage 3 Tage, Sonnenwind Bz/Geschwindigkeit als Echtzeit-Frühwarnung (best effort); `GET /aurora?min_kp=` → `alert`, `reasons`
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   app/mail_client.py  Postfach per IMAP, nur lesend (SELECT readonly, BODY.PEEK): Ordner, neueste Nachrichten, Klartext (gekürzt); `POST /mail/verify`, `/mail/messages`, `/mail/message`
@@ -122,6 +127,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/geocode?q=`                    | `GeocodeResult` (Core reicht an `tools/` durch, 404 wenn nichts gefunden) |
 | GET     | `/warnings?lat=&lon=`            | `Warnings` (`{dwd, bund}`, Core reicht an `tools/` durch) |
 | GET     | `/aurora`                        | `Aurora` (Nordlicht-Lage von NOAA SWPC: `kpNow`, `forecast`, `peak`, `solarWind`, `alert`, `reasons`); Schwelle aus `settings.auroraMinKp` (oder `?minKp=`); 404 wenn `settings.auroraEnabled` aus, 502 wenn NOAA nicht erreichbar |
+| GET     | `/astronomy?lat=&lon=`           | `Astronomy` (Mond, Sonne und Dunkelheit der nächsten 24 h, Planeten, Milchstraße, Meteorströme; offline berechnet); ohne Parameter Heimatstandort aus den Einstellungen; 400 ohne Standort, 404 wenn `settings.astronomyEnabled` aus |
+| GET     | `/launches?limit=`               | `Launches` (anstehende Raketenstarts, Launch Library 2, 20 Minuten zwischengespeichert, `stale` bei Ausfall); Anzahl aus `settings.launchesLimit`; 404 wenn `settings.launchesEnabled` aus, 502 ohne erreichbare Quelle |
 | GET     | `/settings`                      | gespeicherte Einstellungen (freies JSON-Objekt, Form gehört dem Dashboard) |
 | PATCH   | `/settings`                      | Teil-Update → gemergtes, gespeichertes Objekt |
 | GET     | `/ollama/status`                 | `{configured, reachable, model, available, loaded, loading, phase}` |
@@ -134,8 +141,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/vane/status`                   | `VaneStatus` `{providers, chatModel, embedModel, chat, embed, list}` (`list`: Anbieter mit Chat- und Embedding-Modellen) für die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Vane nicht erreichbar |
 | POST    | `/agents/code`                   | Programmier-Agent: `{task, language?}` → `{answer, model}` (Markdown mit Codeblock, wird nicht ausgeführt); 502 bei Fehler |
 | POST    | `/agents/research`               | Recherche-Agent: `{query}` → `{answer, sources, model}`; Modell sucht über `research` (Vane), 502 bei Fehler |
-| POST    | `/agents/weather`                | Wetter-Agent: `{query}` → `{answer, model}`; nutzt `get_weather`, `geocode_address`, 502 bei Fehler |
-| POST    | `/agents/warnings`               | Warnungs-Agent: `{query}` → `{answer, model}`; nutzt `check_warnings` (DWD und MoWaS/NINA getrennt), 502 bei Fehler |
+| POST    | `/agents/weather`                | Wetter-Agent (Python, `tools/app/specialists.py`): `{query}` → `{answer, model}`; nutzt `get_weather`, `geocode_address`, `check_aurora`, `get_sky`, `get_launches` (abgeschaltete Quellen fehlen), 502 bei Fehler |
+| POST    | `/agents/warnings`               | Warnungs-Agent: `{query}` → `{answer, model}`; nutzt `check_warnings` (DWD und MoWaS/NINA getrennt), läuft in Python, 502 bei Fehler |
 | POST    | `/agents/stocks`                 | Aktien-Agent: `{query}` → `{answer, model}`; nutzt `get_stock_quote` (Stooq), 502 bei Fehler |
 | POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (RSS/Atom), 502 bei Fehler |
 | POST    | `/agents/route`                  | Routen-Agent: `{query}` → `{answer, model}`; läuft im Tools-Dienst (`tools/app/route_agent.py`), der Core reicht Ollama-Adresse, Modell, Zeitzone und Routing-Einstellungen mit; 502 bei Fehler |
@@ -368,7 +375,7 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
 - Neue Core-Routen bekommen einen eigenen Router unter `core/src/routes/`, in `core/src/index.ts` eingehängt.
 - **Alle Agenten laufen in Python** (`tools/`): Agentenschleife, Modellaufrufe und Werkzeuge. Der Core (Node) reicht nur durch
   und übergibt Ollama-Adresse, Modell, Zeitzone und Routing-Einstellungen. Neue Agenten entstehen nicht mehr in `core/src/agents/`;
-  die bestehenden Node-Agenten (Recherche, Programmierer, Fachagenten, Gedächtnis, Orchestrator) sind Migrationsbedarf.
+  die verbleibenden Node-Agenten (Recherche, Programmierer, Termine/Aufgaben, Gedächtnis, Orchestrator) sind Migrationsbedarf. Wetter, Warnungen, Aktien, Nachrichten und Routen sind bereits in Python.
 - Neues Werkzeug/Tool: reine API-Anfragen weiterreichen reicht auch in Node/`core/src/routes/`; sobald eine
   ML-Bibliothek (Embeddings, Vektorsuche, …) gebraucht wird, gehört es nach `tools/` (Python/FastAPI), nie in den
   Node-Core gemischt. Der Browser spricht `tools/` nie direkt an, nur der Core reicht durch.
@@ -380,6 +387,7 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
   SPA aus, dafür muss also nichts extra konfiguriert werden.
 - Wetterkarte im Chat: `routes/chat.ts` hängt nach `get_weather` einen Codeblock ```` ```weather ```` mit JSON (`WeatherCardData`, Vertrag in `core/src/types.ts` und `dashboard/src/lib/types.ts`) an die Antwort; `lib/markdown.tsx` rendert ihn als `components/WeatherCard.tsx`.
 - Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
+- Einstellungen, Abschnitt „Wetter & Himmel“: Heimatstandort (gilt für Wetter, DWD-/NINA-Warnungen und Himmelsdaten), Nordlicht, Astronomie (`settings.astronomyEnabled`, Vorgabe an), Raketenstarts (`settings.launchesEnabled`, Vorgabe an, `settings.launchesLimit` 1 bis 10, Vorgabe 5). Die Zeilen zeigen kurz den Stand der Quelle.
 - Nordlicht: `settings.auroraEnabled` (Vorgabe an) und `settings.auroraMinKp` (Vorgabe 7, Bereich 1 bis 9), Bearbeitung unter „Dienste“ in den Einstellungen (`components/AuroraSettingsModal.tsx`). Quelle NOAA SWPC über `tools/app/aurora.py`, der Core reicht über `routes/aurora.ts` durch.
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
 - Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`, geschrieben vom Python-Dienst), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
