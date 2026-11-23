@@ -15,6 +15,7 @@ import { runTool, TOOLS, weatherTool, writeCode } from '../tools.js';
 import type { WeatherCardData } from '../types.js';
 import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
 import { beginRun } from '../agentStatus.js';
+import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
 import { saveLongCode } from '../files.js';
 import { autoMemoryEnabled, reviewExchange } from '../memoryAgent.js';
 import { getProject } from '../projectStore.js';
@@ -93,6 +94,7 @@ function chatRules(toolsOn: boolean): string {
     toolsOn
       ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Begrüßungen und allgemeine Fragen beantwortest du direkt, ohne Werkzeug. ' +
         'Beginne die Antwort direkt mit dem Ergebnis, ohne Hinweis darauf, dass du ein Werkzeug aufgerufen hast. ' +
+        'Fragt der Nutzer nach einem Tagesüberblick oder Morning Briefing (mehrere Quellen auf einmal), nutze ask_supervisor, nicht mehrere Fachagenten nacheinander. ' +
         'Bei Warnungen zuerst die DWD-Wetterwarnungen, danach die Bevölkerungsschutz-Warnungen (bund) nennen; ist ein Teil leer, das ausdrücklich schreiben.'
       : '',
   ].filter(Boolean).join(' ');
@@ -182,7 +184,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
         result = await chatStream(base, {
           model,
           messages: convo,
-          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS] : undefined,
+          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL] : undefined,
           think: thinkNow ? effort : false,
           signal,
           onToken: (tok) => {
@@ -231,6 +233,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
         } else {
           content =
             (await runSpecialistTool(call.function.name, call.function.arguments)) ??
+            (await runSupervisorTool(call.function.name, call.function.arguments)) ??
             (await runTool(call.function.name, call.function.arguments));
         }
         toolResults.push({ role: 'tool', content });

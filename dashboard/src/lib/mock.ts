@@ -2,6 +2,7 @@ import type { ActivityEvent, Agent, Memory, Project, SystemInfo, Task, TelegramS
 
 export const agents: Agent[] = [
   { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge', status: 'idle', model: '', lastRun: null },
+  { id: 'supervisor', name: 'Supervisor', role: 'Startet Agenten und Datenquellen selbstständig für ein Ziel (z. B. Morning Briefing) und fasst die Ergebnisse zusammen', status: 'idle', model: '', lastRun: null },
   { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen', status: 'idle', model: '', lastRun: null },
   { id: 'weather', name: 'Wetter', role: 'Wetter und Himmel: Vorhersage, Nordlicht, Mond und Sterne, Raketenstarts', status: 'idle', model: '', lastRun: null },
   { id: 'warnings', name: 'Warnungen', role: 'DWD-Wetterwarnungen und Bevölkerungsschutz (MoWaS/NINA)', status: 'idle', model: '', lastRun: null },

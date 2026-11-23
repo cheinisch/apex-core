@@ -35,6 +35,7 @@ from .vane import VaneError
 from .vane import check as vane_check
 from .vane import search as vane_search
 from .specialists import AGENT_IDS, Context, run_specialist
+from .supervisor import Sources, run_supervisor
 from .warnings import fetch_warnings
 from .weather import fetch_forecast, fetch_weather
 
@@ -220,8 +221,9 @@ async def agent_route(body: RouteAgentIn) -> dict:
         raise HTTPException(status_code=502, detail=f"Routen-Agent fehlgeschlagen: {exc}") from exc
 
 
-class SpecialistIn(BaseModel):
-    query: str = Field(min_length=2, max_length=2000)
+class AgentContextIn(BaseModel):
+    """Gemeinsame Angaben für Agenten, die der Core pro Anfrage mitgibt (Ollama, Zeitzone, Standort, Himmelsquellen)."""
+
     ollama_url: str = Field(max_length=300, pattern=r"^https?://")
     model: str = Field(min_length=1, max_length=200)
     timezone: str = Field(default="Europe/Berlin", max_length=64)
@@ -237,13 +239,13 @@ class SpecialistIn(BaseModel):
     launches_limit: int | None = Field(default=None, ge=1, le=10)
 
 
-@app.post("/agents/{agent_id}")
-async def agent_specialist(agent_id: str, body: SpecialistIn) -> dict:
-    """Fachagenten Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten. `/agents/route` ist ein eigener Agent."""
-    if agent_id not in AGENT_IDS:
-        raise HTTPException(status_code=404, detail="Unbekannter Agent")
+class SpecialistIn(AgentContextIn):
+    query: str = Field(min_length=2, max_length=2000)
+
+
+def _agent_context(body: AgentContextIn) -> Context:
     home = (body.home_name or "Heimatstandort", body.home_lat, body.home_lon) if body.home_lat is not None and body.home_lon is not None else None
-    ctx = Context(
+    return Context(
         ollama_url=body.ollama_url,
         model=body.model,
         timezone=body.timezone,
@@ -254,10 +256,6 @@ async def agent_specialist(agent_id: str, body: SpecialistIn) -> dict:
         astronomy=body.astronomy,
         launches_limit=body.launches_limit,
     )
-    try:
-        return await run_specialist(agent_id, body.query, ctx)
-    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
-        raise HTTPException(status_code=502, detail=f"Agent fehlgeschlagen: {exc}") from exc
 
 
 @app.get("/news")
@@ -449,6 +447,49 @@ class MailPeriodIn(BaseModel):
 @app.post("/mail/period")
 def mail_period(body: MailPeriodIn) -> dict:
     return {"messages": _mail(list_period, body.cfg.model_dump(), body.folder, body.since, body.before, body.limit)}
+
+
+class SupervisorIn(AgentContextIn):
+    goal: str = Field(min_length=2, max_length=2000)
+    # Gesetzt: genau diese Arbeiter laufen gleichzeitig mit Standardauftrag (kein Planen). Fehlt: das Modell plant selbst.
+    agents: list[str] | None = Field(default=None, max_length=10)
+    style: str | None = Field(default=None, max_length=1500)  # Hinweise zur Form der Antwort
+    profile: str | None = Field(default=None, max_length=6000)  # „Wissen über mich“, falls freigegeben
+    # Datenquellen mit Zugangsdaten; fehlt eine, steht der Arbeiter nicht zur Verfügung
+    nextcloud: CalCfg | None = None
+    mail: MailCfg | None = None
+
+
+@app.post("/agents/supervisor")
+async def agent_supervisor(body: SupervisorIn) -> dict:
+    """Supervisor: startet Fachagenten und Datenquellen selbstständig und fasst die Ergebnisse zusammen."""
+    sources = Sources(
+        nextcloud=body.nextcloud.model_dump() if body.nextcloud else None,
+        mail=body.mail.model_dump() if body.mail else None,
+    )
+    try:
+        return await run_supervisor(
+            body.goal,
+            _agent_context(body),
+            sources,
+            agents=body.agents,
+            style=body.style,
+            profile=body.profile,
+        )
+    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, kein Arbeiter verfügbar
+        raise HTTPException(status_code=502, detail=f"Supervisor fehlgeschlagen: {exc}") from exc
+
+
+# Muss nach allen festen Pfaden `/agents/<name>` stehen (route, supervisor): FastAPI nimmt die erste passende Route.
+@app.post("/agents/{agent_id}")
+async def agent_specialist(agent_id: str, body: SpecialistIn) -> dict:
+    """Fachagenten Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten. `/agents/route` ist ein eigener Agent."""
+    if agent_id not in AGENT_IDS:
+        raise HTTPException(status_code=404, detail="Unbekannter Agent")
+    try:
+        return await run_specialist(agent_id, body.query, _agent_context(body))
+    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
+        raise HTTPException(status_code=502, detail=f"Agent fehlgeschlagen: {exc}") from exc
 
 
 @app.get("/chromecast")

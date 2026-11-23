@@ -206,12 +206,12 @@ export async function toolsGet<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-export async function toolsPost<T>(path: string, body: unknown): Promise<T> {
+export async function toolsPost<T>(path: string, body: unknown, timeoutMs = 130000): Promise<T> {
   const r = await fetch(`${TOOLS_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(130000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!r.ok) {
     const detail = await r.json().then((j) => (j as { detail?: string }).detail).catch(() => undefined);

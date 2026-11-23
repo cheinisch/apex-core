@@ -7,7 +7,7 @@
 import { settingsModel } from './ollama.js';
 import { readSettings } from './settingsStore.js';
 
-export type AgentId = 'orchestrator' | 'research' | 'code' | 'weather' | 'warnings' | 'stocks' | 'news' | 'memory' | 'calendar' | 'route';
+export type AgentId = 'orchestrator' | 'research' | 'code' | 'weather' | 'warnings' | 'stocks' | 'news' | 'memory' | 'calendar' | 'route' | 'supervisor';
 export type AgentStatus = 'running' | 'idle' | 'error';
 
 export interface AgentRun {
@@ -29,6 +29,7 @@ export interface AgentInfo {
 
 const DEFS: { id: AgentId; name: string; role: string }[] = [
   { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge' },
+  { id: 'supervisor', name: 'Supervisor', role: 'Startet Agenten und Datenquellen selbstständig für ein Ziel (z. B. Morning Briefing) und fasst die Ergebnisse zusammen' },
   { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen' },
   { id: 'code', name: 'Programmierer', role: 'Schreibt Code zu einer Aufgabe, ohne ihn auszuführen' },
   { id: 'weather', name: 'Wetter', role: 'Wetter und Himmel: Vorhersage, Nordlicht, Mond und Sterne, Raketenstarts' },

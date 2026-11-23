@@ -1,0 +1,107 @@
+import { beginRun } from '../agentStatus.js';
+import { baseBody, skyBody } from './specialists.js';
+import { mailConfig } from '../mail.js';
+import { nextcloudConfig } from '../nextcloud.js';
+import { readProfile } from '../profileStore.js';
+import { readSettings } from '../settingsStore.js';
+import { toolsPost } from '../tools.js';
+import type { ToolDef } from '../ollama.js';
+
+/**
+ * Supervisor. Läuft komplett im Tools-Dienst (`tools/app/supervisor.py`); der Core liefert nur Ollama-Adresse, Modell,
+ * Zeitzone, Standort, Himmelsschalter und – pro Anfrage, nie gespeichert – die Zugangsdaten für Nextcloud und Postfach.
+ * Ohne `agents` plant das Modell selbst, welche Arbeiter es startet; mit `agents` laufen genau diese gleichzeitig.
+ */
+
+export interface SupervisorStep {
+  agent: string;
+  task: string;
+  ok: boolean;
+  error: string | null;
+  seconds: number;
+}
+
+export interface SupervisorResult {
+  answer: string;
+  model: string;
+  steps: SupervisorStep[];
+  skipped: { agent: string; reason: string }[];
+}
+
+/** Arbeiter des Morning Briefings: alles, was ohne weiteren Auftrag etwas liefern kann. */
+export const BRIEFING_AGENTS = ['warnings', 'calendar', 'planner', 'mail', 'weather', 'news'];
+
+export const BRIEFING_GOAL = 'Morning Briefing für heute';
+
+export const BRIEFING_STYLE = [
+  'Schreibe ein Morning Briefing: eine Begrüßung mit Wochentag und Datum in einem Satz, dann kurze Abschnitte in dieser Reihenfolge:',
+  'Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Post (nur Absender und Betreff, höchstens fünf), Wetter, Nachrichten.',
+  'Lass Abschnitte ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln, höchstens etwa 200 Wörter.',
+].join(' ');
+
+/** Läuft ein Ziel durch den Supervisor und meldet den Lauf für die Agenten-Ansicht an. */
+export async function runSupervisor(goal: string, opts: { agents?: string[]; style?: string } = {}): Promise<SupervisorResult> {
+  const done = beginRun('supervisor', goal);
+  try {
+    const s = readSettings();
+    const profile = s.useProfile === false ? '' : readProfile().content.trim();
+    const nextcloud = nextcloudConfig();
+    const mail = mailConfig();
+    const out = await toolsPost<SupervisorResult>(
+      '/agents/supervisor',
+      {
+        ...baseBody('supervisor', goal), // enthält auch `query`, das der Tools-Dienst ignoriert
+        ...skyBody(),
+        goal,
+        agents: opts.agents,
+        style: opts.style,
+        profile: profile || undefined,
+        nextcloud: nextcloud ?? undefined,
+        mail: mail ?? undefined,
+      },
+      // Mehrere Arbeiter mit eigener Modellschleife hintereinander: deutlich länger als ein einzelner Agent.
+      590000,
+    );
+    done();
+    return out;
+  } catch (e) {
+    done((e as Error).message);
+    throw e;
+  }
+}
+
+/** Chat-Werkzeug: das Chat-Modell übergibt ein Ziel, das mehrere Quellen braucht, an den Supervisor. */
+export const SUPERVISOR_TOOL: ToolDef = {
+  type: 'function',
+  function: {
+    name: 'ask_supervisor',
+    description:
+      'Für Aufträge, die mehrere Quellen brauchen und die der Supervisor selbstständig abarbeitet: Morning Briefing, Tagesüberblick, „was steht heute an“. ' +
+      'Er startet Wetter, Warnungen, Termine, Aufgaben, Post und Nachrichten nach Bedarf und fasst alles zusammen. ' +
+      'Für eine einzelne Frage zu nur einer Quelle stattdessen den passenden Fachagenten nutzen.',
+    parameters: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string', description: 'Das Ziel in einem Satz, z. B. „Morning Briefing für heute“' },
+        briefing: { type: 'boolean', description: 'true für das feste Morning Briefing (alle Quellen, feste Gliederung)' },
+      },
+      required: ['goal'],
+    },
+  },
+};
+
+/** Führt `ask_supervisor` aus. Gibt `undefined` zurück, wenn es ein anderes Werkzeug ist. */
+export async function runSupervisorTool(name: string, args: Record<string, unknown>): Promise<string | undefined> {
+  if (name !== 'ask_supervisor') return undefined;
+  const goal = String(args.goal ?? '').trim();
+  if (!goal) return JSON.stringify({ error: 'kein Ziel angegeben' });
+  try {
+    const r =
+      args.briefing === true
+        ? await runSupervisor(goal, { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE })
+        : await runSupervisor(goal);
+    return JSON.stringify({ answer: r.answer, model: r.model, ran: r.steps.map((s) => ({ agent: s.agent, ok: s.ok })) });
+  } catch (e) {
+    return JSON.stringify({ error: (e as Error).message });
+  }
+}

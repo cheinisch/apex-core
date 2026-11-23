@@ -1,6 +1,6 @@
 import { chatStream, ollamaUrl, type ChatMessage, type ToolDef } from '../ollama.js';
 import { toolsPost } from '../tools.js';
-import { agentModel, beginRun } from '../agentStatus.js';
+import { agentModel, beginRun, type AgentId } from '../agentStatus.js';
 import { readSettings } from '../settingsStore.js';
 import { CALENDAR_TOOLS, runCalendarTool } from '../calendarTools.js';
 import { appTimezone } from '../timezone.js';
@@ -37,12 +37,12 @@ export interface SpecialistResult {
   model: string;
 }
 
-const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
+export const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+export const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
   allowed.includes(v as T) ? (v as T) : fallback;
 
 /** Gemeinsame Angaben für alle Python-Agenten: Ollama, Modell, Zeitzone, Geocoder. */
-function baseBody(id: SpecialistId, question: string): Record<string, unknown> {
+export function baseBody(id: AgentId, question: string): Record<string, unknown> {
   const base = ollamaUrl();
   const model = agentModel(id);
   if (!base) throw new Error('Keine Ollama-Adresse hinterlegt');
@@ -59,7 +59,7 @@ function baseBody(id: SpecialistId, question: string): Record<string, unknown> {
 }
 
 /** Standort und Himmelsquellen aus den Einstellungen; eine abgeschaltete Quelle fehlt im Body. */
-function skyBody(): Record<string, unknown> {
+export function skyBody(): Record<string, unknown> {
   const s = readSettings();
   const lat = Number(s.homeLat);
   const lon = Number(s.homeLon);

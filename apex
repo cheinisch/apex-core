@@ -85,11 +85,11 @@ def _error_detail(e: urllib.error.HTTPError) -> str:
         return body
 
 
-def api_post(path: str, body: dict) -> dict:
+def api_post(path: str, body: dict, timeout: int = 10) -> dict:
     data = json.dumps(body).encode()
     req = urllib.request.Request(f"{API_URL}{path}", data=data, headers=_auth({"Content-Type": "application/json"}), method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"{e.code}: {_error_detail(e)}") from e
@@ -240,6 +240,34 @@ def cmd_tool(args):
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
+def _print_supervisor(result: dict) -> None:
+    print(result.get("answer", "").strip() or "(keine Antwort)")
+    steps = result.get("steps") or []
+    ran = ", ".join(f"{s['agent']}{'' if s.get('ok') else ' (Fehler: ' + str(s.get('error')) + ')'}" for s in steps)
+    skipped = ", ".join(f"{s['agent']} ({s['reason']})" for s in result.get("skipped") or [])
+    print(f"\n[Supervisor] gelaufen: {ran or '-'}" + (f" | übersprungen: {skipped}" if skipped else ""), file=sys.stderr)
+
+
+def _supervisor_call(path: str, body: dict) -> None:
+    print("Supervisor arbeitet … (das kann etwas dauern)", file=sys.stderr)
+    try:
+        _print_supervisor(api_post(path, body, timeout=600))
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+def cmd_briefing(_args):
+    _supervisor_call("/agents/briefing", {})
+
+
+def cmd_supervisor(args):
+    body: dict = {"goal": " ".join(args.ziel)}
+    if args.agents:
+        body["agents"] = [a.strip() for a in args.agents.split(",") if a.strip()]
+    _supervisor_call("/agents/supervisor", body)
+
+
 # --- CLI -----------------------------------------------------------------------------
 
 def main():
@@ -292,6 +320,14 @@ def main():
     s.add_argument("name", help="z. B. get_weather, geocode_address, check_warnings")
     s.add_argument("json", nargs="?", help='Argumente als JSON, z. B. \'{"place": "Geisenheim"}\'')
     s.set_defaults(func=cmd_tool)
+
+    s = sub.add_parser("briefing", help="Morning Briefing: Supervisor holt Warnungen, Termine, Aufgaben, Post, Wetter, Nachrichten")
+    s.set_defaults(func=cmd_briefing)
+
+    s = sub.add_parser("supervisor", help="Supervisor mit einem Ziel beauftragen; er startet die nötigen Agenten selbst")
+    s.add_argument("ziel", nargs="+", help="z. B. was steht heute an und brauche ich eine Jacke?")
+    s.add_argument("--agents", help="feste Arbeiter statt Planung, kommagetrennt (z. B. calendar,weather)")
+    s.set_defaults(func=cmd_supervisor)
 
     args = p.parse_args()
     args.func(args)

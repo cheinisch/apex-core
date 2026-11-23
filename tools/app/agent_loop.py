@@ -34,7 +34,7 @@ def dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False)
 
 
-def _args(raw) -> dict:
+def parse_args(raw) -> dict:
     if isinstance(raw, str):  # manche Modelle liefern die Argumente als JSON-Text
         try:
             raw = json.loads(raw)
@@ -74,7 +74,7 @@ async def run_agent(
                 fn = call.get("function") or {}
                 name = fn.get("name") or ""
                 try:
-                    content = await execute(name, _args(fn.get("arguments")))
+                    content = await execute(name, parse_args(fn.get("arguments")))
                 except httpx.HTTPError as exc:  # Datenquelle nicht erreichbar: dem Modell als Werkzeugfehler melden
                     content = dumps({"error": f"Datenquelle nicht erreichbar: {exc}"})
                 messages.append({"role": "tool", "content": content})
