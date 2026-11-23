@@ -80,7 +80,7 @@ export function AuroraSettingsModal({ open, onClose, s }: Props) {
               inputMode="decimal"
               onChange={(e) => setMinKp(e.target.value)}
               onBlur={commitMinKp}
-              style={{ flex: '0 0 110px' }}
+              style={{ flex: 'none', width: 110 }}
             />
             <button type="button" className="btn" disabled={!s.auroraEnabled} onClick={() => void check()}>
               {state.kind === 'loading' ? 'Prüft …' : 'Jetzt prüfen'}

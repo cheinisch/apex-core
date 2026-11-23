@@ -10,6 +10,8 @@ import { NextcloudSettingsModal } from '../components/NextcloudSettingsModal';
 import { RoutingSettingsModal, GeocoderSettingsModal } from '../components/RoutingSettingsModal';
 import { MailSettingsModal } from '../components/MailSettingsModal';
 import { AuroraSettingsModal } from '../components/AuroraSettingsModal';
+import { AstronomySettingsModal } from '../components/AstronomySettingsModal';
+import { LaunchesSettingsModal } from '../components/LaunchesSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated, type Settings } from '../lib/settings';
 
 /** Alle IANA-Zeitzonen des Browsers; fällt auf eine kurze Liste zurück, falls die Browser-Funktion fehlt. */
@@ -60,6 +62,8 @@ export function Settings() {
   const [mail, setMail] = useState<MailStatus>({ configured: false, keyMissing: false, host: '', port: 993, ssl: true, username: '' });
   const [geocoderOpen, setGeocoderOpen] = useState(false);
   const [auroraOpen, setAuroraOpen] = useState(false);
+  const [astronomyOpen, setAstronomyOpen] = useState(false);
+  const [launchesOpen, setLaunchesOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [sky, setSky] = useState<Astronomy | null>(null);
   const [skyError, setSkyError] = useState('');
@@ -332,15 +336,7 @@ export function Settings() {
 
         <div className="field settings-summary">
           <div className="grow">
-            <label className="label" htmlFor="astronomy-enabled">
-              <input
-                id="astronomy-enabled"
-                type="checkbox"
-                checked={s.astronomyEnabled}
-                onChange={(e) => saveSettings({ astronomyEnabled: e.target.checked })}
-              />{' '}
-              Astronomie (Mond, Sterne, Meteore)
-            </label>
+            <div className="label">Astronomie (Mond, Sterne, Meteore)</div>
             <div className="status small">
               {!s.astronomyEnabled
                 ? 'aus'
@@ -349,19 +345,12 @@ export function Settings() {
                   : skyError || 'Prüft …'}
             </div>
           </div>
+          <button type="button" className="btn" onClick={() => setAstronomyOpen(true)}>Einstellungen</button>
         </div>
 
         <div className="field settings-summary">
           <div className="grow">
-            <label className="label" htmlFor="launches-enabled">
-              <input
-                id="launches-enabled"
-                type="checkbox"
-                checked={s.launchesEnabled}
-                onChange={(e) => saveSettings({ launchesEnabled: e.target.checked })}
-              />{' '}
-              Raketenstarts
-            </label>
+            <div className="label">Raketenstarts</div>
             <div className="status small">
               {!s.launchesEnabled
                 ? 'aus'
@@ -372,18 +361,7 @@ export function Settings() {
                   : launchesError || 'Prüft …'}
             </div>
           </div>
-          {s.launchesEnabled && (
-            <select
-              aria-label="Anzahl Starts"
-              className="model-select"
-              value={s.launchesLimit}
-              onChange={(e) => saveSettings({ launchesLimit: Number(e.target.value) })}
-            >
-              {[3, 5, 10].map((n) => (
-                <option key={n} value={n}>{n} Starts</option>
-              ))}
-            </select>
-          )}
+          <button type="button" className="btn" onClick={() => setLaunchesOpen(true)}>Einstellungen</button>
         </div>
       </section>
 
@@ -446,6 +424,8 @@ export function Settings() {
       <RoutingSettingsModal open={routingOpen} onClose={() => setRoutingOpen(false)} s={s} />
       <GeocoderSettingsModal open={geocoderOpen} onClose={() => setGeocoderOpen(false)} s={s} />
       <AuroraSettingsModal open={auroraOpen} onClose={() => setAuroraOpen(false)} s={s} />
+      <AstronomySettingsModal open={astronomyOpen} onClose={() => setAstronomyOpen(false)} s={s} />
+      <LaunchesSettingsModal open={launchesOpen} onClose={() => setLaunchesOpen(false)} s={s} />
       <VaneSettingsModal
         open={vaneOpen}
         onClose={() => setVaneOpen(false)}

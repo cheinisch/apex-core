@@ -567,3 +567,14 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .notif-pop b { display: block; font-size: 12px; font-weight: 500; }
 .notif-text { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); white-space: pre-wrap; max-height: 5.5em; overflow: hidden; }
 .notif-pop time { display: block; margin-top: 4px; }
+
+/* Listen in den Himmels-Einstellungen (Astronomie, Raketenstarts) */
+.info-list { list-style: none; margin-top: 8px; }
+.info-list li { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.info-list li:last-child { border-bottom: none; }
+.info-list .val { text-align: right; color: var(--cyan-soft); flex: none; max-width: 55%; }
+.info-list .sub { color: var(--muted); font-size: 11px; }
+@media (max-width: 640px) {
+  .info-list li { flex-direction: column; gap: 2px; }
+  .info-list .val { text-align: left; max-width: none; }
+}
