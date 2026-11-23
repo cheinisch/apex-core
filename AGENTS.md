@@ -318,7 +318,7 @@ den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
   (`POST /conversations`), schickt jede Eingabe an `POST /chat/:id` und liest die Antwort aus dem Stream. Modell und
   Werkzeuge laufen im Core (dieselbe Logik wie im Dashboard). Strg+C bricht eine laufende Antwort ab, die CLI nimmt danach
   wieder Eingaben an. `--no-history` löscht die Unterhaltung beim Beenden.
-- `./apex briefing` / `./apex supervisor <Ziel> [--agents a,b]` – Morning Briefing bzw. ein freies Ziel über den Supervisor (kann mehrere Minuten dauern, die CLI wartet bis zu 10 Minuten).
+- `./apex briefing` / `./apex supervisor <Ziel> [--agents a,b]` – Morning Briefing bzw. ein freies Ziel über den Supervisor (kann mehrere Minuten dauern, der Core wartet bis zu 20 Minuten auf den Tools-Dienst, die CLI etwas länger).
 - `./apex tool <name> ['{"place": "Geisenheim"}']` – führt ein Werkzeug direkt über `POST /tools/:name` aus und zeigt das
   JSON-Ergebnis. So lassen sich `get_weather`, `geocode_address` und `check_warnings` ohne Modell testen.
 

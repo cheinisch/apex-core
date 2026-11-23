@@ -251,7 +251,7 @@ def _print_supervisor(result: dict) -> None:
 def _supervisor_call(path: str, body: dict) -> None:
     print("Supervisor arbeitet … (das kann etwas dauern)", file=sys.stderr)
     try:
-        _print_supervisor(api_post(path, body, timeout=600))
+        _print_supervisor(api_post(path, body, timeout=1230))  # etwas länger als die Wartezeit des Cores (20 Minuten)
     except RuntimeError as e:
         print(f"Fehler: {e}", file=sys.stderr)
         sys.exit(1)

@@ -4,7 +4,7 @@ import { mailConfig } from '../mail.js';
 import { nextcloudConfig } from '../nextcloud.js';
 import { readProfile } from '../profileStore.js';
 import { readSettings } from '../settingsStore.js';
-import { toolsPost } from '../tools.js';
+import { toolsPostLong } from '../tools.js';
 import type { ToolDef } from '../ollama.js';
 
 /**
@@ -28,6 +28,12 @@ export interface SupervisorResult {
   skipped: { agent: string; reason: string }[];
 }
 
+/**
+ * Längste Wartezeit auf den Tools-Dienst. Schlimmster Fall im Planen: 4 Modellaufrufe zu je 150 s plus 3 Runden Arbeiter
+ * zu je 150 s = 1050 s, dazu Reserve. Die Grenzen stehen in `tools/app/supervisor.py` (`MAX_PLAN_ROUNDS`, `WORKER_TIMEOUT`).
+ */
+const SUPERVISOR_TIMEOUT_MS = 20 * 60 * 1000;
+
 /** Arbeiter des Morning Briefings: alles, was ohne weiteren Auftrag etwas liefern kann. */
 export const BRIEFING_AGENTS = ['warnings', 'calendar', 'planner', 'mail', 'weather', 'news'];
 
@@ -47,7 +53,7 @@ export async function runSupervisor(goal: string, opts: { agents?: string[]; sty
     const profile = s.useProfile === false ? '' : readProfile().content.trim();
     const nextcloud = nextcloudConfig();
     const mail = mailConfig();
-    const out = await toolsPost<SupervisorResult>(
+    const out = await toolsPostLong<SupervisorResult>(
       '/agents/supervisor',
       {
         ...baseBody('supervisor', goal), // enthält auch `query`, das der Tools-Dienst ignoriert
@@ -59,8 +65,7 @@ export async function runSupervisor(goal: string, opts: { agents?: string[]; sty
         nextcloud: nextcloud ?? undefined,
         mail: mail ?? undefined,
       },
-      // Mehrere Arbeiter mit eigener Modellschleife hintereinander: deutlich länger als ein einzelner Agent.
-      590000,
+      SUPERVISOR_TIMEOUT_MS,
     );
     done();
     return out;

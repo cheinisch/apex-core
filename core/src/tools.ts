@@ -2,6 +2,7 @@
  * Werkzeuge, die das Chat-Modell per Function Calling aufrufen kann. Laufen jetzt im Core, nicht mehr im
  * Browser; sie sprechen den internen Tools-Dienst (apex-tools) an.
  */
+import http from 'node:http';
 import type { ToolDef } from './ollama.js';
 import { readSettings } from './settingsStore.js';
 import { appTimezone } from './timezone.js';
@@ -206,18 +207,56 @@ export async function toolsGet<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-export async function toolsPost<T>(path: string, body: unknown, timeoutMs = 130000): Promise<T> {
+export async function toolsPost<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(`${TOOLS_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(130000),
   });
   if (!r.ok) {
     const detail = await r.json().then((j) => (j as { detail?: string }).detail).catch(() => undefined);
     throw new Error(detail ?? `Werkzeugdienst antwortet mit ${r.status}`);
   }
   return (await r.json()) as T;
+}
+
+/**
+ * Wie `toolsPost`, aber für Aufrufe, die länger als fünf Minuten dauern dürfen (Supervisor). Die eingebaute `fetch`-Funktion
+ * von Node bricht eine Anfrage nach 300 s ohne Antwort ab, egal welches `AbortSignal` gesetzt ist; deshalb hier `node:http`.
+ * `timeoutMs` gilt für das Warten auf die Antwort.
+ */
+export function toolsPostLong<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
+  const url = new URL(`${TOOLS_URL}${path}`);
+  const payload = JSON.stringify(body);
+  return new Promise<T>((resolve, reject) => {
+    const req = http.request(
+      url,
+      { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }, timeout: timeoutMs },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('error', reject);
+        res.on('end', () => {
+          let data: unknown;
+          try {
+            data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          } catch {
+            data = undefined;
+          }
+          if ((res.statusCode ?? 0) >= 400) {
+            const detail = (data as { detail?: string } | undefined)?.detail;
+            return reject(new Error(typeof detail === 'string' ? detail : `Werkzeugdienst antwortet mit ${res.statusCode}`));
+          }
+          if (data === undefined) return reject(new Error('Werkzeugdienst lieferte keine gültige Antwort'));
+          resolve(data as T);
+        });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error(`Werkzeugdienst antwortet nicht innerhalb von ${Math.round(timeoutMs / 1000)} s`)));
+    req.on('error', reject);
+    req.end(payload);
+  });
 }
 
 /** Vane-Adresse aus den Einstellungen (IP + Port); leer, wenn nichts gesetzt ist. */
