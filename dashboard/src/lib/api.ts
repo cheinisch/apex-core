@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -128,6 +128,9 @@ export const api = {
   /** DWD- und Bevölkerungsschutz-Warnungen für einen Ort; ohne Core/apex-tools einfach leer. */
   warnings: (lat: number, lon: number) =>
     get<Warnings>(`/warnings?lat=${lat}&lon=${lon}`, () => ({ dwd: [], bund: [] })),
+
+  /** Nordlicht-Lage (NOAA SWPC über apex-tools); wirft mit der Fehlermeldung, wenn nicht erreichbar oder abgeschaltet. */
+  aurora: () => coreJson<Aurora>('/aurora'),
 
   /** Adresse → Koordinaten (Nominatim/OpenStreetMap, über apex-tools). Wirft bei "nicht gefunden" oder Fehler. */
   async geocode(query: string): Promise<GeocodeResult> {

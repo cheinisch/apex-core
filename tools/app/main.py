@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .alerts import fetch_alerts
+from .aurora import fetch_aurora
 from .chromecast import discover as discover_chromecast
 from .chromecast import list_interfaces
 from .caldav_client import (
@@ -136,6 +137,14 @@ async def warnings(lat: float = Query(...), lon: float = Query(...)) -> dict:
         # bei Fehler bleibt die Liste einfach leer, statt die ganze Anfrage scheitern zu lassen.
 
     return {"dwd": dwd, "bund": bund}
+
+
+@app.get("/aurora")
+async def aurora(min_kp: float = Query(7.0, ge=1, le=9)) -> dict:
+    try:
+        return await fetch_aurora(min_kp)
+    except Exception as exc:  # NOAA SWPC nicht erreichbar, Format geändert, ...
+        raise HTTPException(status_code=502, detail=f"Nordlicht-Daten nicht erreichbar: {exc}") from exc
 
 
 @app.get("/stocks")

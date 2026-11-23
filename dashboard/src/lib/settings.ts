@@ -53,6 +53,10 @@ export interface Settings {
   geocoderProvider: 'nominatim' | 'photon';
   /** Adresse des Photon-Servers (nur bei Photon); Nominatim braucht keine Adresse. */
   geocoderUrl: string;
+  /** Nordlicht-Quelle (NOAA SWPC) verwenden. */
+  auroraEnabled: boolean;
+  /** Kp-Schwelle (1 bis 9), ab der Apex Nordlicht meldet; in Mitteleuropa realistisch ab etwa 7. */
+  auroraMinKp: number;
 }
 
 const DEFAULTS: Settings = {
@@ -82,6 +86,8 @@ const DEFAULTS: Settings = {
   chromecastInterface: '',
   geocoderProvider: 'nominatim',
   geocoderUrl: '',
+  auroraEnabled: true,
+  auroraMinKp: 7,
 };
 
 /**

@@ -59,6 +59,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
   app/routing.py      Routenplanung über OSRM (Standard öffentlicher Demo-Server, nur driving) oder Valhalla (`provider=valhalla`, Kostenmodelle auto/bicycle/pedestrian); `GET /route?from_lat=&from_lon=&to_lat=&to_lon=&provider=&routing_url=&profile=` → `{distanceKm, durationMin, profile, provider}`, 404 ohne Route
   app/route_agent.py  Routen-Agent (Python): Ollama-Schleife mit Werkzeug `get_route` (Geocoder + Routing-Anbieter aus `Services`); `POST /agents/route` mit `{query, ollama_url, model, timezone, routing_provider?, routing_url?, geocoder_provider?, geocoder_url?, profile?, origin_lat?, origin_lon?}` (Standort optional, nur für diese Anfrage) → `{answer, model}`
+  app/aurora.py       Nordlicht-Lage über NOAA SWPC (kein Key): aktueller Kp (`planetary_k_index_1m`), Kp-Vorhersage 3 Tage, Sonnenwind Bz/Geschwindigkeit als Echtzeit-Frühwarnung (best effort); `GET /aurora?min_kp=` → `alert`, `reasons`
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
   app/mail_client.py  Postfach per IMAP, nur lesend (SELECT readonly, BODY.PEEK): Ordner, neueste Nachrichten, Klartext (gekürzt); `POST /mail/verify`, `/mail/messages`, `/mail/message`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
@@ -120,6 +121,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/weather?lat=&lon=`             | `Weather` (Core reicht an `tools/` durch) |
 | GET     | `/geocode?q=`                    | `GeocodeResult` (Core reicht an `tools/` durch, 404 wenn nichts gefunden) |
 | GET     | `/warnings?lat=&lon=`            | `Warnings` (`{dwd, bund}`, Core reicht an `tools/` durch) |
+| GET     | `/aurora`                        | `Aurora` (Nordlicht-Lage von NOAA SWPC: `kpNow`, `forecast`, `peak`, `solarWind`, `alert`, `reasons`); Schwelle aus `settings.auroraMinKp` (oder `?minKp=`); 404 wenn `settings.auroraEnabled` aus, 502 wenn NOAA nicht erreichbar |
 | GET     | `/settings`                      | gespeicherte Einstellungen (freies JSON-Objekt, Form gehört dem Dashboard) |
 | PATCH   | `/settings`                      | Teil-Update → gemergtes, gespeichertes Objekt |
 | GET     | `/ollama/status`                 | `{configured, reachable, model, available, loaded, loading, phase}` |
@@ -335,7 +337,7 @@ Core (`core/src/`):
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
   Modelle ohne Thinking ignorieren es. Sobald ein Werkzeug aufgerufen wurde, läuft die Antwort des Jobs ohne Denken weiter.
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
-- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather` (über `weatherTool()`, mit `days`; liefert zusätzlich die Wetterkarte), `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
+- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather` (über `weatherTool()`, mit `days`; liefert zusätzlich die Wetterkarte), `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `check_aurora` (Nordlicht-Lage, Schwelle aus den Einstellungen), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
   über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
 - Routing-Einstellungen: `settings.routingProvider` (`osrm`/`valhalla`), `settings.routingUrl` (leer = OSRM-Demo-Server), `settings.routingProfile` (`driving`/`cycling`/`walking`), `settings.geocoderProvider` (`nominatim`/`photon`) und `settings.geocoderUrl` (nur Photon); Bearbeitung unter „Dienste“ in den Einstellungen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
@@ -378,6 +380,7 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
   SPA aus, dafür muss also nichts extra konfiguriert werden.
 - Wetterkarte im Chat: `routes/chat.ts` hängt nach `get_weather` einen Codeblock ```` ```weather ```` mit JSON (`WeatherCardData`, Vertrag in `core/src/types.ts` und `dashboard/src/lib/types.ts`) an die Antwort; `lib/markdown.tsx` rendert ihn als `components/WeatherCard.tsx`.
 - Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
+- Nordlicht: `settings.auroraEnabled` (Vorgabe an) und `settings.auroraMinKp` (Vorgabe 7, Bereich 1 bis 9), Bearbeitung unter „Dienste“ in den Einstellungen (`components/AuroraSettingsModal.tsx`). Quelle NOAA SWPC über `tools/app/aurora.py`, der Core reicht über `routes/aurora.ts` durch.
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
 - Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`, geschrieben vom Python-Dienst), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.

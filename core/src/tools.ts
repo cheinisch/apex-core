@@ -12,6 +12,7 @@ import { beginRun } from './agentStatus.js';
 import { mailConfig, mailPeriod } from './mail.js';
 import { discoverChromecast } from './chromecast.js';
 import { runCodeAgent } from './agents/code.js';
+import { auroraEnabled, auroraMinKp } from './routes/aurora.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
@@ -70,6 +71,16 @@ export const TOOLS: ToolDef[] = [
         properties: { place: { type: 'string', description: 'Ortsname oder Adresse, z. B. "Geisenheim"' } },
         required: ['place'],
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'check_aurora',
+      description:
+        'Nordlicht-Lage abfragen (NOAA SWPC): aktueller Kp-Index, Kp-Vorhersage für 3 Tage und Sonnenwind (Bz, Geschwindigkeit). ' +
+        'Liefert `alert`, wenn die Schwelle aus den Einstellungen erreicht ist. Nur aufrufen, wenn der Nutzer ausdrücklich nach Nordlicht oder Polarlicht fragt.',
+      parameters: { type: 'object', properties: {} },
     },
   },
   {
@@ -319,6 +330,10 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         const geo = await geocode(place);
         const w = await toolsGet<unknown>(`/warnings?lat=${geo.lat}&lon=${geo.lon}`);
         return JSON.stringify({ place: geo.displayName, ...(w as object) });
+      }
+      case 'check_aurora': {
+        if (!auroraEnabled()) return JSON.stringify({ error: 'Nordlicht-Quelle ist in den Einstellungen abgeschaltet' });
+        return JSON.stringify(await toolsGet(`/aurora?min_kp=${auroraMinKp()}`));
       }
       case 'research': {
         const query = String(args.query ?? '').trim();

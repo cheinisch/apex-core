@@ -183,6 +183,30 @@ export interface Warnings {
   bund: BundWarning[];
 }
 
+/** Nordlicht-Lage von NOAA SWPC (Kp-Index, 3-Tage-Vorhersage, Sonnenwind). Zeiten sind UTC (ISO mit Z). */
+export interface AuroraKpPoint {
+  time: string;
+  kp: number;
+  /** true = gemessen, false = vorhergesagt */
+  observed: boolean;
+}
+
+export interface Aurora {
+  source: string;
+  kpNow: { kp: number | null; time: string | null };
+  forecast: AuroraKpPoint[];
+  /** Höchster Kp der kommenden Stunden */
+  peak: AuroraKpPoint | null;
+  /** Fehlt, wenn NOAA den Sonnenwind gerade nicht liefert */
+  solarWind: { bz: number | null; speed: number | null; time: string | null } | null;
+  minKp: number;
+  /** true, sobald Vorhersage, aktueller Kp oder Sonnenwind die Schwelle erreichen */
+  alert: boolean;
+  /** true bei Echtzeit-Signal (Bz stark südwärts und schneller Sonnenwind) */
+  live: boolean;
+  reasons: string[];
+}
+
 /** Telegram-Anbindung ohne Token (der bleibt im Core). */
 export interface SessionInfo {
   id: string;
