@@ -256,6 +256,16 @@ export interface Aurora {
   peak: AuroraKpPoint | null;
   /** Fehlt, wenn NOAA den Sonnenwind gerade nicht liefert */
   solarWind: { bz: number | null; speed: number | null; time: string | null } | null;
+  /** Ovation-Modell: Nordlicht-Wahrscheinlichkeit in % am Heimatstandort und im Band 2 bis 10° nördlich davon; fehlt ohne Standort oder Quelle */
+  ovation: {
+    observationTime: string | null;
+    forecastTime: string | null;
+    probability: number | null;
+    northMax: number | null;
+    northLatitude: number | null;
+  } | null;
+  /** Kp-Werte, ab denen Nordlicht am Heimatstandort sichtbar ist (am Nordhorizont bzw. über einem); `null` = auch Kp 9 reicht nicht. Fehlt ohne Standort. */
+  visibility: { geomagneticLatitude: number; kpHorizon: number | null; kpOverhead: number | null } | null;
   minKp: number;
   /** true, sobald Vorhersage, aktueller Kp oder Sonnenwind die Schwelle erreichen */
   alert: boolean;

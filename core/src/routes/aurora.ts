@@ -21,5 +21,10 @@ auroraRouter.get('/aurora', async (req, res) => {
   const q = Number(req.query.minKp);
   const minKp = Number.isFinite(q) && q >= 1 && q <= 9 ? q : auroraMinKp();
 
-  await proxyToolsGet(res, `/aurora?min_kp=${encodeURIComponent(String(minKp))}`, 'Nordlicht-Daten nicht erreichbar');
+  // Heimatstandort (falls gesetzt): Ovation-Wahrscheinlichkeit und die Kp-Werte für diesen Ort
+  const lat = Number(readSettings().homeLat);
+  const lon = Number(readSettings().homeLon);
+  const home = readSettings().homeLat != null && readSettings().homeLon != null && Number.isFinite(lat) && Number.isFinite(lon);
+  const where = home ? `&lat=${lat}&lon=${lon}` : '';
+  await proxyToolsGet(res, `/aurora?min_kp=${encodeURIComponent(String(minKp))}${where}`, 'Nordlicht-Daten nicht erreichbar');
 });

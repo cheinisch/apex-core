@@ -82,7 +82,7 @@ TOOLS: dict[str, dict] = {
     ),
     "check_aurora": _tool(
         "check_aurora",
-        "Nordlicht-Lage (NOAA SWPC): aktueller Kp-Index, Kp-Vorhersage für 3 Tage, Sonnenwind. `alert` ist wahr, wenn die eingestellte Schwelle erreicht ist.",
+        "Nordlicht-Lage (NOAA SWPC) für den Heimatstandort: aktueller Kp-Index, Kp-Vorhersage für 3 Tage, Sonnenwind, Ovation-Wahrscheinlichkeit am Standort und nördlich davon. `alert` ist wahr, wenn eine Schwelle erreicht ist.",
     ),
     "get_sky": _tool(
         "get_sky",
@@ -209,7 +209,8 @@ def _executor(ctx: Context):
         if name == "check_aurora":
             if ctx.aurora_min_kp is None:
                 return dumps({"error": "Nordlicht-Quelle ist in den Einstellungen abgeschaltet"})
-            return dumps(await fetch_aurora(ctx.aurora_min_kp))
+            lat, lon = (ctx.home[1], ctx.home[2]) if ctx.home else (None, None)
+            return dumps(await fetch_aurora(ctx.aurora_min_kp, lat, lon))
 
         if name == "get_launches":
             if ctx.launches_limit is None:

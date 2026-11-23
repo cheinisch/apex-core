@@ -87,7 +87,7 @@ export function AuroraSettingsModal({ open, onClose, s }: Props) {
             </button>
           </div>
           <div className="hint">
-            Zwischen 1 und 9. In Mitteleuropa (etwa 50° N) ist Nordlicht erst bei starken Sonnenstürmen ab etwa Kp 7 am Nordhorizont sichtbar.
+            Zwischen 1 und 9. Der passende Wert für deinen Standort steht unter „Für deinen Standort“.
           </div>
           {state.text && (
             <div className={`status ${state.kind}`}>
@@ -98,16 +98,72 @@ export function AuroraSettingsModal({ open, onClose, s }: Props) {
         </div>
 
         {info && (
-          <div className="field">
-            <div className="label">Aktuelle Lage</div>
-            <div className="hint">
-              Kp jetzt: {info.kpNow.kp !== null ? info.kpNow.kp.toFixed(1) : '–'}
-              {info.peak && <> · Höchstwert der Vorhersage: {info.peak.kp.toFixed(1)} ({time(info.peak.time)})</>}
-              {info.solarWind && (
-                <> · Sonnenwind: Bz {info.solarWind.bz !== null ? `${info.solarWind.bz.toFixed(1)} nT` : '–'}, {info.solarWind.speed !== null ? `${Math.round(info.solarWind.speed)} km/s` : '–'}</>
+          <>
+            <div className="field">
+              <div className="label">Für deinen Standort{s.homeName ? ` (${s.homeName})` : ''}</div>
+              {info.visibility ? (
+                <>
+                  <ul className="info-list">
+                    <li>
+                      <span>Geomagnetische Breite</span>
+                      <span className="val">{info.visibility.geomagneticLatitude.toFixed(1)}° N</span>
+                    </li>
+                    <li>
+                      <span>Am Nordhorizont sichtbar ab</span>
+                      <span className="val">{info.visibility.kpHorizon !== null ? `Kp ${info.visibility.kpHorizon}` : 'auch bei Kp 9 kaum'}</span>
+                    </li>
+                    <li>
+                      <span>Über dir sichtbar ab</span>
+                      <span className="val">{info.visibility.kpOverhead !== null ? `Kp ${info.visibility.kpOverhead}` : 'auch bei Kp 9 nicht'}</span>
+                    </li>
+                  </ul>
+                  {info.visibility.kpHorizon !== null && info.visibility.kpHorizon !== s.auroraMinKp && (
+                    <div className="field-row">
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => void saveSettings({ auroraMinKp: info.visibility!.kpHorizon! }).then(check)}
+                      >
+                        Kp {info.visibility.kpHorizon} als Schwelle übernehmen
+                      </button>
+                    </div>
+                  )}
+                  <div className="hint">
+                    Faustregel aus der Lage des Nordlichtovals (geomagnetische Breite) mit etwa 5° Spielraum für den Blick zum Horizont, keine Garantie. Dunkelheit, klarer Himmel und freie Sicht nach Norden braucht es zusätzlich.
+                  </div>
+                </>
+              ) : (
+                <div className="hint">Setze oben unter „Standort“ deinen Heimatstandort, dann berechnet Apex den Kp-Wert für deinen Ort.</div>
               )}
             </div>
-          </div>
+
+            <div className="field">
+              <div className="label">Aktuelle Lage</div>
+              <ul className="info-list">
+                <li><span>Kp jetzt</span><span className="val">{info.kpNow.kp !== null ? info.kpNow.kp.toFixed(1) : '–'}</span></li>
+                {info.peak && (
+                  <li><span>Höchster Kp der Vorhersage</span><span className="val">{info.peak.kp.toFixed(1)} · {time(info.peak.time)}</span></li>
+                )}
+                {info.solarWind && (
+                  <li>
+                    <span>Sonnenwind</span>
+                    <span className="val">
+                      Bz {info.solarWind.bz !== null ? `${info.solarWind.bz.toFixed(1)} nT` : '–'} · {info.solarWind.speed !== null ? `${Math.round(info.solarWind.speed)} km/s` : '–'}
+                    </span>
+                  </li>
+                )}
+                {info.ovation && (
+                  <li>
+                    <span>Ovation-Modell<span className="sub"> · Wahrscheinlichkeit, Stand {time(info.ovation.observationTime)}</span></span>
+                    <span className="val">
+                      {info.ovation.probability !== null ? `${Math.round(info.ovation.probability)} % hier` : '–'}
+                      {info.ovation.northMax !== null && ` · bis ${Math.round(info.ovation.northMax)} % bei ${info.ovation.northLatitude}° N`}
+                    </span>
+                  </li>
+                )}
+              </ul>
+            </div>
+          </>
         )}
       </div>
     </div>
