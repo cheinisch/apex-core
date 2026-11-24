@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse, stringify } from 'yaml';
 import { MEMORY_DIR } from './files.js';
+import { indexMemory, unindexMemory } from './memory/search.js';
 import type { Memory } from './types.js';
 
 /**
  * Speicher der Erinnerungen: eine YAML-Datei je Eintrag unter `data/memory/<ID>.yml`
- * (Ordner über APEX_FILES_DIR, Container: /data/memory). Die Dateien sind die einzige Quelle.
+ * (Ordner über APEX_FILES_DIR, Container: /data/memory). Die Dateien sind die einzige Quelle;
+ * der Suchindex in SQLite (memory/) ist nur eine Ableitung davon.
  */
 
 const SAFE_ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -72,6 +74,7 @@ export function writeMemory(m: Memory): void {
     ),
   );
   fs.renameSync(tmp, file);
+  indexMemory(m);
 }
 
 export function removeMemory(id: string): boolean {
@@ -79,5 +82,6 @@ export function removeMemory(id: string): boolean {
   const file = fileOf(id);
   if (!fs.existsSync(file)) return false;
   fs.unlinkSync(file);
+  unindexMemory(id);
   return true;
 }

@@ -17,6 +17,7 @@ import { weatherRouter } from './routes/weather.js';
 import { auroraRouter } from './routes/aurora.js';
 import { skyRouter } from './routes/sky.js';
 import { agentsRouter } from './routes/agents.js';
+import { activityRouter } from './routes/activity.js';
 import { supervisorRouter } from './routes/supervisor.js';
 import { opsRouter } from './routes/ops.js';
 import { pricesRouter } from './routes/prices.js';
@@ -57,6 +58,7 @@ app.use(ollamaRouter);
 app.use(chatRouter);
 app.use(toolsRouter);
 app.use(agentsRouter);
+app.use(activityRouter);
 app.use(supervisorRouter);
 app.use(opsRouter);
 app.use(pricesRouter);
@@ -67,9 +69,6 @@ app.use(tasksRouter);
 app.use(projectsRouter);
 app.use(chromecastRouter);
 app.use(systemRouter);
-
-// Noch nicht implementiert: /activity. Agenten: GET /agents, POST /agents/research.
-// Das Dashboard zeigt dafür bis dahin Demo-Daten (siehe dashboard/src/lib/mock.ts).
 
 app.use((_req, res) => res.status(404).json({ error: 'not found' }));
 

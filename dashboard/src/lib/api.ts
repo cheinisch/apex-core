@@ -87,7 +87,7 @@ export const api = {
 
   /**
    * Eigener Erreichbarkeits-Check gegen den Core (`GET /healthz`, über nginx/Vite nach `/api/` durchgereicht).
-   * Bewusst getrennt von `isDemo()`/`online` oben: `/agents`, `/tasks` und `/activity` sind im Core
+   * Bewusst getrennt von `isDemo()`/`online` oben: einzelne Routen sind im Core
    * noch nicht implementiert und liefern deshalb immer 404, egal ob der Core läuft – `isDemo()` wäre also auch
    * bei laufendem Core meist "true" und damit kein verlässliches Online-Signal.
    */

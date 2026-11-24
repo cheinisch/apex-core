@@ -133,6 +133,11 @@ export interface ActivityEvent {
   detail: string;
   durationMs: number;
   ok: boolean;
+  /** Beginn des Laufs (ISO); fehlt bei Demo-Daten. */
+  at?: string;
+  model?: string;
+  /** Fehlertext, wenn der Lauf scheiterte. */
+  error?: string;
 }
 
 export interface SystemInfo {

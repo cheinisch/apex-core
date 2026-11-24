@@ -65,7 +65,7 @@ export function Agents({ agents, activity }: { agents: Agent[] | null; activity:
           {activity?.map((e) => (
             <div className="log-row" key={e.id}>
               <span className="mono">{e.tool}</span>
-              <span className="grow muted">{e.agent} · {e.detail}</span>
+              <span className="grow muted">{e.agent} · {e.detail}{e.error ? ` – ${e.error}` : ''}</span>
               <span className="mono muted">{(e.durationMs / 1000).toFixed(1)} s</span>
               <span className={e.ok ? 'okc' : 'errc'}>{e.ok ? '✓' : '✕'}</span>
             </div>

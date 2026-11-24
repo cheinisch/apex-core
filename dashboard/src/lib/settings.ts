@@ -31,6 +31,8 @@ export interface Settings {
   /** Gewähltes Vane-Embedding-Modell (leer = Vorgabe des Tools-Dienstes). */
   vaneEmbedProvider: string;
   vaneEmbedModel: string;
+  /** Embedding-Modell in Ollama für die Bedeutungssuche im Gedächtnis; leer = nur Textsuche. */
+  embedModel: string;
   /** Modell je Agent (Schlüssel = Agent-ID); fehlt ein Eintrag, gilt das Chat-Modell. */
   agentModels: Record<string, string>;
   /** Gedächtnis-Agent: nach jeder Antwort prüfen, ob etwas Wichtiges gespeichert werden soll. */
@@ -81,6 +83,7 @@ const DEFAULTS: Settings = {
   vaneChatModel: '',
   vaneEmbedProvider: '',
   vaneEmbedModel: '',
+  embedModel: '',
   agentModels: {},
   autoMemory: true,
   useProfile: true,

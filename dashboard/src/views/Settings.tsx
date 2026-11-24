@@ -213,6 +213,16 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setModalOpen(true)}>Einstellungen</button>
         </div>
+        <div className="field">
+          <label className="label" htmlFor="embed-model">Embedding-Modell für die Gedächtnissuche</label>
+          <select id="embed-model" value={s.embedModel} onChange={(e) => saveSettings({ embedModel: e.target.value })}>
+            <option value="">Aus (nur Textsuche)</option>
+            {[...new Set([...models.filter((m) => m.capabilities?.includes('embedding')).map((m) => m.name), ...(s.embedModel ? [s.embedModel] : [])])].map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+          <div className="hint">Mit einem Embedding-Modell (z. B. nomic-embed-text) findet die Suche auch Erinnerungen mit anderen Worten. Es wird zusätzlich zu Ollama geladen.</div>
+        </div>
 
         <div className="field">
           <label className="label" htmlFor="sys-prompt">System-Prompt</label>

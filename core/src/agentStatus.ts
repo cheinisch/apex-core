@@ -1,11 +1,13 @@
 /**
  * Laufstatus der Agenten im Core. Jeder Lauf meldet sich beim Start an (`beginRun`) und beim Ende ab.
  * Daraus entstehen `running` (gerade ein Lauf), `error` (letzter Lauf fehlgeschlagen) oder `idle`.
- * Nur im Speicher: nach einem Neustart des Cores beginnt die Anzeige neu, wie die laufenden Jobs.
+ * Der Laufstatus liegt nur im Speicher: nach einem Neustart des Cores beginnt die Anzeige neu, wie die laufenden Jobs.
+ * Jeder beendete Lauf wird zusätzlich als Spur in SQLite festgehalten (traceStore.ts, `GET /activity`).
  */
 
 import { settingsModel } from './ollama.js';
 import { readSettings } from './settingsStore.js';
+import { recordTrace } from './traceStore.js';
 
 export type AgentId = 'orchestrator' | 'research' | 'code' | 'weather' | 'warnings' | 'stocks' | 'news' | 'memory' | 'calendar' | 'route' | 'supervisor' | 'ops' | 'comm' | 'price';
 export type AgentStatus = 'running' | 'idle' | 'error';
@@ -44,6 +46,9 @@ const DEFS: { id: AgentId; name: string; role: string }[] = [
   { id: 'memory', name: 'Gedächtnis', role: 'Prüft Gespräche auf Wichtiges und speichert es in der Wissen-Ansicht' },
 ];
 
+/** Anzeigename eines Agenten (für die Aktivitätsliste); unbekannte IDs bleiben unverändert. */
+export const agentName = (id: string): string => DEFS.find((d) => d.id === id)?.name ?? id;
+
 const running = new Map<AgentId, { count: number; task: string }>();
 const last = new Map<AgentId, AgentRun>();
 
@@ -51,10 +56,16 @@ const last = new Map<AgentId, AgentRun>();
 export function beginRun(id: AgentId, task: string): (error?: string) => void {
   const cur = running.get(id);
   running.set(id, { count: (cur?.count ?? 0) + 1, task });
+  const startedAt = Date.now();
   let finished = false;
   return (error?: string) => {
     if (finished) return;
     finished = true;
+    try {
+      recordTrace({ agent: id, task, model: agentModel(id) || null, startedAt, durationMs: Date.now() - startedAt, ok: !error, error });
+    } catch (err) {
+      console.warn(`Spur nicht gespeichert: ${(err as Error).message}`); // Die Spur darf nie einen Lauf stören.
+    }
     const c = running.get(id);
     if (c && c.count > 1) running.set(id, { ...c, count: c.count - 1 });
     else running.delete(id);

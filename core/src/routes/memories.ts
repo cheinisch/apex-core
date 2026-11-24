@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db.js';
 import { getMemory, listMemories, removeMemory, writeMemory } from '../memoryStore.js';
+import { searchMemories } from '../memory/search.js';
 import { getProject } from '../projectStore.js';
 import type { Memory } from '../types.js';
 
@@ -46,13 +47,21 @@ try {
   console.warn(`Erinnerungs-Import fehlgeschlagen: ${(err as Error).message}`);
 }
 
-memoriesRouter.get('/memories', (req, res) => {
-  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLocaleLowerCase('de-DE') : '';
+/**
+ * Liste, neueste zuerst. Mit `?q=` zuerst die besten Treffer der Gedächtnissuche (Volltext, mit Embedding-Modell
+ * zusätzlich nach Bedeutung), danach Einträge, die den Suchtext nur als Teilstring enthalten.
+ */
+memoriesRouter.get('/memories', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const all = listMemories();
-  const rows = q
-    ? all.filter((m) => m.title.toLocaleLowerCase('de-DE').includes(q) || m.content.toLocaleLowerCase('de-DE').includes(q))
-    : all;
-  res.json(rows.slice(0, 200));
+  if (!q) return res.json(all.slice(0, 200));
+  const hits = await searchMemories(q, all, 200);
+  const seen = new Set(hits.map((m) => m.id));
+  const needle = q.toLocaleLowerCase('de-DE');
+  const partial = all.filter(
+    (m) => !seen.has(m.id) && (m.title.toLocaleLowerCase('de-DE').includes(needle) || m.content.toLocaleLowerCase('de-DE').includes(needle)),
+  );
+  res.json([...hits, ...partial].slice(0, 200));
 });
 
 memoriesRouter.post('/memories', (req, res) => {

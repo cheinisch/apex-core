@@ -12,7 +12,7 @@ import {
   type ToolCall,
 } from '../ollama.js';
 import { runTool, TOOLS, weatherTool, writeCode } from '../tools.js';
-import type { WeatherCardData } from '../types.js';
+import type { Memory, WeatherCardData } from '../types.js';
 import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
 import { beginRun } from '../agentStatus.js';
 import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
@@ -22,7 +22,8 @@ import { COMM_TOOL, runCommTool } from '../agents/comm.js';
 import { saveLongCode } from '../files.js';
 import { autoMemoryEnabled, reviewExchange } from '../memoryAgent.js';
 import { getProject } from '../projectStore.js';
-import { memoriesForContext } from '../memoryStore.js';
+import { listMemories } from '../memoryStore.js';
+import { searchMemories } from '../memory/search.js';
 import { readProfile } from '../profileStore.js';
 
 /*
@@ -119,8 +120,11 @@ function projectIdOf(convId: string): string | null {
   return row?.project_id ?? null;
 }
 
-/** Projekt und Erinnerungen für den Systemprompt: die globalen plus die des Projekts. Begrenzt auf 4 000 Zeichen. */
-function contextBlock(convId: string): string {
+/**
+ * Projekt und Erinnerungen für den Systemprompt: die globalen plus die des Projekts. Die Erinnerungen, die zur
+ * letzten Nutzernachricht passen, stehen vorn (Gedächtnissuche), danach die neuesten. Begrenzt auf 4 000 Zeichen.
+ */
+async function contextBlock(convId: string, userText: string): Promise<string> {
   const pid = projectIdOf(convId);
   const parts: string[] = [];
   const project = pid ? getProject(pid) : null;
@@ -128,8 +132,13 @@ function contextBlock(convId: string): string {
     const desc = project.description ? ` Beschreibung: ${project.description.slice(0, 2000)}` : '';
     parts.push(`Der Chat gehört zum Projekt „${project.name}“ (Status: ${project.status}).${desc}`);
   }
+  const all = listMemories();
+  const inScope = (m: Memory): boolean => !m.projectId || m.projectId === pid;
+  const relevant = userText ? await searchMemories(userText, all, 8, inScope).catch(() => []) : [];
+  const seen = new Set(relevant.map((m) => m.id));
+  const ordered = [...relevant, ...all.filter((m) => inScope(m) && !seen.has(m.id))];
   let memText = '';
-  for (const m of memoriesForContext(pid).slice(0, 30)) {
+  for (const m of ordered.slice(0, 30)) {
     const line = `- ${m.title}: ${m.content.slice(0, 300)}`;
     if (memText.length + line.length > 4000) break;
     memText += `${line}\n`;
@@ -157,9 +166,11 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   const weatherCards: WeatherCardData[] = []; // Wetterkarten, als Codeblock `weather` an die Antwort gehängt
 
   try {
+    const history = historyFor(job.convId);
+    const lastUser = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
     let convo: ChatMessage[] = [
-      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt, profileBlock(), contextBlock(job.convId)].filter(Boolean).join('\n\n') },
-      ...historyFor(job.convId),
+      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt, profileBlock(), await contextBlock(job.convId, lastUser)].filter(Boolean).join('\n\n') },
+      ...history,
     ];
     let first = true;
     let useTools = toolsOn;

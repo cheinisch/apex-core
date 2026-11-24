@@ -9,7 +9,8 @@ import { dirname } from 'node:path';
  * - eine Datei, die sich mitsichern, kopieren und inspizieren lässt (kein eigener DB-Server nötig)
  * - strukturierte Abfragen (SQL), statt Agenten eigene Formate schreiben zu lassen
  * - genug Durchsatz für einen einzelnen Haushalt/Homelab, WAL erlaubt parallele Leser
- * - Erweiterbar: spätere Vektorsuche für Gedächtnis (z. B. sqlite-vec) ohne Wechsel der Speicherart
+ * - Erweiterbar: Volltextindex (FTS5) und Embeddings für die Gedächtnissuche liegen schon in derselben Datei
+ *   (siehe memory/); `sqlite-vec` ließe sich später hinter dieselbe Schnittstelle setzen
  */
 const path = process.env.APEX_DB_PATH ?? './data/apex.db';
 mkdirSync(dirname(path), { recursive: true });
@@ -118,6 +119,33 @@ db.exec(`
     available  INTEGER
   );
   CREATE INDEX IF NOT EXISTS idx_price_history_item ON price_history(item_id, checked_at);
+
+  -- Spuren der Agentenläufe (append-only, die letzten 2 000 bleiben), siehe traceStore.ts.
+  CREATE TABLE IF NOT EXISTS traces (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent       TEXT NOT NULL,
+    task        TEXT NOT NULL,
+    model       TEXT,
+    started_at  TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    ok          INTEGER NOT NULL,
+    error       TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_traces_agent ON traces(agent, id);
+
+  -- Suchindex der Erinnerungen. Nur eine Ableitung der YAML-Dateien (data/memory), jederzeit neu aufbaubar.
+  CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
+    id UNINDEXED, title, content, tags,
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+  -- Embeddings der Erinnerungen (Float32, normiert); nur gefüllt, wenn ein Embedding-Modell gewählt ist.
+  CREATE TABLE IF NOT EXISTS memory_vectors (
+    id    TEXT PRIMARY KEY,
+    model TEXT NOT NULL,
+    hash  TEXT NOT NULL,
+    dim   INTEGER NOT NULL,
+    vec   BLOB NOT NULL
+  );
 `);
 
 // Migration: Chats können einem Projekt zugeordnet sein (siehe projectStore.ts).

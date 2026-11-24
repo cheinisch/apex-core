@@ -25,9 +25,15 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
-  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings, projects, notifications, price_items, price_history; tasks nur noch Altbestand)
+  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings, projects, notifications, price_items, price_history, traces, memory_fts, memory_vectors; tasks nur noch Altbestand)
   src/routes/tasks.ts Aufgabenplaner: reiner Proxy auf `tools/` (`/planner`), einmaliger Import aus der alten Tabelle `tasks`
-  src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
+  src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`; hält beim Schreiben/Löschen den Suchindex aktuell
+  src/memory/backend.ts Schnittstelle `MemoryBackend` (`store`, `retrieve`, `delete`, `sync`, `available`) und `reciprocalRankFusion()`
+  src/memory/fts.ts   Volltextsuche mit SQLite FTS5 (BM25, Präfixsuche, deutsche Füllwörter ausgefiltert), immer verfügbar
+  src/memory/vector.ts Bedeutungssuche über Embeddings aus Ollama (`/api/embed`, Modell `settings.embedModel`); Vektoren als BLOB in `memory_vectors`, Kosinus-Ähnlichkeit im Speicher
+  src/memory/search.ts `searchMemories(query, all, limit, allow?)`: gleicht die Indizes ab, fragt die aktiven Backends und mischt sie per RRF
+  src/traceStore.ts   Spuren der Agentenläufe in der Tabelle `traces` (die letzten 2 000); geschrieben von `beginRun()` in `agentStatus.ts`
+  src/routes/activity.ts Route `GET /activity` („Was geschah“ im Dashboard)
   src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Prüfung der Zugangsdaten über `tools/` (`/caldav/verify`)
   src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
@@ -131,7 +137,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | DELETE  | `/conversations/:id`             | `204` (Nachrichten per Cascade mitgelöscht) |
 | GET     | `/conversations/:id/messages`    | `Message[]`                            |
 | POST    | `/conversations/:id/messages`    | `{role, content, model?}` → `Message`  |
-| GET     | `/memories`                      | `Memory[]` (optional `?q=suchbegriff`) |
+| GET     | `/memories`                      | `Memory[]` (optional `?q=suchbegriff`: beste Treffer der Gedächtnissuche zuerst, danach Teilstring-Treffer) |
 | POST    | `/memories`                      | `{title, content, tags?}` → `Memory`   |
 | PATCH   | `/memories/:id`                  | `{title?, content?, tags?}` → `Memory` |
 | DELETE  | `/memories/:id`                  | `204`                                  |
@@ -157,6 +163,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `notice`, `error`, `done` |
 | POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather` oder `research` (`{"query": "…"}`); nur zum Testen |
 | GET     | `/agents`                        | `AgentInfo[]`: Status je Agent (`running`/`idle`/`error`), aktuelle Aufgabe, letzter Lauf (`lastRun`) |
+| GET     | `/activity?limit=&agent=`        | `ActivityEvent[]`, neueste zuerst: letzte Agentenläufe (`agent` = Anzeigename, `tool` = Agent-ID, `detail`, `durationMs`, `ok`, `at`, `model?`, `error?`); Standard 30, höchstens 200 |
 | GET     | `/vane/status`                   | `VaneStatus` `{providers, chatModel, embedModel, chat, embed, list}` (`list`: Anbieter mit Chat- und Embedding-Modellen) für die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Vane nicht erreichbar |
 | POST    | `/agents/code`                   | Programmier-Agent: `{task, language?}` → `{answer, model}` (Markdown mit Codeblock, wird nicht ausgeführt); 502 bei Fehler |
 | POST    | `/agents/research`               | Recherche-Agent: `{query}` → `{answer, sources, model}`; Modell sucht über `research` (Vane), 502 bei Fehler |
@@ -210,11 +217,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/auth/login`                    | `{username, password, client?}` → `{username, expiresAt, token?}`; `client: "app"` liefert den Token im Body, sonst Cookie; 401 bei falschen Daten, 429 nach 10 Fehlversuchen in 15 Minuten |
 | POST    | `/auth/logout`                   | `204`; beendet die aktuelle Sitzung und löscht das Cookie |
 
-Noch nicht implementiert, Dashboard zeigt bis dahin Demo-Daten (`dashboard/src/lib/mock.ts`):
-
-| Methode | Pfad        | Antwort                 |
-|---------|-------------|-------------------------|
-| GET     | `/activity` | `ActivityEvent[]`       |
+Alle Routen des Dashboards sind implementiert; ohne erreichbaren Core zeigt es Demo-Daten (`dashboard/src/lib/mock.ts`).
 
 Aufgaben-Ablauf (`flow`): `{nodes: [{id, type, x, y, config}], edges: [{s, t, h}]}`, `h` = `default` oder `true`/`false` (Ja/Nein bei Bedingungen). Der Core prüft Ids, Verbindungen und Größe (max. 50 Bausteine, 100 Verbindungen) und lehnt Ungültiges mit 400 ab. Ausgeführt wird der Ablauf noch nicht.
 
@@ -234,8 +237,8 @@ Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/ty
 Der Core speichert in **einer SQLite-Datei** (`better-sqlite3`, Pfad über `APEX_DB_PATH`, Standard
 `./data/apex.db`). Für ein selbst gehostetes Agentic OS passt das gut: eine Datei statt eigenem DB-Server, die sich
 sichern und inspizieren lässt; strukturierte SQL-Abfragen statt proprietärer Agenten-Formate; genug Durchsatz für
-einen Haushalt/Homelab (WAL-Modus erlaubt parallele Leser); erweiterbar für spätere Vektorsuche im Gedächtnis
-(z. B. `sqlite-vec`), ohne die Speicherart wechseln zu müssen. Schema und Begründung stehen in `core/src/db.ts`.
+einen Haushalt/Homelab (WAL-Modus erlaubt parallele Leser); die Gedächtnissuche (FTS5-Index und Embeddings) liegt
+schon in derselben Datei, `sqlite-vec` ließe sich später hinter dieselbe Schnittstelle (`memory/backend.ts`) setzen. Schema und Begründung stehen in `core/src/db.ts`.
 
 Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nicht nachträglich zu prüfen:
 - `apex-core` mountet in `docker-compose.yml` das benannte Volume `apex-data:/data` (Dockerfile legt zusätzlich
@@ -252,6 +255,7 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   Fällige Aufgaben meldet `core/src/scheduler.ts` (Start nach 20 s, danach jede Minute) einmal über Telegram; ohne verbundenen Bot bleibt die Aufgabe unmarkiert.
   Ausgabekanal ist `settings.taskNotify` (`telegram` = Vorgabe, `web`, `both`). Bei `web` oder `both` markiert die Aufgabenansicht überfällige Aufgaben; gemeldet wird in der Web-Oberfläche nichts zusätzlich.
   Aufgaben tragen eine Herkunft: `manual` (Dashboard) oder `agent` (vom Chat-Modell über das Werkzeug `create_planner_task` angelegt; der Core setzt die Herkunft fest).
+- Die Gedächtnissuche braucht keine eigene Einstellung außer dem optionalen `settings.embedModel` (Einstellungen → Modelle).
 - Telegram-Zugangsdaten (Bot-Token, Chat-ID) liegen in einer eigenen Zeile `telegram` derselben Tabelle `settings`
   (`core/src/telegram.ts`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.
 - Ob der Core erreichbar ist, prüft das Dashboard über `api.healthz()` (`GET /healthz` alle 10 s, in `App.tsx`).
@@ -277,6 +281,10 @@ laufende Sitzung im Speicher.
 Postfach-Zugangsdaten (Server, Port, Benutzer, Passwort) liegen in der Zeile `mail` der Tabelle `settings`, AES-256-GCM verschlüsselt (`core/src/mail.ts`). Der Schlüssel kommt aus `APEX_SECRET_KEY` (in `.env`, von `docker-compose.yml` an den Core weitergereicht), nie aus der Datenbank. Ohne Schlüssel wird nichts gespeichert. Geht der Schlüssel verloren, sind die gespeicherten Zugangsdaten unbrauchbar und müssen neu eingegeben werden. Der Python-Dienst speichert nichts; er bekommt die Zugangsdaten pro Anfrage.
 
 Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Agent für Termine, Aufgaben und Notizen (`calendar`, Chat-Werkzeug `ask_calendar_agent`) läuft komplett im Python-Dienst (`tools/app/calendar_agent.py`): Termine und Aufgaben über CalDAV (`caldav_client.py`), Notizen über die REST-API der Nextcloud-App „Notizen“ (`notes_client.py`, braucht keine zusätzlichen Zugangsdaten). Der Core gibt die Zugangsdaten und die Zeitzone nur mit der jeweiligen Anfrage mit, nichts wird dort gespeichert. Notizen kann der Agent suchen, lesen, neu anlegen und am Ende ergänzen; Löschen und Überschreiben gibt es nicht. Die internen Routen `POST /caldav/*` bleiben bestehen (`/caldav/verify` prüft die Zugangsdaten). Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.ts`). Wiederkehrende Termine erscheinen nur mit ihrem ersten Termin.
+
+**Gedächtnissuche** (`core/src/memory/`): Die YAML-Dateien sind die einzige Quelle, die Indizes in SQLite (`memory_fts`, `memory_vectors`) sind nur Ableitungen und werden beim ersten Aufruf nach dem Start neu aufgebaut und bei jeder Änderung abgeglichen (auch bei von Hand geänderten Dateien, Vergleich per Fingerabdruck). `searchMemories()` nutzt immer FTS5 (BM25, Titel zählt mehr als Inhalt; jedes Wort als Präfix, Füllwörter werden ignoriert). Ist `settings.embedModel` (ein Embedding-Modell in Ollama) gesetzt, kommt die Bedeutungssuche dazu und beide Ranglisten werden per Reciprocal Rank Fusion gemischt. Fehlende Vektoren werden im Hintergrund nachgezogen, die Suche wartet nicht darauf; ist Ollama nicht erreichbar, bleibt es bei FTS5. Der Chat stellt die zur letzten Nutzernachricht passenden Erinnerungen (bis 8) im Systemprompt nach vorn, danach folgen die neuesten. Neues Backend: `MemoryBackend` implementieren und in `memory/search.ts` eintragen. Hinweis: Mit Embedding-Modell lädt Ollama bei jeder Anfrage zusätzlich dieses Modell – bei knappem VRAM kann es das Chat-Modell verdrängen.
+
+**Spuren** (`core/src/traceStore.ts`): `beginRun()` in `agentStatus.ts` schreibt beim Ende jedes Agentenlaufs eine Zeile in `traces` (Agent, Aufgabe, Modell, Beginn, Dauer, ok/Fehler); es bleiben die letzten 2 000. `GET /activity` liefert sie als „Was geschah“. Ein Fehler beim Schreiben der Spur stört den Lauf nie. Aufgaben-Texte stehen dort im Klartext (auf 300 Zeichen gekürzt), keine Zugangsdaten.
 
 „Wissen über mich“ ist eine Markdown-Datei `data/profile.md` (`core/src/profileStore.ts`, Route `routes/profile.ts`), die in den Einstellungen unter „Wissen“ bearbeitet wird. Ist „Wissen über mich im Chat verwenden“ an (`settings.useProfile`, Vorgabe an), hängt `routes/chat.ts` den Inhalt, auf 6 000 Zeichen gekürzt, an den Systemprompt.
 
