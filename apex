@@ -281,6 +281,48 @@ def cmd_ops(args):
         print(f"[{'ok' if a.get('ok') else 'abgelehnt'}] {a.get('detail')}", file=sys.stderr)
 
 
+def cmd_price(args):
+    r = _agent_call("/agents/price", {"question": " ".join(args.auftrag)}, "Preis-Agent")
+    print(r.get("answer", "").strip() or "(keine Antwort)")
+    for a in r.get("actions") or []:
+        print(f"[{'ok' if a.get('ok') else 'abgelehnt'}] {a.get('detail')}", file=sys.stderr)
+
+
+def _money(value, currency="EUR") -> str:
+    return "-" if value is None else f"{value:.2f} {currency}".replace(".", ",")
+
+
+def cmd_prices(args):
+    """Beobachtete Artikel; mit ID zusätzlich der Preisverlauf."""
+    if args.id:
+        d = api_get(f"/prices/{args.id}")
+        print(f"{d['name']} ({d.get('shop') or '-'})  aktuell {_money(d['lastPrice'], d['currency'])}  niedrigster {_money(d['minPrice'], d['currency'])}  höchster {_money(d['maxPrice'], d['currency'])}")
+        for p in d.get("history") or []:
+            print(f"  {p['at'][:16].replace('T', ' ')}  {_money(p['price'], d['currency'])}")
+        return
+    items = api_get("/prices")
+    if not items:
+        print("Nichts beobachtet. Mit `./apex watch <url>` oder `./apex price beobachte …` anfangen.")
+    for i in items:
+        flag = "" if i["active"] else " [pausiert]"
+        err = f"  Fehler: {i['lastError']}" if i.get("lastError") else ""
+        print(f"{i['id']}  {i['name'][:40]:40}  {_money(i['lastPrice'], i['currency']):>12}  Ziel {_money(i['targetPrice'], i['currency'])}{flag}{err}")
+
+
+def cmd_watch(args):
+    body: dict = {"url": args.url}
+    if args.ziel is not None:
+        body["targetPrice"] = args.ziel
+    if args.stunden is not None:
+        body["intervalHours"] = args.stunden
+    try:
+        i = api_post("/prices", body, timeout=60)
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+    print(f"Beobachte „{i['name']}“ ({_money(i['lastPrice'], i['currency'])}), ID {i['id']}")
+
+
 def cmd_comm(args):
     r = _agent_call("/agents/comm", {"request": " ".join(args.auftrag)}, "Comm")
     print(r.get("answer", "").strip() or "(keine Antwort)")
@@ -368,6 +410,20 @@ def main():
     s = sub.add_parser("ops", help="OPS, den Projektmanager, fragen oder beauftragen")
     s.add_argument("frage", nargs="+", help="z. B. welche Projekte stocken?")
     s.set_defaults(func=cmd_ops)
+
+    s = sub.add_parser("price", help="Preis-Agent: Preise suchen, Artikel beobachten lassen, Verlauf erfragen")
+    s.add_argument("auftrag", nargs="+", help="z. B. such die Sony WH-1000XM5 und beobachte das günstigste Angebot, Ziel 250 €")
+    s.set_defaults(func=cmd_price)
+
+    s = sub.add_parser("prices", help="beobachtete Artikel anzeigen; mit ID auch den Preisverlauf (ohne Modell)")
+    s.add_argument("id", nargs="?", help="ID eines Artikels")
+    s.set_defaults(func=cmd_prices)
+
+    s = sub.add_parser("watch", help="Artikel per Adresse beobachten (ohne Modell)")
+    s.add_argument("url", help="Adresse der Produktseite")
+    s.add_argument("--ziel", type=float, help="Zielpreis: Meldung, wenn er erreicht wird")
+    s.add_argument("--stunden", type=float, help="Prüfintervall in Stunden (Standard 6, mindestens 0,25)")
+    s.set_defaults(func=cmd_watch)
 
     s = sub.add_parser("comm", help="Comm, den Kommunikations-Agenten, beauftragen (Meldung verschicken, Kanäle abfragen)")
     s.add_argument("auftrag", nargs="+", help="z. B. schick mir aufs Handy: Backup ist durch")

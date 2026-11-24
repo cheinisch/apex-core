@@ -33,6 +33,8 @@ from .mail_client import MailError, list_folders, list_messages, list_period, re
 from .news import fetch_news
 from .ops_agent import run_ops
 from .planner import router as planner_router
+from .price import PriceError, fetch_offer, search_offers
+from .price_agent import run_price
 from .route_agent import Services, run_route_agent
 from .routing import NoRoute, fetch_route
 from .stocks import StockNotFound, fetch_quote
@@ -497,6 +499,80 @@ async def agent_ops(body: OpsIn) -> dict:
         )
     except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
         raise HTTPException(status_code=502, detail=f"OPS-Agent fehlgeschlagen: {exc}") from exc
+
+
+class PriceSearchIn(BaseModel):
+    query: str = Field(min_length=2, max_length=200)
+    limit: int = Field(default=6, ge=1, le=12)
+    vane_url: str | None = Field(default=None, max_length=300, pattern=r"^https?://")
+    chat_provider: str | None = Field(default=None, max_length=100)
+    chat_model: str | None = Field(default=None, max_length=200)
+    embed_provider: str | None = Field(default=None, max_length=100)
+    embed_model: str | None = Field(default=None, max_length=200)
+
+
+@app.get("/price")
+async def price(url: str = Query(..., min_length=8, max_length=2000)) -> dict:
+    """Aktueller Preis einer Produktseite (strukturierte Daten der Seite); 502 ohne auswertbaren Preis. Speichert nichts."""
+    try:
+        return await fetch_offer(url)
+    except PriceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/price/search")
+async def price_search(body: PriceSearchIn) -> dict:
+    """Angebote über Vane suchen und auf jeder Trefferseite den Preis lesen, nach Preis sortiert."""
+    try:
+        return await search_offers(body.query, body.vane_url, {k: getattr(body, k) for k in MODEL_KEYS}, body.limit)
+    except PriceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+class PriceItemSnap(BaseModel):
+    """Beobachteter Artikel, vom Core pro Anfrage mitgegeben (der Agent liest nur)."""
+
+    id: str = Field(max_length=100)
+    name: str = Field(max_length=200)
+    url: str = Field(max_length=2000)
+    shop: str | None = Field(default=None, max_length=200)
+    currency: str = Field(default="EUR", max_length=8)
+    lastPrice: float | None = None
+    minPrice: float | None = None
+    maxPrice: float | None = None
+    targetPrice: float | None = None
+    intervalMinutes: int = 360
+    active: bool = True
+    lastCheckedAt: str | None = Field(default=None, max_length=64)
+    lastError: str | None = Field(default=None, max_length=400)
+    history: list[dict[str, Any]] = Field(default_factory=list, max_length=60)
+
+
+class PriceAgentIn(OllamaIn):
+    query: str = Field(min_length=2, max_length=2000)
+    items: list[PriceItemSnap] = Field(default_factory=list, max_length=100)
+    vane_url: str | None = Field(default=None, max_length=300, pattern=r"^https?://")
+    chat_provider: str | None = Field(default=None, max_length=100)
+    chat_model: str | None = Field(default=None, max_length=200)
+    embed_provider: str | None = Field(default=None, max_length=100)
+    embed_model: str | None = Field(default=None, max_length=200)
+
+
+@app.post("/agents/price")
+async def agent_price(body: PriceAgentIn) -> dict:
+    """Preis-Agent: sucht Preise und beobachtet Artikel; Änderungen kommen als `actions` zurück, der Core führt sie aus."""
+    try:
+        return await run_price(
+            body.query,
+            [i.model_dump() for i in body.items],
+            ollama_url=body.ollama_url,
+            model=body.model,
+            timezone=body.timezone,
+            vane_url=body.vane_url,
+            vane_models={k: getattr(body, k) for k in MODEL_KEYS},
+        )
+    except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
+        raise HTTPException(status_code=502, detail=f"Preis-Agent fehlgeschlagen: {exc}") from exc
 
 
 class CalendarIn(OllamaIn):

@@ -92,6 +92,32 @@ db.exec(`
     updated_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due);
+
+  CREATE TABLE IF NOT EXISTS price_items (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL,
+    url              TEXT NOT NULL UNIQUE,
+    shop             TEXT,
+    currency         TEXT NOT NULL DEFAULT 'EUR',
+    target_price     REAL,
+    interval_minutes INTEGER NOT NULL DEFAULT 360,
+    active           INTEGER NOT NULL DEFAULT 1,
+    created_at       TEXT NOT NULL,
+    last_checked_at  TEXT,
+    last_price       REAL,
+    last_error       TEXT,
+    alerted_price    REAL
+  );
+
+  CREATE TABLE IF NOT EXISTS price_history (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id    TEXT NOT NULL REFERENCES price_items(id) ON DELETE CASCADE,
+    checked_at TEXT NOT NULL,
+    price      REAL NOT NULL,
+    currency   TEXT,
+    available  INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_price_history_item ON price_history(item_id, checked_at);
 `);
 
 // Migration: Chats können einem Projekt zugeordnet sein (siehe projectStore.ts).

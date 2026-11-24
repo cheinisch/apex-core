@@ -5,6 +5,7 @@ export const agents: Agent[] = [
   { id: 'supervisor', name: 'Supervisor', role: 'Startet Agenten und Datenquellen selbstständig für ein Ziel (z. B. Morning Briefing) und fasst die Ergebnisse zusammen', status: 'idle', model: '', lastRun: null },
   { id: 'ops', name: 'OPS', role: 'Projektmanager: Stand, überfällige und stockende Projekte, legt auf Wunsch Aufgaben an und ändert den Status', status: 'idle', model: '', lastRun: null },
   { id: 'comm', name: 'Comm', role: 'Kommunikation: verwaltet und nutzt die Kanäle Telegram, Web-Oberfläche und App', status: 'idle', model: '', lastRun: null },
+  { id: 'price', name: 'Preise', role: 'Sucht Preise im Web und beobachtet Artikel samt Preisverlauf, meldet Zielpreise', status: 'idle', model: '', lastRun: null },
   { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen', status: 'idle', model: '', lastRun: null },
   { id: 'weather', name: 'Wetter', role: 'Wetter und Himmel: Vorhersage, Nordlicht, Mond und Sterne, Raketenstarts', status: 'idle', model: '', lastRun: null },
   { id: 'warnings', name: 'Warnungen', role: 'DWD-Wetterwarnungen und Bevölkerungsschutz (MoWaS/NINA)', status: 'idle', model: '', lastRun: null },

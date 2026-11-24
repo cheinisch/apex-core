@@ -25,7 +25,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
-  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings, projects, notifications; tasks nur noch Altbestand)
+  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings, projects, notifications, price_items, price_history; tasks nur noch Altbestand)
   src/routes/tasks.ts Aufgabenplaner: reiner Proxy auf `tools/` (`/planner`), einmaliger Import aus der alten Tabelle `tasks`
   src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`
   src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Prüfung der Zugangsdaten über `tools/` (`/caldav/verify`)
@@ -39,7 +39,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/routes/mail.ts  Routen `/mail*`: Status, Verbinden (prüft vor dem Speichern), Trennen, Nachrichten lesen
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
-  src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt
+  src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt. Danach prüft er fällige Preis-Artikel (`runDuePrices()`)
   src/telegramInbox.ts Telegram-Eingang (Long-Polling, nur konfigurierter Chat): Routenfragen werden vorgemerkt, der Bot fragt nach dem Standort; der Standort gilt nur für diese Anfrage und wird nie gespeichert oder protokolliert
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
   src/agents/specialists.ts Reicht die Fachagenten Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten (`/agents/<id>`), Routen (`/agents/route`) sowie Termine, Aufgaben und Notizen (`/agents/calendar`, mit den Nextcloud-Zugangsdaten nur für diese Anfrage) an `tools/` durch. Chat-Werkzeuge `ask_<id>_agent`
@@ -47,6 +47,10 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/routes/supervisor.ts Routen `/agents/supervisor` und `/agents/briefing`
   src/agents/ops.ts   OPS (Projektmanager): baut die Momentaufnahme der Projekte samt Planer-Aufgaben (`projectSnapshot()`), ruft `tools/` (`/agents/ops`), prüft und führt die vorgeschlagenen Änderungen aus (Aufgabe anlegen und dem Projekt zuordnen, Status ändern); Chat-Werkzeug `ask_ops_agent`
   src/routes/ops.ts   Route `/agents/ops`
+  src/priceStore.ts   Preis-Beobachtung: Artikel (`price_items`) und Verlauf (`price_history`) in SQLite; `recordCheck()` schreibt einen Verlaufspunkt je Prüfung und erkennt Ereignisse (`drop`, `target`)
+  src/priceWatch.ts   Liest Preise über `tools/` (`GET /price`), prüft Artikel (`checkItem()`), nimmt Artikel auf (`startWatching()`), meldet Ereignisse über `deliver()` und prüft fällige Artikel (`runDuePrices()`)
+  src/agents/price.ts Preis-Agent-Anbindung: gibt die Artikel samt letzten Verlaufspunkten an `tools/` (`/agents/price`), prüft und führt die vorgeschlagenen Änderungen aus (beobachten, Ziel/Intervall/Pause ändern); Chat-Werkzeug `ask_price_agent`
+  src/routes/prices.ts Routen `/prices*` (Liste, Suche, Detail mit Verlauf, direkt beobachten, ändern, jetzt prüfen, löschen) und `/agents/price`
   src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
   src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
   src/routes/comm.ts  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
@@ -75,6 +79,9 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/specialists.py  Fachagenten in Python: Wetter (inkl. Himmel), Warnungen, Aktien, Nachrichten; `POST /agents/{weather,warnings,stocks,news}` mit Ollama-Adresse, Modell, Zeitzone, Standort und Schaltern der Himmelsquellen vom Core
   app/supervisor.py   Supervisor (Python): startet Fachagenten und Datenquellen selbstständig, unabhängige gleichzeitig, und fasst die Ergebnisse zusammen; Arbeiter `weather`, `warnings`, `stocks`, `news` (Fachagenten) sowie `calendar`, `planner`, `projects`, `mail` (reine Datenquellen ohne Modell); `POST /agents/supervisor`, siehe „Supervisor“
   app/ops_agent.py    OPS (Python): Projektmanager auf einer Momentaufnahme der Projekte vom Core; Kennzahlen (Fortschritt, überfällig, Tage ohne Änderung, „stockt“ ab 14 Tagen) rechnet das Modul, nicht das Modell; Änderungen nur als Vorschläge (`actions`); `digest()` liefert dem Supervisor nur Auffälliges; `POST /agents/ops`
+  app/price.py        Preise im Web: `fetch_offer(url)` liest den Preis einer Produktseite (SSRF-Schutz: nur öffentliche Ziele, auch nach Weiterleitungen), `search_offers()` sucht über Vane und liest jede Trefferseite; `GET /price?url=` und `POST /price/search`, speichert nichts
+  app/price_extract.py Preis aus HTML lesen (schema.org JSON-LD, dann Meta-/Microdata-Tags; kein Raten, ohne strukturierten Preis ein Fehler); `parse_price()` versteht „1.299,00“ und „1,299.00“
+  app/price_agent.py  Preis-Agent (Python): Werkzeuge `search_prices`, `fetch_price`, `list_watched`, `get_price_history`, `watch_article`, `update_watch` auf einer Momentaufnahme vom Core; Änderungen nur als Vorschläge (`actions`, höchstens 5), **löschen kann er nichts**; `POST /agents/price`
   app/comm_agent.py   Comm (Python): Kommunikations-Agent auf Kanalstand und letzten Meldungen vom Core; Zustellaufträge nur als Vorschläge (`actions`, höchstens 3); `POST /agents/comm`
   app/aurora.py       Nordlicht-Lage über NOAA SWPC (kein Key): aktueller Kp (`planetary_k_index_1m`), Kp-Vorhersage 3 Tage, Sonnenwind Bz/Geschwindigkeit als Echtzeit-Frühwarnung und das Ovation-Modell (`ovation_aurora_latest`, 5 Minuten zwischengespeichert) als Wahrscheinlichkeit am Standort (beides best effort); dazu der Kp-Wert für den Standort aus der geomagnetischen Breite (Faustregel); `GET /aurora?min_kp=&lat=&lon=` → `ovation`, `visibility`, `alert`, `reasons`
   app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
@@ -162,6 +169,14 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/agents/supervisor`             | Supervisor: `{goal, agents?}` → `{answer, model, steps, skipped}`; ohne `agents` plant das Modell selbst, mit `agents` laufen genau diese gleichzeitig (Standardauftrag); 400 bei fehlendem Ziel, 502 bei Fehler |
 | POST    | `/agents/briefing`               | Morning Briefing: wie `/agents/supervisor` mit festen Arbeitern und fester Gliederung, ohne Eingabe → `{answer, model, steps, skipped}`; nicht verbundene Quellen stehen in `skipped`, mit `{deliver: true}` stellt der Core das Ergebnis über die Kommunikation zu (`delivery`), 502 bei Fehler |
 | POST    | `/agents/ops`                    | OPS (Projektmanager): `{question}` → `{answer, model, actions}`; `actions` sind die vom Agenten vorgeschlagenen und vom Core ausgeführten Änderungen (`type`: `add_task`/`set_status`, `ok`, `detail`); 400 ohne Frage, 502 bei Fehler |
+| GET     | `/prices`                        | `PriceItem[]` (aktueller, niedrigster, höchster Preis, Zielpreis, Intervall, `active`, `lastError`) |
+| GET     | `/prices/search?q=`              | Angebote suchen ohne Modell: Vane liefert Trefferseiten, jede wird auf einen Preis geprüft → `{query, results, pages_checked, pages_without_price}` (nach Preis sortiert); speichert nichts; 502 bei Fehler |
+| GET     | `/prices/:id?limit=`             | `PriceItem` mit `history` (`PricePoint[]`, älteste zuerst, Standard 200, höchstens 1000), 404 wenn unbekannt |
+| POST    | `/prices`                        | `{url, name?, targetPrice?, intervalHours?}` → `PriceItem`, 201; liest den Preis sofort und schreibt den ersten Verlaufspunkt; 400 bei ungültigen Feldern, 409 bei Duplikat, 502 ohne auswertbaren Preis |
+| PATCH   | `/prices/:id`                    | `{name?, targetPrice? (Zahl oder null), intervalHours?, active?}` → `PriceItem`; `active: false` pausiert; ein neues Ziel macht die Meldung wieder scharf |
+| POST    | `/prices/:id/check`              | prüft jetzt → `{item, price, previousPrice, events}`; 502 (mit `item`), wenn der Preis nicht lesbar war |
+| DELETE  | `/prices/:id`                    | `204`; löscht Artikel samt Verlauf (nur hier, nie durch den Agenten) |
+| POST    | `/agents/price`                  | Preis-Agent: `{question}` → `{answer, model, actions}`; `actions` sind die vorgeschlagenen und vom Core ausgeführten Änderungen (`type`: `watch`/`update`, `ok`, `detail`); 400 ohne Frage, 502 bei Fehler |
 | POST    | `/agents/comm`                   | Comm (Kommunikation): `{request}` → `{answer, model, delivered}`; `delivered` sind die zugestellten Meldungen (`title`, `channels`, `telegram`, `fallback`, `error`); 400 ohne Auftrag, 502 bei Fehler |
 | GET     | `/comm/channels`                 | Kanalstand `{telegram: {connected, bot}, web: {sessions}, app: {connected, lastSeen}}`; ohne Modell |
 | POST    | `/comm/send`                     | Meldung direkt zustellen: `{title, text, priority?, channels?}` (`priority` `low`/`normal`/`high`, `channels` aus `telegram`/`web`/`app`, Vorgabe alle) → 201 mit der Meldung samt `telegram` (`sent`/`failed`/`skipped`) und `fallback`; 400 bei ungültiger Eingabe |
@@ -285,7 +300,7 @@ ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
 
 Websuche: `POST /research` (`app/vane.py`) fragt die Vane-Instanz (`APEX_VANE_URL`) und gibt `answer` und `sources` zurück. Der Core reicht das über das Werkzeug `research` durch.
 
-Feste Agenten-Pfade (`/agents/route`, `/agents/calendar`, `/agents/supervisor`, `/agents/ops`, `/agents/comm`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
+Feste Agenten-Pfade (`/agents/route`, `/agents/calendar`, `/agents/supervisor`, `/agents/ops`, `/agents/price`, `/agents/comm`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
 
 Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und eine passende Route im Core unter
 `core/src/routes/`, die nur durchreicht (Muster wie `weather.ts`) – der Browser spricht `tools/` nie direkt an.
@@ -336,6 +351,18 @@ Beide Agenten laufen in Python (`tools/`), der Core liefert Daten und führt aus
 - Der Planer-Scheduler (`scheduler.ts`) meldet fällige Aufgaben weiterhin direkt über Telegram und nutzt Comm noch nicht.
 - Der Telegram-Eingang (`telegramInbox.ts`) versteht weiter nur Routenfragen.
 
+## Preise
+
+Der Preis-Agent (`tools/app/price_agent.py`, Core: `agents/price.ts`) sucht Preise und beobachtet Artikel. Der Verlauf liegt im Core (SQLite, `priceStore.ts`), der Tools-Dienst speichert nichts.
+
+- **Suchen**: Vane (`APEX_VANE_URL` bzw. Einstellungen) liefert Trefferseiten, jede Seite wird abgerufen und auf einen Preis geprüft. Suchen speichert nichts.
+- **Beobachten**: Auf ausdrücklichen Wunsch (`watch_article`) liest der Agent den Preis sofort und schlägt den Artikel vor; der Core legt ihn mit dem ersten Verlaufspunkt an. Auch ohne Modell: `POST /prices`, `./apex watch <url>`.
+- **Nachprüfen**: `scheduler.ts` prüft fällige Artikel (Standard alle 6 Stunden, mindestens 15 Minuten, 1 s Pause zwischen den Shops) und schreibt bei jeder erfolgreichen Prüfung einen Verlaufspunkt. Fehlgeschlagene Prüfungen stehen nur als `lastError` am Artikel, der Verlauf bleibt unberührt.
+- **Meldungen** über `comm.ts` (`kind: price`): Zielpreis erreicht (normal, also auch Telegram; einmal je Unterschreitung, wieder scharf, sobald der Preis darüber liegt) und Preisfall ab 1 % (`low`, nur Web-Liste).
+- **Preis lesen**: nur strukturierte Daten der Seite (schema.org JSON-LD, `product:price:amount`, `itemprop=price`). Shops, die den Preis per JavaScript nachladen oder Bots blocken, liefern einen Fehler statt eines geratenen Preises. Bei mehreren Angeboten auf einer Seite gilt das günstigste.
+- **Sicherheit**: Die Abrufe laufen über Adressen, die ein Modell liefert. `tools/app/price.py` lässt deshalb nur öffentliche Ziele zu (auch nach Weiterleitungen, nur http/https), damit kein Heimnetz-Dienst angefragt werden kann. `APEX_PRICE_ALLOW_PRIVATE=1` hebt das bewusst auf (nur für Tests). Der Host wird vorab aufgelöst; DNS-Rebinding ist damit nicht ausgeschlossen.
+- Der Agent schreibt nie selbst und **löscht nichts**; pausieren kann er (`update_watch`). Modell: `settings.agentModels.price`, sonst das Chat-Modell.
+
 ## CLI (`./apex`)
 
 Ausführbares Python-Skript im Repo-Root (nur Standardbibliothek, kein `pip install` nötig), eine Oberfläche für
@@ -350,6 +377,7 @@ den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
   (`POST /conversations`), schickt jede Eingabe an `POST /chat/:id` und liest die Antwort aus dem Stream. Modell und
   Werkzeuge laufen im Core (dieselbe Logik wie im Dashboard). Strg+C bricht eine laufende Antwort ab, die CLI nimmt danach
   wieder Eingaben an. `--no-history` löscht die Unterhaltung beim Beenden.
+- `./apex price <Auftrag>` – Preis-Agent (suchen, beobachten lassen, Verlauf erfragen); `./apex prices [ID]` zeigt die beobachteten Artikel bzw. den Verlauf, `./apex watch <url> [--ziel N] [--stunden H]` beobachtet ohne Modell.
 - `./apex ops <Frage>` / `./apex comm <Auftrag>` – OPS bzw. Comm beauftragen; `./apex channels` zeigt den Kanalstand ohne Modell; `./apex briefing --senden` stellt das Briefing zusätzlich über die Kommunikation zu.
 - `./apex briefing` / `./apex supervisor <Ziel> [--agents a,b]` – Morning Briefing bzw. ein freies Ziel über den Supervisor (kann mehrere Minuten dauern, der Core wartet bis zu 20 Minuten auf den Tools-Dienst, die CLI etwas länger).
 - `./apex tool <name> ['{"place": "Geisenheim"}']` – führt ein Werkzeug direkt über `POST /tools/:name` aus und zeigt das

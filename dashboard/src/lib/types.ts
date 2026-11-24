@@ -331,6 +331,32 @@ export interface Project {
   tasks?: Task[];
 }
 
+/** Beobachteter Artikel (Vertrag wie core/src/priceStore.ts). Der Verlauf steht nur im Detail (`GET /prices/:id`). */
+export interface PriceItem {
+  id: string;
+  name: string;
+  url: string;
+  shop: string | null;
+  currency: string;
+  targetPrice: number | null;
+  intervalMinutes: number;
+  active: boolean;
+  createdAt: string;
+  lastCheckedAt: string | null;
+  lastPrice: number | null;
+  lastError: string | null;
+  minPrice: number | null;
+  maxPrice: number | null;
+  dataPoints: number;
+  history?: PricePoint[];
+}
+
+export interface PricePoint {
+  at: string;
+  price: number;
+  available: boolean | null;
+}
+
 export interface MailStatus {
   configured: boolean;
   /** true, wenn APEX_SECRET_KEY im Core fehlt (dann wird nichts gespeichert). */

@@ -6,6 +6,7 @@
  * Ausgeführt wird der Ablauf einer Aufgabe noch nicht – gemeldet wird nur die Fälligkeit.
  * Ohne verbundenen Telegram-Bot bleibt die Aufgabe unmarkiert, damit sie nach dem Verbinden gemeldet wird.
  */
+import { runDuePrices } from './priceWatch.js';
 import { readSettings } from './settingsStore.js';
 import { sendTelegram, telegramConfig } from './telegram.js';
 import { toolsGet, toolsPost } from './tools.js';
@@ -70,6 +71,11 @@ export function startScheduler(): void {
     } catch (err) {
       // Dienst nicht erreichbar oder Fehler – beim nächsten Durchlauf erneut versuchen
       console.warn(`Scheduler: ${(err as Error).message}`);
+    }
+    try {
+      await runDuePrices();
+    } catch (err) {
+      console.warn(`Scheduler (Preise): ${(err as Error).message}`);
     } finally {
       running = false;
     }
