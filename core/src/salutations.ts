@@ -111,8 +111,8 @@ export function periodForHour(hour: number): DayPeriod {
   return 'night';
 }
 
-/** Stunde und Datum der Zeitzone als lokale Zeit. */
-function localClock(date: Date, timezone: string): { hour: number; localTime: string } {
+/** Stunde, Wochentag (0 = Montag) und lokale Zeit in der Zeitzone. */
+function localClock(date: Date, timezone: string): { hour: number; localTime: string; weekday: number } {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
     year: 'numeric', month: '2-digit', day: '2-digit',
@@ -122,11 +122,48 @@ function localClock(date: Date, timezone: string): { hour: number; localTime: st
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
   const hour = Number(get('hour'));
   const localTime = `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;
-  return { hour, localTime };
+  const day = new Date(Date.UTC(Number(get('year')), Number(get('month')) - 1, Number(get('day'))));
+  const weekday = (day.getUTCDay() + 6) % 7; // JS: So = 0 → hier Mo = 0, So = 6
+  return { hour, localTime, weekday };
 }
 
 function pick(list: readonly string[]): string {
   return list[randomInt(list.length)];
+}
+
+const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'] as const;
+
+/** Begrüßungen, die nur an bestimmten Wochentagen oder Tageszeiten passen (aus rabbit-ai). */
+function weekdayGreetings(period: DayPeriod, weekday: number): string[] {
+  const dayName = WEEKDAYS[weekday];
+  switch (period) {
+    case 'morning':
+      if (weekday >= 5) return [`Guten Morgen. Einen schönen ${dayName}`, `Einen schönen ${dayName}morgen`];
+      if (weekday === 4) return ['Guten Morgen', 'Guten Morgen. Einen guten Start in den Freitag'];
+      return ['Guten Morgen', 'Guten Morgen. Ich bin bereit'];
+    case 'afternoon':
+      return weekday === 6 ? ['Schönen Sonntag'] : [];
+    case 'evening':
+      return weekday === 6 ? ['Einen schönen Sonntagabend'] : [];
+    case 'night':
+      return [
+        'Gute Nacht. Bist du noch wach?', 'Gute Nacht. Noch so spät wach?', 'Hallo. Noch wach?',
+        'Guten Abend. Ganz schön spät', 'Gute Nacht. Was kann ich noch für dich tun?',
+      ];
+    default:
+      return [];
+  }
+}
+
+/**
+ * Passende Begrüßungen für die Zeit: Die Tageszeit-Liste plus die Wochentags-Varianten. Am Wochenende
+ * morgens gelten nur die Wochenend-Varianten, damit nie ein „Guten Morgen“ zu einem Samstagmorgen-Gruß
+ * wird, der nicht passt.
+ */
+function timeGreetingPool(period: DayPeriod, weekday: number): string[] {
+  const specific = weekdayGreetings(period, weekday);
+  if (period === 'morning' && weekday >= 5) return specific;
+  return [...GREETING_TIME[period], ...specific];
 }
 
 export function renderSalutation(opts: {
@@ -140,23 +177,24 @@ export function renderSalutation(opts: {
   if (!(SALUTATION_STYLES as readonly string[]).includes(opts.style)) throw new Error('Unbekannter Stil');
   if (!isValidTimezone(opts.timezone)) throw new Error('Unbekannte IANA-Zeitzone');
 
-  const { hour, localTime } = localClock(opts.now ?? new Date(), opts.timezone);
+  const { hour, localTime, weekday } = localClock(opts.now ?? new Date(), opts.timezone);
   const period = periodForHour(hour);
 
   let variants: readonly string[];
   if (opts.kind === 'greeting') {
-    variants = opts.style === 'normal' ? GREETING_NORMAL : GREETING_TIME[period];
+    variants = opts.style === 'normal' ? GREETING_NORMAL : timeGreetingPool(period, weekday);
   } else {
     variants = opts.style === 'normal' ? FAREWELL_NORMAL : FAREWELL_TIME[period];
   }
-  let phrase = pick(variants);
-  const isQuestion = QUESTION_PHRASES.has(phrase);
+  const phrase = pick(variants);
+  const isQuestion = phrase.endsWith('?') || QUESTION_PHRASES.has(phrase);
+  // Vorhandene Satzzeichen weglassen, damit der Name vor dem Schlusszeichen steht.
+  const bare = phrase.replace(/[.!?]+$/, '');
 
   const name = String(opts.name ?? '').split(/\s+/).filter(Boolean).join(' ').slice(0, 64);
-  if (name) phrase += `, ${name}`;
 
   return {
-    text: phrase + (isQuestion ? '?' : '!'),
+    text: bare + (name ? `, ${name}` : '') + (isQuestion ? '?' : '!'),
     name: name || null,
     kind: opts.kind,
     style: opts.style,

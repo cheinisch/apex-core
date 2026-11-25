@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  accountExists, accountInfo, accountName, clearCookie, clearFailures, createAccount, createSession, isAuthenticated,
+  accountExists, accountInfo, accountName, setDisplayName, clearCookie, clearFailures, createAccount, createSession, isAuthenticated,
   listSessions, loginBlocked, recordFailure, revokeSession, revokeSessionById, setCookie, tokenFrom, updateAccount,
   verifyPassword,
 } from '../auth.js';
@@ -57,6 +57,20 @@ authRouter.get('/auth/account', (req, res) => {
   const info = accountInfo();
   if (!info) return res.status(404).json({ error: 'Kein Konto vorhanden' });
   res.json({ ...info, sessions: listSessions(tokenFrom(req)) });
+});
+
+// Anzeigename des Kontos setzen (geschützt). Ohne Passwort, weil nur der Anzeigename geändert wird.
+authRouter.post('/auth/display-name', (req, res) => {
+  const raw = req.body?.displayName;
+  if (typeof raw !== 'string' || raw.length > 200) {
+    return res.status(400).json({ error: 'displayName ist ungültig' });
+  }
+  try {
+    setDisplayName(raw);
+  } catch (err) {
+    return res.status(400).json({ error: (err as Error).message });
+  }
+  res.json(accountInfo());
 });
 
 authRouter.patch('/auth/account', (req, res) => {

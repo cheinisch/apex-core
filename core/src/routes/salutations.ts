@@ -7,12 +7,13 @@ import {
   type SalutationStyle,
 } from '../salutations.js';
 import { appTimezone, isValidTimezone } from '../timezone.js';
+import { accountInfo } from '../auth.js';
 
 export const salutationsRouter = Router();
 
 /**
  * Zufällige Begrüßung oder Verabschiedung, ohne Modell. Zeitzone: `timezone` oder die Einstellung.
- * Der Name ist optional und wird nur für diese Antwort verwendet, nichts davon wird gespeichert.
+ * Der Name ist optional (Standard: Anzeigename des Kontos) und wird nur für diese Antwort verwendet.
  */
 salutationsRouter.get('/salutations', (req, res) => {
   const kind = (req.query.kind ?? 'greeting') as string;
@@ -31,7 +32,8 @@ salutationsRouter.get('/salutations', (req, res) => {
     return res.status(400).json({ error: 'Unbekannte IANA-Zeitzone' });
   }
 
-  const name = typeof req.query.name === 'string' ? req.query.name : null;
+  // Ohne name-Parameter gilt der Anzeigename des Kontos.
+  const name = typeof req.query.name === 'string' ? req.query.name : accountInfo()?.displayName ?? null;
   if (name && name.length > 200) {
     return res.status(400).json({ error: 'name ist zu lang' });
   }

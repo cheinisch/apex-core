@@ -15,6 +15,7 @@ import { discoverChromecast } from './chromecast.js';
 import { runCodeAgent } from './agents/code.js';
 import { auroraEnabled, auroraMinKp } from './routes/aurora.js';
 import { renderSalutation } from './salutations.js';
+import { accountInfo } from './auth.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
@@ -380,7 +381,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       case 'get_salutation': {
         const kind = args.kind === 'farewell' ? 'farewell' : 'greeting';
         const style = args.style === 'normal' ? 'normal' : 'time';
-        return JSON.stringify(renderSalutation({ kind, style, timezone: appTimezone() }));
+        return JSON.stringify(renderSalutation({ kind, style, timezone: appTimezone(), name: accountInfo()?.displayName ?? null }));
       }
       case 'geocode_address': {
         const query = String(args.query ?? '').trim();

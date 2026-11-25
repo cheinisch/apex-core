@@ -16,7 +16,7 @@ const TOUCH_EVERY_MS = 5 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILS = 10;
 
-interface Account { username: string; email?: string; salt: string; hash: string; createdAt: string }
+interface Account { username: string; email?: string; displayName?: string; salt: string; hash: string; createdAt: string }
 interface Session { id: string; hash: string; client: 'web' | 'app'; userAgent?: string; createdAt: string; expiresAt: string; lastUsed: string }
 
 function readRow<T>(id: string, fallback: T): T {
@@ -115,9 +115,24 @@ export function revokeSessionById(id: string): boolean {
   return true;
 }
 
-export function accountInfo(): { username: string; email: string | null } | null {
+export function accountInfo(): { username: string; email: string | null; displayName: string | null } | null {
   const acc = readRow<Account | null>('auth', null);
-  return acc ? { username: acc.username, email: acc.email ?? null } : null;
+  return acc ? { username: acc.username, email: acc.email ?? null, displayName: acc.displayName ?? null } : null;
+}
+
+/**
+ * Anzeigename des Kontos (z. B. „Christian Heinisch“). Er wird in der App und in Begrüßungen gezeigt,
+ * der Anmeldename nicht. Leer = entfernen.
+ */
+export function setDisplayName(name: string): void {
+  const acc = readRow<Account | null>('auth', null);
+  if (!acc) throw new Error('Kein Konto vorhanden');
+  const clean = name.trim().split(/\s+/).filter(Boolean).join(' ');
+  if (clean.length > 64) throw new Error('Anzeigename ist zu lang (höchstens 64 Zeichen).');
+  const next: Account = { ...acc };
+  if (clean) next.displayName = clean;
+  else delete next.displayName;
+  writeRow('auth', next);
 }
 
 /**
