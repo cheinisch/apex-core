@@ -78,6 +78,29 @@ authRouter.patch('/auth/account', (req, res) => {
   res.json(accountInfo());
 });
 
+// Passwort ändern. POST statt PATCH, weil die Android-App kein PATCH senden kann.
+// Die aktuelle Sitzung bleibt, alle anderen Geräte werden abgemeldet.
+authRouter.post('/auth/password', (req, res) => {
+  if (loginBlocked()) return res.status(429).json({ error: 'Zu viele Fehlversuche. Bitte später erneut versuchen.' });
+  const currentPassword = str(req.body?.currentPassword, 200);
+  const newPassword = str(req.body?.newPassword, 200);
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Aktuelles und neues Passwort sind erforderlich' });
+  }
+  try {
+    updateAccount({ currentPassword, newPassword }, tokenFrom(req));
+  } catch (err) {
+    const msg = (err as Error).message;
+    if (msg.includes('aktuelle Passwort')) {
+      recordFailure();
+      return res.status(401).json({ error: msg });
+    }
+    return res.status(400).json({ error: msg });
+  }
+  clearFailures();
+  res.status(204).end();
+});
+
 authRouter.delete('/auth/sessions/:id', (req, res) => {
   const own = listSessions(tokenFrom(req)).find((s) => s.id === req.params.id);
   if (!revokeSessionById(req.params.id)) return res.status(404).json({ error: 'Gerät nicht gefunden' });

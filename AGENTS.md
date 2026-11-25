@@ -217,6 +217,9 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/auth/setup`                    | `{username, password, client?}` → 201; nur solange noch kein Konto existiert, sonst 409 |
 | POST    | `/auth/login`                    | `{username, password, client?}` → `{username, expiresAt, token?}`; `client: "app"` liefert den Token im Body, sonst Cookie; 401 bei falschen Daten, 429 nach 10 Fehlversuchen in 15 Minuten |
 | POST    | `/auth/logout`                   | `204`; beendet die aktuelle Sitzung und löscht das Cookie |
+| GET     | `/auth/account`                  | `{username, email, sessions}` (geschützt); `sessions`: angemeldete Geräte (`id`, `client`, `createdAt`, `lastUsed`, `expiresAt`, `current`), ohne Token-Hashes |
+| POST    | `/auth/password`                 | `{currentPassword, newPassword}` → `204`; ändert das Passwort und meldet alle anderen Geräte ab (die aktuelle Sitzung bleibt); 401 bei falschem aktuellem Passwort, 400 bei ungültigen Eingaben, 429 wie bei Login |
+| DELETE  | `/auth/sessions/:id`             | `204`; meldet ein Gerät ab; 404 wenn unbekannt; die aktuelle Sitzung meldet ab und löscht das Cookie |
 
 Alle Routen des Dashboards sind implementiert; ohne erreichbaren Core zeigt es Demo-Daten (`dashboard/src/lib/mock.ts`).
 
