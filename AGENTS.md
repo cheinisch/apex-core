@@ -227,7 +227,7 @@ Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/ty
 
 ## Anmeldung
 
-- Ein Konto für die ganze Instanz (Benutzername + Passwort). Das Passwort wird mit scrypt gehasht, Zeile `auth` in `settings`. Sitzungs-Token werden nur als SHA-256 gespeichert, Zeile `authSessions`, 30 Tage gültig.
+- Ein Konto für die ganze Instanz (Benutzername + Passwort). Das Passwort wird mit scrypt gehasht, Zeile `auth` in `settings`. Sitzungs-Token werden nur als SHA-256 gespeichert, Zeile `authSessions`, 30 Tage gültig. Jede authentifizierte Anfrage verlängert die Sitzung auf 30 Tage ab jetzt (höchstens alle 5 Minuten geschrieben); das Dashboard-Cookie wird dabei mit neuem `Max-Age` gesetzt.
 - Ersteinrichtung über `POST /auth/setup`. Solange kein Konto existiert, sind alle Routen außer `/auth/*` und `/healthz` gesperrt. Die Einrichtung sollte direkt nach dem Start erfolgen.
 - Dashboard: Cookie `apex_session` (HttpOnly, SameSite=Strict). Wird die Sitzung ungültig, zeigt das Dashboard das Anmeldefenster (Ereignis `apex:auth-required`).
 - Android-App: `POST /auth/login` mit `client: "app"`, den Token danach in jedem Request als `Authorization: Bearer <token>` senden. Chat läuft über dieselben Routen wie im Dashboard (`/conversations`, `/conversations/:id/messages`, `/chat/:id`, `/chat/:id/stream`, `/chat/:id/stop`).

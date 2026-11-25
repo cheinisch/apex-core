@@ -253,7 +253,13 @@ const PUBLIC_PATHS = new Set(['/healthz', '/auth/status', '/auth/setup', '/auth/
 /** Sperrt alles außer den öffentlichen Pfaden, solange nicht angemeldet. */
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
   if (PUBLIC_PATHS.has(req.path)) return next();
-  if (isAuthenticated(req)) return next();
+  const token = tokenFrom(req);
+  if (token && checkSession(token)) {
+    // Die Sitzung wurde gerade verlängert. Das Browser-Cookie läuft sonst mit dem Login ab, also mitziehen.
+    // Die App (Bearer-Token) braucht kein Cookie.
+    if (!req.headers.authorization?.startsWith('Bearer ')) setCookie(req, res, token);
+    return next();
+  }
   const setup = !accountExists();
   res.status(401).json({ error: setup ? 'Einrichtung erforderlich' : 'Anmeldung erforderlich', setup });
 }
