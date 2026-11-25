@@ -118,6 +118,7 @@ export const api = {
   telegramStatus: () => get<TelegramStatus>('/telegram/status', () => mock.telegram),
   telegramConnect: (token: string, chatId: string) =>
     coreJson<TelegramStatus>('/telegram', { method: 'POST', body: JSON.stringify({ token, chatId }) }),
+  embedTest: () => coreJson<{ ok: boolean; model: string; dim: number }>('/memories/embedding/test', { method: 'POST' }),
   telegramTest: () => coreJson<{ ok: boolean }>('/telegram/test', { method: 'POST' }),
   telegramDisconnect: () => coreJson<unknown>('/telegram', { method: 'DELETE' }),
   tasks: () => get<Task[]>('/tasks', () => mock.tasks),

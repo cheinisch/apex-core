@@ -6,7 +6,8 @@ import { memoryHash, type MemoryBackend, type MemoryHit } from './backend.js';
 
 /**
  * Bedeutungssuche über Embeddings. Das Modell kommt aus `settings.embedModel` (ein Embedding-Modell in Ollama,
- * z. B. `nomic-embed-text`); ohne Eintrag ist das Backend aus. Vektoren liegen normiert als Float32-BLOB in
+ * z. B. `nomic-embed-text`); ohne Eintrag ist das Backend aus. Es darf auf einem anderen Ollama laufen als das
+ * Chat-Modell: `settings.embedUrl`, leer = die Adresse des Chat-Ollama. Vektoren liegen normiert als Float32-BLOB in
  * `memory_vectors`, die Ähnlichkeit (Skalarprodukt) wird im Speicher gerechnet. Das ist für ein persönliches
  * Gedächtnis mit einigen tausend Einträgen schnell genug und braucht keine native Erweiterung
  * (`sqlite-vec` ließe sich später hinter dieselbe Schnittstelle setzen).
@@ -21,6 +22,14 @@ const modelName = (): string => {
   return typeof v === 'string' ? v.trim() : '';
 };
 
+/** Adresse des Ollama für Embeddings: eigene Einstellung, sonst das Chat-Ollama. */
+export const embedBase = (): string => {
+  const own = readSettings().embedUrl;
+  return (typeof own === 'string' && own.trim() ? own.trim() : ollamaUrl()).replace(/\/+$/, '');
+};
+
+export const embedModelName = modelName;
+
 const textOf = (m: Memory): string => `${m.title}\n${m.content}`.slice(0, 2000);
 
 function normalize(v: number[]): Float32Array {
@@ -33,8 +42,8 @@ function normalize(v: number[]): Float32Array {
   return f;
 }
 
-async function embed(model: string, inputs: string[], timeoutMs: number): Promise<Float32Array[]> {
-  const r = await fetch(`${ollamaUrl()}/api/embed`, {
+export async function embed(model: string, inputs: string[], timeoutMs: number): Promise<Float32Array[]> {
+  const r = await fetch(`${embedBase()}/api/embed`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, input: inputs }),
@@ -67,12 +76,12 @@ export class VectorBackend implements MemoryBackend {
   private syncing = false;
 
   available(): boolean {
-    return !!modelName() && !!ollamaUrl();
+    return !!modelName() && !!embedBase();
   }
 
   async store(m: Memory): Promise<void> {
     const model = modelName();
-    if (!model || !ollamaUrl()) return;
+    if (!model || !embedBase()) return;
     try {
       const [vec] = await embed(model, [textOf(m)], 30_000);
       upsert.run({ id: m.id, model, hash: memoryHash(m), dim: vec.length, vec: toBlob(vec) });
@@ -89,7 +98,7 @@ export class VectorBackend implements MemoryBackend {
 
   async retrieve(query: string, limit: number): Promise<MemoryHit[]> {
     const model = modelName();
-    if (!model || !ollamaUrl()) return [];
+    if (!model || !embedBase()) return [];
     if (!this.cache || this.cache.model !== model) {
       const rows = db.prepare('SELECT id, vec FROM memory_vectors WHERE model = ?').all(model) as { id: string; vec: Buffer }[];
       this.cache = { model, ids: rows.map((r) => r.id), vecs: rows.map((r) => fromBlob(r.vec)) };
@@ -116,7 +125,7 @@ export class VectorBackend implements MemoryBackend {
   /** Fehlende oder veraltete Vektoren im Hintergrund nachziehen; die Suche wartet nicht darauf. */
   sync(all: Memory[]): void {
     const model = modelName();
-    if (!model || !ollamaUrl()) return;
+    if (!model || !embedBase()) return;
     const keep = new Set(all.map((m) => m.id));
     const rows = db.prepare('SELECT id, model, hash FROM memory_vectors').all() as { id: string; model: string; hash: string }[];
     const known = new Map(rows.map((r) => [r.id, r]));

@@ -26,6 +26,9 @@ export function Settings() {
   const hydrated = useSettingsHydrated();
   const [url, setUrl] = useState(s.ollamaUrl);
   const [prompt, setPrompt] = useState(s.systemPrompt);
+  const [embedModel, setEmbedModel] = useState(s.embedModel);
+  const [embedUrl, setEmbedUrl] = useState(s.embedUrl);
+  const [embedTest, setEmbedTest] = useState<{ kind: 'ok' | 'error' | 'busy'; text: string } | null>(null);
   const [vaneHost, setVaneHost] = useState(s.vaneHost);
   const [vanePort, setVanePort] = useState(s.vanePort);
   const [vaneStatus, setVaneStatus] = useState<VaneConnStatus>({ kind: 'idle' });
@@ -45,6 +48,8 @@ export function Settings() {
     if (!hydrated) return;
     setUrl(s.ollamaUrl);
     setPrompt(s.systemPrompt);
+    setEmbedModel(s.embedModel);
+    setEmbedUrl(s.embedUrl);
     setVaneHost(s.vaneHost);
     setVanePort(s.vanePort);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -190,6 +195,18 @@ export function Settings() {
     await checkVane();
   }
 
+  /** Speichert die Felder und prüft dann, ob der Ollama das Embedding-Modell liefert. */
+  async function testEmbed() {
+    setEmbedTest({ kind: 'busy', text: 'Prüfe …' });
+    try {
+      await saveSettings({ embedModel: embedModel.trim(), embedUrl: embedUrl.trim() });
+      const r = await api.embedTest();
+      setEmbedTest({ kind: 'ok', text: `${r.model} antwortet (${r.dim} Dimensionen)` });
+    } catch (e) {
+      setEmbedTest({ kind: 'error', text: (e as Error).message });
+    }
+  }
+
   function toggleAvailable(name: string) {
     const next = s.availableModels.includes(name)
       ? s.availableModels.filter((m) => m !== name)
@@ -215,13 +232,32 @@ export function Settings() {
         </div>
         <div className="field">
           <label className="label" htmlFor="embed-model">Embedding-Modell für die Gedächtnissuche</label>
-          <select id="embed-model" value={s.embedModel} onChange={(e) => saveSettings({ embedModel: e.target.value })}>
-            <option value="">Aus (nur Textsuche)</option>
-            {[...new Set([...models.filter((m) => m.capabilities?.includes('embedding')).map((m) => m.name), ...(s.embedModel ? [s.embedModel] : [])])].map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </select>
-          <div className="hint">Mit einem Embedding-Modell (z. B. nomic-embed-text) findet die Suche auch Erinnerungen mit anderen Worten. Es wird zusätzlich zu Ollama geladen.</div>
+          <input
+            id="embed-model"
+            type="text"
+            list="embed-models"
+            placeholder="z. B. nomic-embed-text (leer = nur Textsuche)"
+            value={embedModel}
+            onChange={(e) => setEmbedModel(e.target.value)}
+            onBlur={() => saveSettings({ embedModel: embedModel.trim() })}
+          />
+          <datalist id="embed-models">
+            {models.filter((m) => m.capabilities?.includes('embedding')).map((m) => <option key={m.name} value={m.name} />)}
+          </datalist>
+          <label className="label" htmlFor="embed-url" style={{ marginTop: 10 }}>Ollama-Adresse für Embeddings</label>
+          <input
+            id="embed-url"
+            type="text"
+            placeholder="leer = wie das Chat-Modell, sonst z. B. http://192.168.1.30:11434"
+            value={embedUrl}
+            onChange={(e) => setEmbedUrl(e.target.value)}
+            onBlur={() => saveSettings({ embedUrl: embedUrl.trim() })}
+          />
+          <div className="settings-summary" style={{ marginTop: 10 }}>
+            <button type="button" className="btn" disabled={!embedModel.trim()} onClick={() => void testEmbed()}>Verbindung testen</button>
+            {embedTest && <div className={`status small ${embedTest.kind}`}><span className={`dot ${embedTest.kind === 'ok' ? 'ok' : embedTest.kind === 'error' ? 'err' : 'warn'}`} />{embedTest.text}</div>}
+          </div>
+          <div className="hint">Mit einem Embedding-Modell findet die Suche auch Erinnerungen mit anderen Worten. Es darf auf einem anderen Ollama laufen als das Chat-Modell. Gespeichert beim Verlassen des Feldes.</div>
         </div>
 
         <div className="field">

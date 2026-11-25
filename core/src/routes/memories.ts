@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db.js';
 import { getMemory, listMemories, removeMemory, writeMemory } from '../memoryStore.js';
+import { embed, embedBase, embedModelName } from '../memory/vector.js';
 import { searchMemories } from '../memory/search.js';
 import { getProject } from '../projectStore.js';
 import type { Memory } from '../types.js';
@@ -62,6 +63,22 @@ memoriesRouter.get('/memories', async (req, res) => {
     (m) => !seen.has(m.id) && (m.title.toLocaleLowerCase('de-DE').includes(needle) || m.content.toLocaleLowerCase('de-DE').includes(needle)),
   );
   res.json([...hits, ...partial].slice(0, 200));
+});
+
+/**
+ * Embedding-Verbindung prüfen (Modell und Adresse aus den Einstellungen): `{ok, model, dim}`;
+ * 400 ohne Modell oder Adresse, 502 wenn der Ollama nicht antwortet oder das Modell fehlt.
+ */
+memoriesRouter.post('/memories/embedding/test', async (_req, res) => {
+  const model = embedModelName();
+  if (!model) return res.status(400).json({ error: 'Kein Embedding-Modell gewählt' });
+  if (!embedBase()) return res.status(400).json({ error: 'Keine Ollama-Adresse für Embeddings' });
+  try {
+    const [vec] = await embed(model, ['Test'], 15_000);
+    res.json({ ok: true, model, dim: vec.length });
+  } catch (e) {
+    res.status(502).json({ error: (e as Error).message });
+  }
 });
 
 memoriesRouter.post('/memories', (req, res) => {

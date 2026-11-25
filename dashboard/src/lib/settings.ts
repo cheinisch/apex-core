@@ -33,6 +33,8 @@ export interface Settings {
   vaneEmbedModel: string;
   /** Embedding-Modell in Ollama für die Bedeutungssuche im Gedächtnis; leer = nur Textsuche. */
   embedModel: string;
+  /** Adresse des Ollama für Embeddings (z. B. "http://192.168.1.30:11434"); leer = das Chat-Ollama. */
+  embedUrl: string;
   /** Modell je Agent (Schlüssel = Agent-ID); fehlt ein Eintrag, gilt das Chat-Modell. */
   agentModels: Record<string, string>;
   /** Gedächtnis-Agent: nach jeder Antwort prüfen, ob etwas Wichtiges gespeichert werden soll. */
@@ -84,6 +86,7 @@ const DEFAULTS: Settings = {
   vaneEmbedProvider: '',
   vaneEmbedModel: '',
   embedModel: '',
+  embedUrl: '',
   agentModels: {},
   autoMemory: true,
   useProfile: true,
