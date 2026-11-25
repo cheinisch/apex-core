@@ -71,7 +71,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/alerts.py        Bright-Sky-Client für DWD-Wetterwarnungen (/alerts)
   app/bund_warnings.py NINA/BBK-Client für MoWaS/KATWARN/BIWAPP/Hochwasser-Warnungen
   app/geocoding.py    Geocoding: Nominatim-Client (OpenStreetMap) und Photon-Client; `geocode_with(query, provider, base_url)` wählt den Anbieter. Adresse → {displayName, lat, lon}, Koordinaten → Regionalschlüssel
-  app/stocks.py       Aktienkurse über Stooq-CSV (kein Key); `GET /stocks?symbol=` (US ohne Zusatz = .us, deutsche Werte z. B. SAP.DE)
+  app/stocks.py       Aktienkurse über Stooq-CSV (kein Key), Rückfall Yahoo Finance; Firmennamen aus `ALIASES` (z. B. Anthropic → ANT) werden vorab übersetzt; `GET /stocks?symbol=` (US ohne Zusatz = .us, deutsche Werte z. B. SAP.DE)
   app/planner.py      Aufgabenplaner: Aufgaben als YAML unter `APEX_TASKS_DIR` (eine Datei je Aufgabe), Prüfung der Abläufe, Sortierung, Herkunft `manual`/`agent`; Routen unter `/planner/*`
   app/caldav_client.py Nextcloud über CalDAV (caldav/icalendar): Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen, erledigen; Zeiten in UTC
   app/notes_client.py Nextcloud Notizen über die Notes-API v1 (`/index.php/apps/notes/api/v1`): suchen, lesen, anlegen, am Ende ergänzen (mit `If-Match`); kein Löschen, kein Überschreiben

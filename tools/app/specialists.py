@@ -68,8 +68,9 @@ TOOLS: dict[str, dict] = {
     ),
     "get_stock_quote": _tool(
         "get_stock_quote",
-        "Letzten Kurs einer Aktie abrufen. Symbol im Stooq-Format: US-Werte ohne Zusatz (AAPL), deutsche mit .DE (SAP.DE).",
-        {"symbol": {"type": "string", "description": "Börsenkürzel, z. B. AAPL oder SAP.DE"}},
+        "Letzten Kurs einer Aktie abrufen. Symbol im Stooq-Format: US-Werte ohne Zusatz (AAPL), deutsche mit .DE (SAP.DE). "
+        "Bekannte Firmennamen (z. B. Anthropic) werden selbst in das Kürzel übersetzt.",
+        {"symbol": {"type": "string", "description": "Börsenkürzel (AAPL, SAP.DE) oder Firmenname (Anthropic)"}},
         ["symbol"],
     ),
     "get_news": _tool(
@@ -130,7 +131,9 @@ def _specs(ctx: Context) -> dict[str, tuple[str, list[str]]]:
                 [
                     "Du bist der Aktien-Agent von Apex.",
                     "Ermittle Kurse immer mit dem Werkzeug get_stock_quote, erfinde keine Werte.",
-                    "Symbole: US-Werte ohne Zusatz, deutsche mit .DE. Nenne Kurs, Datum und Uhrzeit des Stands sowie Tagesspanne.",
+                    "Symbole: US-Werte ohne Zusatz, deutsche mit .DE; ein Firmenname geht ebenfalls (Anthropic = ANT, Nasdaq).",
+                    "Nenne Kurs, Datum und Uhrzeit des Stands (falls vorhanden), Tagesspanne und die Quelle. Fehlt ein Wert, lass ihn weg statt ihn zu schätzen.",
+                    "Bei einem Fehler sag, dass kein Kurs abrufbar war, und rate keinen.",
                     "Du gibst nur Daten wieder, keine Anlageempfehlung.",
                 ]
             ),
