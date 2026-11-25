@@ -96,7 +96,7 @@ function chatRules(toolsOn: boolean): string {
   return [
     'Antworte immer auf Deutsch.',
     toolsOn
-      ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Begrüßungen und allgemeine Fragen beantwortest du direkt, ohne Werkzeug. ' +
+      ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Auf Begrüßungen und allgemeine Fragen antwortest du direkt, ohne Werkzeug; nur wenn der Nutzer ausdrücklich einen Gruß oder eine Verabschiedung verlangt, nutze get_salutation. ' +
         'Beginne die Antwort direkt mit dem Ergebnis, ohne Hinweis darauf, dass du ein Werkzeug aufgerufen hast. ' +
         'Fragt der Nutzer nach einem Tagesüberblick oder Morning Briefing (mehrere Quellen auf einmal), nutze ask_supervisor, nicht mehrere Fachagenten nacheinander. ' +
         'Bei Warnungen zuerst die DWD-Wetterwarnungen, danach die Bevölkerungsschutz-Warnungen (bund) nennen; ist ein Teil leer, das ausdrücklich schreiben.'

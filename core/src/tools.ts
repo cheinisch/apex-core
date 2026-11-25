@@ -14,6 +14,7 @@ import { mailConfig, mailPeriod } from './mail.js';
 import { discoverChromecast } from './chromecast.js';
 import { runCodeAgent } from './agents/code.js';
 import { auroraEnabled, auroraMinKp } from './routes/aurora.js';
+import { renderSalutation } from './salutations.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
@@ -30,6 +31,24 @@ export const TOOLS: ToolDef[] = [
           days: { type: 'integer', minimum: 1, maximum: 7, description: 'Anzahl Tage ab heute, Standard 2' },
         },
         required: ['place'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_salutation',
+      description:
+        'Eine kurze, zufällige Begrüßung oder Verabschiedung passend zur Tageszeit des Nutzers liefern. ' +
+        'Nur aufrufen, wenn der Nutzer ausdrücklich einen Gruß, eine Begrüßung oder eine Verabschiedung verlangt. ' +
+        'Den gelieferten Text als Antwort ausgeben, nichts davor oder danach erfinden.',
+      parameters: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['greeting', 'farewell'], description: 'greeting = Begrüßung (Standard), farewell = Verabschiedung' },
+          style: { type: 'string', enum: ['time', 'normal'], description: 'time = passend zur Tageszeit (Standard), normal = allgemein' },
+        },
+        required: [],
       },
     },
   },
@@ -358,6 +377,11 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
     switch (name) {
       case 'get_weather':
         return (await weatherTool(args)).forModel;
+      case 'get_salutation': {
+        const kind = args.kind === 'farewell' ? 'farewell' : 'greeting';
+        const style = args.style === 'normal' ? 'normal' : 'time';
+        return JSON.stringify(renderSalutation({ kind, style, timezone: appTimezone() }));
+      }
       case 'geocode_address': {
         const query = String(args.query ?? '').trim();
         if (!query) return JSON.stringify({ error: 'keine Adresse angegeben' });

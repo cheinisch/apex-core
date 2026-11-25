@@ -113,3 +113,14 @@ export interface ProfileInterviewStep {
   content: string | null;
   done: boolean;
 }
+
+/** Antwort von `GET /salutations`: kurze Begrüßung oder Verabschiedung zur Tageszeit. */
+export interface Salutation {
+  text: string;
+  name: string | null;
+  kind: 'greeting' | 'farewell';
+  style: 'normal' | 'time';
+  period: 'morning' | 'midday' | 'afternoon' | 'evening' | 'night';
+  timezone: string;
+  localTime: string;
+}
