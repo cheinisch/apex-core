@@ -157,17 +157,13 @@ async function loadConversation(id: string, push: boolean) {
   attach(id);
 }
 
+/** Neues Gespräch: nur leer öffnen. Angelegt wird es erst mit der ersten Nachricht, damit keine leeren Chats entstehen. */
 async function startNew(push = true) {
   stream?.abort();
   stream = null;
   setLive(null);
   setStored([]);
-  const conv = await api.createConversation();
-  setConvId(conv ? conv.id : null, push);
-  if (conv) {
-    conversations = [conv, ...(conversations ?? [])];
-    commit();
-  }
+  setConvId(null, push);
 }
 
 /** Gemeinsame Chat-Logik für das Übersichts-Widget und die /chat-Seite mit Verlauf. */
@@ -210,8 +206,15 @@ export function useChat(onState?: (s: CoreState) => void) {
       setText('');
       return startNew();
     }
-    const cid = conversationId;
-    if (!cid) return fail('Kein Gespräch – der Apex-Core ist nicht erreichbar.');
+    // Gespräch erst mit der ersten Nachricht anlegen (leere Chats werden nicht gespeichert).
+    let cid = conversationId;
+    if (!cid) {
+      const conv = await api.createConversation();
+      if (!conv) return fail('Kein Gespräch – der Apex-Core ist nicht erreichbar.');
+      conversations = [conv, ...(conversations ?? [])];
+      setConvId(conv.id, true);
+      cid = conv.id;
+    }
 
     setText('');
     setStored([...stored, { id: crypto.randomUUID(), conversationId: cid, role: 'user', content: v, createdAt: new Date().toISOString() }]);

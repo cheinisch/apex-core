@@ -30,7 +30,10 @@ messagesRouter.post('/conversations', (req, res) => {
 
 messagesRouter.get('/conversations', (_req, res) => {
   const rows = db
-    .prepare('SELECT id, title, created_at, project_id FROM conversations ORDER BY created_at DESC LIMIT 100')
+    // Leere Unterhaltungen (ohne Nachricht) werden nicht gelistet.
+    .prepare(`SELECT id, title, created_at, project_id FROM conversations c
+      WHERE EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+      ORDER BY created_at DESC LIMIT 100`)
     .all() as ConversationRow[];
   res.json(rows.map((r) => ({ id: r.id, title: r.title, createdAt: r.created_at, projectId: r.project_id ?? null })));
 });
