@@ -21,11 +21,15 @@ export function AccountSection() {
   const [repeat, setRepeat] = useState('');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [nameMsg, setNameMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [nameBusy, setNameBusy] = useState(false);
 
   const load = () => api.authAccount().then((a) => {
     setAcc(a);
     setUsername(a.username);
     setEmail(a.email ?? '');
+    setDisplayName(a.displayName ?? '');
   }).catch(() => setAcc(null));
 
   useEffect(() => { void load(); }, []);
@@ -61,6 +65,22 @@ export function AccountSection() {
     }
   }
 
+  async function saveDisplayName(e: FormEvent) {
+    e.preventDefault();
+    setNameMsg(null);
+    setNameBusy(true);
+    try {
+      const saved = await api.authSetDisplayName(displayName.trim());
+      setDisplayName(saved.displayName ?? '');
+      setNameMsg({ kind: 'ok', text: saved.displayName ? 'Anzeigename gespeichert.' : 'Anzeigename entfernt.' });
+      await load();
+    } catch (err) {
+      setNameMsg({ kind: 'error', text: (err as Error).message });
+    } finally {
+      setNameBusy(false);
+    }
+  }
+
   async function revoke(s: SessionInfo) {
     if (s.current) {
       await api.authLogout();
@@ -77,9 +97,19 @@ export function AccountSection() {
     <div className="account">
       <h2 className="settings-section">Konto</h2>
 
+      <form className="account-form" onSubmit={saveDisplayName}>
+        <label className="login-field">
+          <span className="label">Anzeigename</span>
+          <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={64} placeholder="z. B. Christian Heinisch" autoComplete="name" />
+        </label>
+        <div className="status small">Wird in der App und in Begrüßungen angezeigt, nicht der Benutzername.</div>
+        {nameMsg && <div className={nameMsg.kind === 'ok' ? 'account-ok' : 'login-error'}>{nameMsg.text}</div>}
+        <button type="submit" className="btn" disabled={nameBusy}>Anzeigename speichern</button>
+      </form>
+
       <form className="account-form" onSubmit={save}>
         <label className="login-field">
-          <span className="label">Benutzername</span>
+          <span className="label">Benutzername (Anmeldung)</span>
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
         </label>
         <label className="login-field">

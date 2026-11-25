@@ -113,6 +113,9 @@ export const api = {
   authAccount: () => coreJson<AccountInfo>('/auth/account'),
   authUpdateAccount: (body: { username?: string; email?: string; currentPassword: string; newPassword?: string }) =>
     coreJson<{ username: string; email: string | null }>('/auth/account', { method: 'PATCH', body: JSON.stringify(body) }),
+  /** Anzeigenamen setzen (leer entfernt ihn); ohne Passwort, weil nur der Name geändert wird. */
+  authSetDisplayName: (displayName: string) =>
+    coreJson<AccountInfo>('/auth/display-name', { method: 'POST', body: JSON.stringify({ displayName }) }),
   authRevokeSession: (id: string) => coreJson<void>(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** Telegram-Status (ohne Token); ohne Core gilt „nicht verbunden“. */
   telegramStatus: () => get<TelegramStatus>('/telegram/status', () => mock.telegram),

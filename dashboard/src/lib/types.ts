@@ -293,6 +293,8 @@ export interface SessionInfo {
 export interface AccountInfo {
   username: string;
   email: string | null;
+  /** Anzeigename (z. B. „Christian Heinisch“), in der App und in Begrüßungen gezeigt. */
+  displayName: string | null;
   sessions: SessionInfo[];
 }
 
