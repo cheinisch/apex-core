@@ -73,6 +73,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
 .dot.err { background: var(--err); box-shadow: 0 0 8px var(--err); }
 .dot.think { background: var(--violet); box-shadow: 0 0 8px var(--violet); }
+@keyframes dot-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+.dot.pulse { animation: dot-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .dot.pulse { animation: none; } }
+/* Laufende Agenten unter der Zeile „Agenten“ im SYSTEM-Panel */
+.chips.live { margin-top: 18px; }
+.chip.sub { font-size: 10px; }
+.chip.sub .task { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.sub .meta { color: var(--cyan-soft); }
+.chip.sub .meta.err { color: #ff8da3; }
 .bars { margin-top: 16px; width: 180px; margin-left: auto; }
 .bar { margin-top: 8px; text-align: left; }
 .bar .l { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted); }

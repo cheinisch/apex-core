@@ -25,6 +25,8 @@ export interface AgentInfo {
   role: string;
   status: AgentStatus;
   task?: string;
+  /** Beginn des laufenden Laufs (ISO), nur bei `running`; bei parallelen Läufen der des ältesten. */
+  startedAt?: string;
   model: string;
   lastRun: AgentRun | null;
 }
@@ -49,14 +51,14 @@ const DEFS: { id: AgentId; name: string; role: string }[] = [
 /** Anzeigename eines Agenten (für die Aktivitätsliste); unbekannte IDs bleiben unverändert. */
 export const agentName = (id: string): string => DEFS.find((d) => d.id === id)?.name ?? id;
 
-const running = new Map<AgentId, { count: number; task: string }>();
+const running = new Map<AgentId, { count: number; task: string; since: number }>();
 const last = new Map<AgentId, AgentRun>();
 
 /** Meldet einen Lauf an. Die zurückgegebene Funktion meldet ihn ab; ein Fehlertext markiert ihn als fehlgeschlagen. */
 export function beginRun(id: AgentId, task: string): (error?: string) => void {
   const cur = running.get(id);
-  running.set(id, { count: (cur?.count ?? 0) + 1, task });
   const startedAt = Date.now();
+  running.set(id, { count: (cur?.count ?? 0) + 1, task, since: cur?.since ?? startedAt });
   let finished = false;
   return (error?: string) => {
     if (finished) return;
@@ -92,7 +94,7 @@ export function listAgents(): AgentInfo[] {
     return {
       ...d,
       status,
-      ...(r ? { task: r.task } : {}),
+      ...(r ? { task: r.task, startedAt: new Date(r.since).toISOString() } : {}),
       model: agentModel(d.id),
       lastRun,
     };

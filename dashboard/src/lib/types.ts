@@ -32,6 +32,8 @@ export interface Agent {
   role: string;
   status: AgentStatus;
   task?: string;
+  /** Beginn des laufenden Laufs (ISO), nur bei `running`. */
+  startedAt?: string;
   model: string;
   lastRun: AgentRun | null;
 }
