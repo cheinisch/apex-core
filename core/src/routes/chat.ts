@@ -347,6 +347,14 @@ chatRouter.post('/chat/:id', (req, res) => {
   const bodyModel = typeof req.body?.model === 'string' ? req.body.model.trim() : '';
   const model = bodyModel || (typeof s.model === 'string' ? s.model : '');
   const toolsOn = req.body?.tools !== false; // CLI kann Werkzeuge abschalten
+  // Aufwand und Denken können pro Nachricht überschrieben werden (die App speichert sie auf dem Gerät).
+  const bodyEffort: unknown = req.body?.effort;
+  if (bodyEffort !== undefined && bodyEffort !== 'low' && bodyEffort !== 'medium' && bodyEffort !== 'high') {
+    return res.status(400).json({ error: 'effort muss low, medium oder high sein' });
+  }
+  if (req.body?.thinking !== undefined && typeof req.body.thinking !== 'boolean') {
+    return res.status(400).json({ error: 'thinking muss true oder false sein' });
+  }
   if (!ollamaUrl()) return res.status(400).json({ error: 'Keine Ollama-Adresse hinterlegt' });
   if (!model) return res.status(400).json({ error: 'Kein Modell gewählt – bitte in den Einstellungen als verfügbar markieren.' });
 
@@ -359,10 +367,11 @@ chatRouter.post('/chat/:id', (req, res) => {
     subscribers: new Set(),
   };
   jobs.set(convId, job);
-  const effort: Effort = s.effort === 'low' || s.effort === 'high' ? s.effort : 'medium';
+  const effort: Effort = (bodyEffort as Effort | undefined) ?? (s.effort === 'low' || s.effort === 'high' ? s.effort : 'medium');
+  const thinking = typeof req.body?.thinking === 'boolean' ? req.body.thinking : s.thinking !== false;
   const systemPrompt = typeof s.systemPrompt === 'string' ? s.systemPrompt : '';
   const done = beginRun('orchestrator', 'Chat-Antwort');
-  void runJob(job, model, s.thinking !== false, effort, systemPrompt, toolsOn).then(
+  void runJob(job, model, thinking, effort, systemPrompt, toolsOn).then(
     () => done(),
     (e) => done(String(e)),
   );

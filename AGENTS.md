@@ -159,7 +159,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | PATCH   | `/settings`                      | Teil-Update → gemergtes, gespeichertes Objekt |
 | GET     | `/ollama/status`                 | `{configured, reachable, model, available, loaded, loading, phase}` |
 | GET     | `/ollama/models`                 | `{version, models}` mit `capabilities`; 502, wenn Ollama nicht erreichbar |
-| POST    | `/chat/:id`                      | `{text, model?, tools?}` → 202; `model` überschreibt das Einstellungs-Modell, `tools: false` schaltet Werkzeuge ab; 409, wenn schon eine Antwort läuft; 400 ohne Modell/Adresse |
+| POST    | `/chat/:id`                      | `{text, model?, tools?, effort?, thinking?}` → 202; `model` überschreibt das Einstellungs-Modell, `tools: false` schaltet Werkzeuge ab, `effort` (`low`/`medium`/`high`) und `thinking` (bool) überschreiben Aufwand und Denken nur für diese Nachricht; 400 bei ungültigem `effort`/`thinking`, 409, wenn schon eine Antwort läuft; 400 ohne Modell/Adresse |
 | POST    | `/chat/:id/stop`                 | 200; der bisherige Text wird gespeichert |
 | GET     | `/chat/:id/stream`               | SSE: `snapshot` (Stand), dann `phase`, `token`, `tool`, `notice`, `error`, `done` |
 | POST    | `/tools/:name`                   | Werkzeug direkt ausführen, ohne Modell (Argumente als JSON-Body), z. B. `get_weather` oder `research` (`{"query": "…"}`); nur zum Testen |
