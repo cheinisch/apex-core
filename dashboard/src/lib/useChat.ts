@@ -177,10 +177,11 @@ export function useChat(onState?: (s: CoreState) => void) {
   const [text, setText] = useState('');
   useDictatedText(setText);
 
-  // Beim Einhängen: ist das Gespräch schon angehängt, nichts tun; sonst das letzte aus dem Core laden.
-  // Adresse hat Vorrang (/chat/<id>, z. B. Lesezeichen), sonst das zuletzt offene Gespräch.
+  // Beim Einhängen: ist das Gespräch schon angehängt, nichts tun. Sonst öffnet sich ein leerer Chat,
+  // außer die Adresse nennt ein Gespräch (/chat/<id>, z. B. Lesezeichen). Die gemerkte ID wird nicht mehr
+  // wiederhergestellt; die ID entsteht erst mit der ersten Nachricht.
   useEffect(() => {
-    const id = urlChatId() ?? localStorage.getItem(CONV_KEY);
+    const id = urlChatId();
     if (id && id === conversationId) syncUrl(id, false);
     else if (id) void loadConversation(id, false);
     else void startNew(false);
