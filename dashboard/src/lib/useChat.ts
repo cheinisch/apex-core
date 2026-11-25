@@ -223,6 +223,25 @@ export function useChat(onState?: (s: CoreState) => void) {
     try {
       await api.chatStart(cid, v);
     } catch (err) {
+      // Das gemerkte Gespräch fehlt im Core (z. B. nach einem Neuaufbau): neu anlegen und einmal erneut senden.
+      if ((err as Error).message === 'Unterhaltung nicht gefunden') {
+        const conv = await api.createConversation();
+        if (conv) {
+          conversations = [conv, ...(conversations ?? [])];
+          setConvId(conv.id, true);
+          cid = conv.id;
+          try {
+            await api.chatStart(cid, v);
+          } catch (retryErr) {
+            setLive(null);
+            stateSink?.('standby');
+            return fail((retryErr as Error).message);
+          }
+          attach(cid);
+          void refreshModelStatus();
+          return;
+        }
+      }
       setLive(null);
       stateSink?.('standby');
       return fail((err as Error).message);
