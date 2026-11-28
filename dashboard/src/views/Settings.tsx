@@ -42,6 +42,23 @@ export function Settings() {
   useEffect(() => {
     loadNc();
   }, [loadNc]);
+  // Verbindung zu Nextcloud beim Öffnen der Seite (und nach Änderungen) prüfen: grüner Punkt nur, wenn sie wirklich funktioniert
+  const [ncConn, setNcConn] = useState<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text?: string }>({ kind: 'idle' });
+  useEffect(() => {
+    if (!nc.configured) {
+      setNcConn({ kind: 'idle' });
+      return;
+    }
+    let cancelled = false;
+    setNcConn({ kind: 'busy' });
+    api.testNextcloud().then(
+      (r) => !cancelled && setNcConn({ kind: 'ok', text: `${r.calendars.length} Kalender` }),
+      (err: Error) => !cancelled && setNcConn({ kind: 'error', text: err.message }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [nc.configured, nc.url, nc.username]);
   // Einstellungen kommen jetzt aus dem Core (SQLite) und sind beim ersten Rendern hier noch nicht
   // da (siehe lib/settings.ts#hydrate) – sobald sie eintreffen, die Eingabefelder einmal nachziehen.
   useEffect(() => {
@@ -293,8 +310,13 @@ export function Settings() {
         <div className="field settings-summary">
           <div className="grow">
             <div className="label">Nextcloud (Termine, Aufgaben &amp; Notizen)</div>
-            <div className={`status small ${nc.configured ? 'ok' : ''}`}>
-              {nc.configured ? `Verbunden als ${nc.username} · ${nc.url}` : 'noch nicht gesetzt'}
+            <div className={`status small ${ncConn.kind === 'error' ? 'error' : ''}`}>
+              {nc.configured && <span className={`dot ${ncConn.kind === 'ok' ? 'ok' : ncConn.kind === 'error' ? 'err' : 'warn'}`} />}
+              {!nc.configured
+                ? 'noch nicht gesetzt'
+                : ncConn.kind === 'error'
+                  ? `Nicht erreichbar · ${ncConn.text}`
+                  : `${ncConn.kind === 'ok' ? 'Verbunden' : 'Prüfe Verbindung'} als ${nc.username} · ${nc.url}${ncConn.kind === 'ok' ? ` · ${ncConn.text}` : ''}`}
             </div>
           </div>
           <button type="button" className="btn" onClick={() => setNcOpen(true)}>Einstellungen</button>

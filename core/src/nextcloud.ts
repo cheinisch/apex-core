@@ -9,10 +9,46 @@ import { db } from './db.js';
 
 const TOOLS_URL = process.env.APEX_TOOLS_URL ?? 'http://apex-tools:8081';
 
+/** Freigabe eines Kalenders bzw. einer Aufgabenliste: lesen und/oder schreiben. Ohne Eintrag ist nichts erlaubt. */
+export interface CalendarPerm {
+  read: boolean;
+  write: boolean;
+}
+
+/** Freigaben je Kalender-Kennung (DAV-Pfad); `events` = Kalender, `tasks` = Aufgabenlisten. */
+export interface NextcloudAccess {
+  events: Record<string, CalendarPerm>;
+  tasks: Record<string, CalendarPerm>;
+}
+
 export interface NextcloudConfig {
   url: string;
   username: string;
   password: string;
+  access: NextcloudAccess;
+}
+
+export interface CalendarRow {
+  id: string;
+  name: string;
+}
+
+export const MAX_ACCESS_ENTRIES = 200;
+
+function cleanAccess(raw: unknown): NextcloudAccess {
+  const out: NextcloudAccess = { events: {}, tasks: {} };
+  if (!raw || typeof raw !== 'object') return out;
+  for (const kind of ['events', 'tasks'] as const) {
+    const m = (raw as Record<string, unknown>)[kind];
+    if (!m || typeof m !== 'object') continue;
+    for (const [id, p] of Object.entries(m as Record<string, unknown>)) {
+      const perm = p as Partial<CalendarPerm> | null;
+      const read = perm?.read === true;
+      const write = perm?.write === true;
+      if (read || write) out[kind][id] = { read, write };
+    }
+  }
+  return out;
 }
 
 export function nextcloudConfig(): NextcloudConfig | null {
@@ -20,17 +56,42 @@ export function nextcloudConfig(): NextcloudConfig | null {
   if (!row) return null;
   try {
     const c = JSON.parse(row.data) as Partial<NextcloudConfig>;
-    return c.url && c.username && c.password ? { url: c.url, username: c.username, password: c.password } : null;
+    return c.url && c.username && c.password
+      ? { url: c.url, username: c.username, password: c.password, access: cleanAccess(c.access) }
+      : null;
   } catch {
     return null;
   }
 }
 
-export function saveNextcloud(cfg: NextcloudConfig): void {
+/** Speichert die Zugangsdaten; bestehende Freigaben bleiben erhalten, wenn Adresse und Benutzer gleich sind. */
+export function saveNextcloud(cfg: Omit<NextcloudConfig, 'access'>): void {
+  const old = nextcloudConfig();
+  const same = old && old.url === cfg.url && old.username === cfg.username;
+  writeConfig({ ...cfg, access: same ? old.access : { events: {}, tasks: {} } });
+}
+
+function writeConfig(cfg: NextcloudConfig): void {
   db.prepare(
     `INSERT INTO settings (id, data, updated_at) VALUES ('nextcloud', @data, @at)
      ON CONFLICT(id) DO UPDATE SET data = @data, updated_at = @at`,
   ).run({ data: JSON.stringify(cfg), at: new Date().toISOString() });
+}
+
+/** Setzt die Freigabe eines Kalenders; beides aus entfernt den Eintrag. Gibt die neue Freigabe zurück. */
+export function setCalendarAccess(kind: 'events' | 'tasks', id: string, perm: CalendarPerm): CalendarPerm | null {
+  const cfg = nextcloudConfig();
+  if (!cfg) return null;
+  if (perm.read || perm.write) {
+    if (!cfg.access[kind][id] && Object.keys(cfg.access[kind]).length >= MAX_ACCESS_ENTRIES) {
+      throw new Error('Zu viele freigegebene Kalender');
+    }
+    cfg.access[kind][id] = perm;
+  } else {
+    delete cfg.access[kind][id];
+  }
+  writeConfig(cfg);
+  return perm;
 }
 
 export function clearNextcloud(): void {
@@ -60,8 +121,18 @@ async function callTools<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+/** Alle Kalender und Aufgabenlisten des Kontos, jeweils mit der gespeicherten Freigabe. */
+export async function listNextcloudCalendars(
+  cfg: NextcloudConfig,
+): Promise<{ events: (CalendarRow & CalendarPerm)[]; tasks: (CalendarRow & CalendarPerm)[] }> {
+  const r = await callTools<{ events: CalendarRow[]; tasks: CalendarRow[] }>('/caldav/calendars', cfg);
+  const withPerm = (kind: 'events' | 'tasks') =>
+    r[kind].map((c) => ({ ...c, read: cfg.access[kind][c.id]?.read === true, write: cfg.access[kind][c.id]?.write === true }));
+  return { events: withPerm('events'), tasks: withPerm('tasks') };
+}
+
 /** Prüft die Zugangsdaten am Nextcloud-Server; gibt die Kalendernamen zurück. */
-export async function verifyNextcloud(cfg: NextcloudConfig): Promise<string[]> {
-  const r = await callTools<{ calendars: string[] }>('/caldav/verify', cfg);
+export async function verifyNextcloud(cfg: { url: string; username: string; password: string }): Promise<string[]> {
+  const r = await callTools<{ calendars: string[] }>('/caldav/verify', { url: cfg.url, username: cfg.username, password: cfg.password });
   return r.calendars;
 }

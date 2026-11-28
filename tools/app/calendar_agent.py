@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import notes_client
@@ -132,7 +133,7 @@ def _note_id(v) -> int | None:
     return n if n > 0 else None
 
 
-def _executor(cfg: dict[str, str], tz_name: str):
+def _executor(cfg: dict[str, Any], tz_name: str):
     tz = _zone(tz_name)
     writes = 0
 
@@ -203,7 +204,7 @@ def _executor(cfg: dict[str, str], tz_name: str):
     return execute
 
 
-async def run_calendar(query: str, cfg: dict[str, str], *, ollama_url: str, model: str, timezone: str) -> dict:
+async def run_calendar(query: str, cfg: dict[str, Any], *, ollama_url: str, model: str, timezone: str) -> dict:
     return await run_agent(
         system=SYSTEM,
         query=query,

@@ -20,6 +20,7 @@ from .caldav_client import (
     complete_task,
     create_event,
     create_task,
+    list_calendars,
     list_events,
     list_tasks,
     parse_time,
@@ -279,6 +280,8 @@ class CalCfg(BaseModel):
     url: str = Field(..., min_length=8)
     username: str = Field(..., min_length=1)
     password: str = Field(..., min_length=1)
+    # Freigaben je Kalender: {"events": {<id>: {"read": bool, "write": bool}}, "tasks": {…}}; ohne Angabe ist nichts erlaubt
+    access: dict[str, dict[str, dict[str, bool]]] = Field(default_factory=dict)
 
 
 class CalBase(BaseModel):
@@ -333,6 +336,12 @@ def _caldav(fn, *args):
 def caldav_verify(body: CalCfg) -> dict:
     names = _caldav(verify, body.model_dump())
     return {"calendars": names}
+
+
+@app.post("/caldav/calendars")
+def caldav_calendars(body: CalCfg) -> dict:
+    """Alle Kalender und Aufgabenlisten des Kontos mit Kennung und Name (für die Freigabe in den Einstellungen)."""
+    return _caldav(list_calendars, body.model_dump())
 
 
 @app.post("/caldav/events")

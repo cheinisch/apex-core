@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList } from './types';
+import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -281,6 +281,13 @@ export const api = {
 
   /** Prüft die gespeicherten Zugangsdaten erneut. Wirft bei Fehlern. */
   testNextcloud: () => coreJson<{ ok: boolean; calendars: string[] }>('/nextcloud/test', { method: 'POST' }),
+
+  /** Alle Kalender und Aufgabenlisten samt Freigabe. Wirft bei Fehlern. */
+  nextcloudCalendars: () => coreJson<NextcloudCalendars>('/nextcloud/calendars'),
+
+  /** Setzt die Freigabe eines Kalenders (`events`) bzw. einer Aufgabenliste (`tasks`); beides aus nimmt sie zurück. */
+  setNextcloudAccess: (input: { kind: 'events' | 'tasks'; id: string; read: boolean; write: boolean }) =>
+    coreJson<unknown>('/nextcloud/access', { method: 'PUT', body: JSON.stringify(input) }),
 
   /** Trennt Nextcloud und entfernt die Zugangsdaten im Core. */
   async disconnectNextcloud(): Promise<void> {

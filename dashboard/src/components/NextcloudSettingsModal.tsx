@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { NextcloudStatus } from '../lib/types';
+import type { NextcloudCalendar, NextcloudCalendars, NextcloudStatus } from '../lib/types';
 
 export type NextcloudFeedback = { kind: 'idle' | 'loading' | 'ok' | 'error'; text?: string };
 
@@ -17,7 +17,56 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
   const [username, setUsername] = useState(status.username);
   const [password, setPassword] = useState('');
   const [feedback, setFeedback] = useState<NextcloudFeedback>({ kind: 'idle' });
+  const [lists, setLists] = useState<NextcloudCalendars | null>(null);
+  const [listError, setListError] = useState('');
+
+  const loadLists = () => {
+    setListError('');
+    api.nextcloudCalendars().then(setLists, (err: Error) => setListError(err.message));
+  };
+
+  useEffect(() => {
+    if (open && status.configured) loadLists();
+    if (!status.configured) setLists(null);
+  }, [open, status.configured]);
+
   if (!open) return null;
+
+  async function toggle(kind: 'events' | 'tasks', cal: NextcloudCalendar, field: 'read' | 'write', value: boolean) {
+    const next = { ...cal, [field]: value };
+    // sofort anzeigen, bei Fehler zurücksetzen
+    setLists((l) => l && { ...l, [kind]: l[kind].map((c) => (c.id === cal.id ? next : c)) });
+    try {
+      await api.setNextcloudAccess({ kind, id: cal.id, read: next.read, write: next.write });
+    } catch (err) {
+      setLists((l) => l && { ...l, [kind]: l[kind].map((c) => (c.id === cal.id ? cal : c)) });
+      setFeedback({ kind: 'error', text: (err as Error).message });
+    }
+  }
+
+  function renderList(title: string, kind: 'events' | 'tasks', items: NextcloudCalendar[]) {
+    return (
+      <div className="nc-lists">
+        <div className="label">{title}</div>
+        <div className="nc-list">
+          {items.length === 0 && <div className="nc-empty">Keine gefunden</div>}
+          {items.map((c) => (
+            <div className="nc-row" key={c.id}>
+              <span className="nc-name" title={c.id}>{c.name}</span>
+              <label className={`nc-check ${c.read ? 'on' : ''}`}>
+                <input type="checkbox" checked={c.read} onChange={(e) => void toggle(kind, c, 'read', e.target.checked)} />
+                Lesen
+              </label>
+              <label className={`nc-check ${c.write ? 'on' : ''}`}>
+                <input type="checkbox" checked={c.write} onChange={(e) => void toggle(kind, c, 'write', e.target.checked)} />
+                Schreiben
+              </label>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   async function connect(e: React.FormEvent) {
     e.preventDefault();
@@ -27,6 +76,7 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
       setPassword('');
       setFeedback({ kind: 'ok', text: `Verbunden · ${r.calendars.length} Kalender gefunden` });
       onChanged();
+      loadLists();
     } catch (err) {
       setFeedback({ kind: 'error', text: (err as Error).message });
     }
@@ -46,6 +96,7 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
     await api.disconnectNextcloud();
     setFeedback({ kind: 'idle' });
     setPassword('');
+    setLists(null);
     onChanged();
   }
 
@@ -73,7 +124,7 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
           />
           <div className="hint">
             Das App-Passwort erstellst du in Nextcloud unter Einstellungen → Sicherheit. Es wird im Core gespeichert und
-            nicht an den Browser ausgegeben. Termine und Aufgaben werden über CalDAV gelesen und angelegt.
+            nicht an den Browser ausgegeben. Apex darf nur Kalender und Aufgabenlisten verwenden, die du unten ausdrücklich freigibst.
           </div>
           <div className="field-row">
             <button type="submit" className="btn" disabled={!url.trim() || !username.trim() || !password.trim() || feedback.kind === 'loading'}>
@@ -87,6 +138,15 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
             <span className={`dot ${feedback.kind === 'ok' ? 'ok' : feedback.kind === 'error' ? 'err' : 'warn'}`} />
             {feedback.text}
           </div>
+        )}
+
+        {status.configured && (
+          <>
+            {listError && <div className="status error">{listError}</div>}
+            {lists && renderList('Kalender', 'events', lists.events)}
+            {lists && renderList('Aufgabenlisten', 'tasks', lists.tasks)}
+            {lists && <div className="hint">Lesen: Apex darf Einträge abrufen. Schreiben: Apex darf neue Einträge anlegen bzw. Aufgaben erledigen. Neue Einträge landen in der ersten Liste mit Schreibfreigabe.</div>}
+          </>
         )}
 
         {status.configured && (

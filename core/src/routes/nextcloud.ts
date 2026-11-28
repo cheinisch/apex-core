@@ -2,8 +2,10 @@ import { Router } from 'express';
 import {
   checkNextcloudInput,
   clearNextcloud,
+  listNextcloudCalendars,
   nextcloudConfig,
   saveNextcloud,
+  setCalendarAccess,
   verifyNextcloud,
 } from '../nextcloud.js';
 
@@ -42,6 +44,32 @@ nextcloudRouter.post('/nextcloud/test', async (_req, res) => {
     res.json({ ok: true, calendars });
   } catch (e) {
     res.status(502).json({ error: (e as Error).message });
+  }
+});
+
+/** Alle Kalender und Aufgabenlisten mit Freigabe (`read`, `write`); 400 ohne Verbindung, 502 wenn Nextcloud scheitert. */
+nextcloudRouter.get('/nextcloud/calendars', async (_req, res) => {
+  const cfg = nextcloudConfig();
+  if (!cfg) return res.status(400).json({ error: 'Nextcloud ist nicht verbunden' });
+  try {
+    res.json(await listNextcloudCalendars(cfg));
+  } catch (e) {
+    res.status(502).json({ error: (e as Error).message });
+  }
+});
+
+/** `{kind, id, read, write}` → Freigabe; beides `false` nimmt die Freigabe zurück. 400 bei ungültiger Eingabe. */
+nextcloudRouter.put('/nextcloud/access', (req, res) => {
+  const { kind, id, read, write } = req.body ?? {};
+  if (kind !== 'events' && kind !== 'tasks') return res.status(400).json({ error: 'kind muss events oder tasks sein' });
+  if (typeof id !== 'string' || !id || id.length > 500) return res.status(400).json({ error: 'id fehlt' });
+  if (typeof read !== 'boolean' || typeof write !== 'boolean') return res.status(400).json({ error: 'read und write müssen true oder false sein' });
+  if (!nextcloudConfig()) return res.status(400).json({ error: 'Nextcloud ist nicht verbunden' });
+  try {
+    setCalendarAccess(kind, id, { read, write });
+    res.json({ kind, id, read, write });
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
   }
 });
 

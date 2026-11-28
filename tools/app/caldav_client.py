@@ -8,6 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import unquote, urlparse
 from zoneinfo import ZoneInfo
 
 import caldav
@@ -24,7 +25,7 @@ def dav_url(url: str) -> str:
     return base if base.endswith("remote.php/dav") else f"{base}/remote.php/dav"
 
 
-def _client(cfg: dict[str, str]) -> caldav.DAVClient:
+def _client(cfg: dict[str, Any]) -> caldav.DAVClient:
     return caldav.DAVClient(
         url=dav_url(cfg["url"]),
         username=cfg["username"],
@@ -43,16 +44,58 @@ def parse_time(value: str, tz: str) -> datetime:
     return dt
 
 
-def _calendars(client: caldav.DAVClient, component: str) -> list[Any]:
+def _components(cal: Any) -> list[str]:
+    try:
+        return [str(c).upper() for c in cal.get_supported_components()]
+    except Exception:  # Server ohne Angabe: Kalender trotzdem nehmen
+        return []
+
+
+def cal_id(cal: Any) -> str:
+    """Stabile Kennung eines Kalenders: sein DAV-Pfad (ohne Server und ohne Schrägstrich am Ende)."""
+    return unquote(urlparse(str(cal.url)).path).rstrip("/")
+
+
+def _allowed(cfg: dict[str, Any], component: str, cid: str, mode: str) -> bool:
+    """Nur was der Nutzer ausdrücklich freigegeben hat (`access` im Auftrag vom Core). Fehlt die Angabe, ist nichts erlaubt."""
+    kind = "events" if component == "VEVENT" else "tasks"
+    perm = ((cfg.get("access") or {}).get(kind) or {}).get(cid) or {}
+    return perm.get(mode) is True
+
+
+def _calendars(client: caldav.DAVClient, component: str, cfg: dict[str, Any], mode: str) -> list[Any]:
+    """Kalender, die `component` unterstützen und für `mode` (`read`/`write`) freigegeben sind."""
     out = []
     for cal in client.principal().calendars():
-        try:
-            comps = [str(c).upper() for c in cal.get_supported_components()]
-        except Exception:  # Server ohne Angabe: Kalender trotzdem nehmen
-            comps = []
-        if not comps or component in comps:
+        comps = _components(cal)
+        if (not comps or component in comps) and _allowed(cfg, component, cal_id(cal), mode):
             out.append(cal)
     return out
+
+
+def _need(cals: list[Any], component: str, mode: str) -> list[Any]:
+    if cals:
+        return cals
+    what = "Kalender" if component == "VEVENT" else "Aufgabenliste"
+    verb = "zum Lesen" if mode == "read" else "zum Schreiben"
+    raise CalDAVError(f"Keine {what} {verb} freigegeben – bitte in den Nextcloud-Einstellungen freigeben.")
+
+
+def list_calendars(cfg: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
+    """Alle Kalender und Aufgabenlisten des Kontos (ohne Rücksicht auf Freigaben), für die Einstellungen."""
+    try:
+        cals = _client(cfg).principal().calendars()
+        out: dict[str, list[dict[str, str]]] = {"events": [], "tasks": []}
+        for cal in cals:
+            comps = _components(cal)
+            row = {"id": cal_id(cal), "name": _cal_name(cal)}
+            if not comps or "VEVENT" in comps:
+                out["events"].append(row)
+            if not comps or "VTODO" in comps:
+                out["tasks"].append(row)
+        return out
+    except Exception as exc:
+        raise CalDAVError(str(exc) or exc.__class__.__name__) from exc
 
 
 def _cal_name(cal: Any) -> str:
@@ -80,7 +123,7 @@ def _text(value: Any) -> str:
     return str(value) if value is not None else ""
 
 
-def verify(cfg: dict[str, str]) -> list[str]:
+def verify(cfg: dict[str, Any]) -> list[str]:
     """Prüft die Zugangsdaten und gibt die Namen der Kalender zurück."""
     try:
         cals = _client(cfg).principal().calendars()
@@ -89,11 +132,11 @@ def verify(cfg: dict[str, str]) -> list[str]:
     return [_cal_name(c) for c in cals]
 
 
-def list_events(cfg: dict[str, str], start: datetime, end: datetime, tz: str) -> list[dict[str, Any]]:
+def list_events(cfg: dict[str, Any], start: datetime, end: datetime, tz: str) -> list[dict[str, Any]]:
     client = _client(cfg)
     out: list[dict[str, Any]] = []
     try:
-        for cal in _calendars(client, "VEVENT"):
+        for cal in _need(_calendars(client, "VEVENT", cfg, "read"), "VEVENT", "read"):
             for ev in cal.search(start=start, end=end, event=True, expand=False):
                 vevent = ev.icalendar_component
                 s_iso, all_day = _iso(vevent.get("dtstart"), tz)
@@ -117,14 +160,11 @@ def list_events(cfg: dict[str, str], start: datetime, end: datetime, tz: str) ->
 
 
 def create_event(
-    cfg: dict[str, str], title: str, start: datetime, end: datetime, all_day: bool, location: str | None
+    cfg: dict[str, Any], title: str, start: datetime, end: datetime, all_day: bool, location: str | None
 ) -> dict[str, str]:
     client = _client(cfg)
     try:
-        cals = _calendars(client, "VEVENT")
-        if not cals:
-            raise CalDAVError("Kein Kalender gefunden, der Termine aufnehmen kann")
-        cal = cals[0]
+        cal = _need(_calendars(client, "VEVENT", cfg, "write"), "VEVENT", "write")[0]
         ev = Event()
         ev.add("uid", str(uuid.uuid4()))
         ev.add("dtstamp", datetime.now(timezone.utc))
@@ -167,11 +207,11 @@ def _task_row(todo: Any, cal_name: str, tz: str) -> dict[str, Any]:
     }
 
 
-def list_tasks(cfg: dict[str, str], include_done: bool, tz: str) -> list[dict[str, Any]]:
+def list_tasks(cfg: dict[str, Any], include_done: bool, tz: str) -> list[dict[str, Any]]:
     client = _client(cfg)
     out: list[dict[str, Any]] = []
     try:
-        for cal in _calendars(client, "VTODO"):
+        for cal in _need(_calendars(client, "VTODO", cfg, "read"), "VTODO", "read"):
             name = _cal_name(cal)
             for todo in cal.todos(include_completed=include_done):
                 row = _task_row(todo, name, tz)
@@ -182,13 +222,10 @@ def list_tasks(cfg: dict[str, str], include_done: bool, tz: str) -> list[dict[st
     return sorted(out, key=lambda t: (t["due"] is None, t["due"] or ""))
 
 
-def create_task(cfg: dict[str, str], title: str, due: datetime | None, tz: str) -> dict[str, str]:
+def create_task(cfg: dict[str, Any], title: str, due: datetime | None, tz: str) -> dict[str, str]:
     client = _client(cfg)
     try:
-        cals = _calendars(client, "VTODO")
-        if not cals:
-            raise CalDAVError("Kein Kalender gefunden, der Aufgaben aufnehmen kann")
-        cal = cals[0]
+        cal = _need(_calendars(client, "VTODO", cfg, "write"), "VTODO", "write")[0]
         todo = Todo()
         todo.add("uid", str(uuid.uuid4()))
         todo.add("dtstamp", datetime.now(timezone.utc))
@@ -204,10 +241,10 @@ def create_task(cfg: dict[str, str], title: str, due: datetime | None, tz: str) 
         raise CalDAVError(str(exc) or exc.__class__.__name__) from exc
 
 
-def complete_task(cfg: dict[str, str], uid: str, tz: str) -> dict[str, Any]:
+def complete_task(cfg: dict[str, Any], uid: str, tz: str) -> dict[str, Any]:
     client = _client(cfg)
     try:
-        for cal in _calendars(client, "VTODO"):
+        for cal in _need(_calendars(client, "VTODO", cfg, "write"), "VTODO", "write"):
             for todo in cal.todos(include_completed=False):
                 if _text(todo.icalendar_component.get("uid")) == uid:
                     todo.complete()

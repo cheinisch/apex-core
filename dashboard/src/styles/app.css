@@ -12,6 +12,7 @@
   --mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+:root { color-scheme: dark; }
 html, body, #root { height: 100%; }
 body {
   background: var(--bg); color: var(--text); overflow: hidden;
@@ -292,8 +293,23 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .field { margin-top: 28px; }
 .field:first-child { margin-top: 0; }
 .field-row { display: flex; gap: 10px; margin-top: 8px; }
-.field-row input { flex: 1; background: rgba(79, 214, 255, 0.05); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; color: var(--text); font: inherit; font-size: 13px; }
+.field-row input { flex: 1; background: #07101a; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; color: var(--text); font: inherit; font-size: 13px; color-scheme: dark; }
 .field-row input:focus { outline: none; border-color: var(--cyan); }
+.field input:not([type='checkbox']), .field select {
+  width: 100%; background: #07101a; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px;
+  color: var(--text); font: inherit; font-size: 13px; color-scheme: dark;
+}
+.field .field-row input { width: auto; }
+.field input:not([type='checkbox']):focus, .field select:focus { outline: none; border-color: var(--cyan); }
+.field input::placeholder { color: var(--muted); }
+/* Browser-Autofill färbt Felder sonst weiß bzw. hellblau */
+.field input:-webkit-autofill, .field input:-webkit-autofill:hover, .field input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text); caret-color: var(--text);
+  -webkit-box-shadow: 0 0 0 1000px #07101a inset; box-shadow: 0 0 0 1000px #07101a inset;
+  transition: background-color 9999s ease-out 0s;
+}
+.field label.label { display: block; margin-top: 18px; margin-bottom: 6px; }
+.field label.label:first-child { margin-top: 0; }
 .field textarea {
   width: 100%; margin-top: 8px; background: rgba(79, 214, 255, 0.05); border: 1px solid var(--line); border-radius: 6px;
   padding: 10px 12px; color: var(--text); font: inherit; font-size: 13px; resize: vertical;
@@ -587,3 +603,18 @@ button.check { padding: 0; background: none; cursor: pointer; }
   .info-list li { flex-direction: column; gap: 2px; }
   .info-list .val { text-align: left; max-width: none; }
 }
+
+/* Nextcloud: Kalender und Aufgabenlisten mit Freigabe */
+.nc-lists { margin-top: 28px; }
+.nc-list { margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; background: #07101a; }
+.nc-row { display: flex; align-items: center; gap: 16px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.nc-row:first-child { border-top: none; }
+.nc-row .nc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+.nc-check.on { color: var(--cyan-soft); }
+.nc-check input { appearance: none; width: 15px; height: 15px; margin: 0; border: 1px solid rgba(79, 214, 255, 0.4); border-radius: 4px; background: #07101a; cursor: pointer; display: grid; place-content: center; }
+.nc-check input::after { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--cyan); transform: scale(0); transition: transform 0.1s; }
+.nc-check input:checked { border-color: var(--cyan); }
+.nc-check input:checked::after { transform: scale(1); }
+.nc-check input:disabled { opacity: 0.5; cursor: default; }
+.nc-empty { padding: 10px 12px; font-size: 12px; color: var(--muted); }

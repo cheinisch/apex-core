@@ -116,6 +116,19 @@ export interface NextcloudStatus {
   username: string;
 }
 
+/** Ein Kalender bzw. eine Aufgabenliste in Nextcloud mit der Freigabe für Apex (lesen/schreiben). */
+export interface NextcloudCalendar {
+  id: string;
+  name: string;
+  read: boolean;
+  write: boolean;
+}
+
+export interface NextcloudCalendars {
+  events: NextcloudCalendar[];
+  tasks: NextcloudCalendar[];
+}
+
 export interface Memory {
   id: string;
   title: string;

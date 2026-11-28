@@ -47,7 +47,7 @@ PROFILE_CHARS = 3000
 class Sources:
     """Zugangsdaten für Datenquellen; `None` heißt „nicht verbunden“."""
 
-    nextcloud: dict[str, str] | None = None
+    nextcloud: dict[str, Any] | None = None
     mail: dict[str, Any] | None = None
     projects: list[dict[str, Any]] | None = None  # Momentaufnahme der Projekte vom Core
 
@@ -93,7 +93,7 @@ def _specialist(agent_id: str, ctx: Context) -> Callable[[str], Awaitable[str]]:
     return run
 
 
-def _calendar(cfg: dict[str, str], tz_name: str) -> Callable[[str], Awaitable[str]]:
+def _calendar(cfg: dict[str, Any], tz_name: str) -> Callable[[str], Awaitable[str]]:
     async def run(_task: str) -> str:
         tz = _zone(tz_name)
         start = datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0)
