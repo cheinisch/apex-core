@@ -136,3 +136,20 @@ export async function verifyNextcloud(cfg: { url: string; username: string; pass
   const r = await callTools<{ calendars: string[] }>('/caldav/verify', { url: cfg.url, username: cfg.username, password: cfg.password });
   return r.calendars;
 }
+
+/** Termin aus den freigegebenen Kalendern (Zeiten als ISO-Text mit Versatz in der Zeitzone des Nutzers). */
+export interface AgendaEvent {
+  uid: string;
+  title: string;
+  start: string;
+  end: string | null;
+  allDay: boolean;
+  location: string | null;
+  calendar: string;
+}
+
+/** Termine im Zeitraum aus allen zum Lesen freigegebenen Kalendern. `start`/`end` ohne Versatz gelten in `tz`. */
+export async function listNextcloudEvents(cfg: NextcloudConfig, start: string, end: string, tz: string): Promise<AgendaEvent[]> {
+  const r = await callTools<{ events: AgendaEvent[] }>('/caldav/events', { cfg, tz, start, end });
+  return r.events;
+}

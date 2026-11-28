@@ -3,7 +3,7 @@ import { Chat } from '../components/Chat';
 import { Agenda } from '../components/Agenda';
 import { Clock } from '../components/Clock';
 import { SystemStrip } from '../components/SystemStrip';
-import type { Agent, CoreState, SystemInfo, Task, Warnings, Weather } from '../lib/types';
+import type { Agent, AgendaEvent, CoreState, SystemInfo, Task, Warnings, Weather } from '../lib/types';
 
 const LABEL: Record<CoreState, string> = {
   standby: 'STANDBY', listening: 'ZUHÖREN', thinking: 'DENKT NACH', acting: 'HANDELT',
@@ -14,13 +14,15 @@ interface Props {
   setState: (s: CoreState) => void;
   agents: Agent[] | null;
   tasks: Task[] | null;
+  events: AgendaEvent[] | null;
+  onAgendaChanged: () => void;
   system: SystemInfo | null;
   weather: Weather | null;
   warnings: Warnings | null;
   onOpenSettings: () => void;
 }
 
-export function Overview({ state, setState, agents, tasks, system, weather, warnings, onOpenSettings }: Props) {
+export function Overview({ state, setState, agents, tasks, events, onAgendaChanged, system, weather, warnings, onOpenSettings }: Props) {
   return (
     <div className="overview">
       <div className="tl"><Clock weather={weather} warnings={warnings} /></div>
@@ -32,7 +34,7 @@ export function Overview({ state, setState, agents, tasks, system, weather, warn
         </div>
       </div>
       <Chat onState={setState} onOpenSettings={onOpenSettings} />
-      <Agenda tasks={tasks} />
+      <Agenda tasks={tasks} events={events} onChanged={onAgendaChanged} />
     </div>
   );
 }

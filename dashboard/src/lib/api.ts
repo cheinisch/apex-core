@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList } from './types';
+import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -125,6 +125,8 @@ export const api = {
   telegramTest: () => coreJson<{ ok: boolean }>('/telegram/test', { method: 'POST' }),
   telegramDisconnect: () => coreJson<unknown>('/telegram', { method: 'DELETE' }),
   tasks: () => get<Task[]>('/tasks', () => mock.tasks),
+  /** Heutige Nextcloud-Termine; ohne Verbindung, Freigabe oder Core einfach leer. */
+  agenda: () => get<AgendaData>('/agenda', () => ({ configured: false, events: [] })),
   activity: () => get<ActivityEvent[]>('/activity', () => mock.activity),
   system: () => get<SystemInfo>('/system', mock.system),
   weather: (lat: number, lon: number) => get<Weather>(`/weather?lat=${lat}&lon=${lon}`, () => mock.weather),

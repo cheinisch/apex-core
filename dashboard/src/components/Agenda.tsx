@@ -1,22 +1,111 @@
-import type { Task } from '../lib/types';
+import { useState } from 'react';
+import type { AgendaEvent, Task } from '../lib/types';
+import { api } from '../lib/api';
 import { formatDue } from '../lib/dueFormat';
 
-export function Agenda({ tasks }: { tasks: Task[] | null }) {
-  const open = tasks?.filter((t) => !t.done) ?? [];
+interface Row {
+  key: string;
+  at: number | null;
+  time: string;
+  title: string;
+  sub?: string;
+}
+
+function eventTime(e: AgendaEvent): string {
+  if (e.allDay) return 'ganztägig';
+  return new Date(e.start).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** „18:00 Einkaufen“ → heute 18:00; ohne Uhrzeit bleibt die Aufgabe ohne Termin. */
+export function parseQuickTask(text: string, now: Date = new Date()): { title: string; due: string | null } | null {
+  const raw = text.trim();
+  if (!raw) return null;
+  const m = /^(\d{1,2})[:.](\d{2})\s+(.+)$/.exec(raw);
+  if (m) {
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (h < 24 && min < 60) {
+      const d = new Date(now);
+      d.setHours(h, min, 0, 0);
+      return { title: m[3].trim(), due: d.toISOString() };
+    }
+  }
+  return { title: raw, due: null };
+}
+
+interface Props {
+  tasks: Task[] | null;
+  events: AgendaEvent[] | null;
+  onChanged: () => void;
+}
+
+/** Agenda · Heute: Nextcloud-Termine (noch nicht vorbei) und offene Planer-Aufgaben (heute fällig, überfällig oder ohne Termin). */
+export function Agenda({ tasks, events, onChanged }: Props) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const now = new Date();
+  const endOfDay = new Date(now);
+  endOfDay.setHours(23, 59, 59, 999);
+
+  const rows: Row[] = [];
+  for (const e of events ?? []) {
+    const end = new Date(e.end ?? e.start).getTime();
+    if (!e.allDay && end < now.getTime()) continue;
+    rows.push({ key: `e:${e.uid}:${e.start}`, at: e.allDay ? 0 : new Date(e.start).getTime(), time: eventTime(e), title: e.title, sub: e.location ?? undefined });
+  }
+  for (const t of tasks ?? []) {
+    if (t.done) continue;
+    const at = t.due ? new Date(t.due).getTime() : null;
+    if (at !== null && at > endOfDay.getTime()) continue;
+    rows.push({ key: `t:${t.id}`, at, time: formatDue(t.due) ?? '—', title: t.title });
+  }
+  rows.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
+
+  async function add() {
+    const parsed = parseQuickTask(text);
+    if (!parsed || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.createTask(parsed);
+      setText('');
+      onChanged();
+    } catch {
+      setError('Speichern fehlgeschlagen.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="br">
       <div className="ahead">
         <span className="label">Agenda · Heute</span>
-        <span className="label">{open.length} offen</span>
+        <span className="label">{rows.length} offen</span>
       </div>
-      {open.length === 0 && <div className="item">Heute ist nichts offen</div>}
-      {open.map((t) => (
-        <div className="item" key={t.id}>
-          <span className="time">{formatDue(t.due) ?? '—'}</span>
-          <div>{t.title}</div>
+      {rows.length === 0 && <div className="item">Heute ist nichts offen</div>}
+      {rows.map((r) => (
+        <div className="item" key={r.key}>
+          <span className="time">{r.time}</span>
+          <div>
+            {r.title}
+            {r.sub && <div className="sub">{r.sub}</div>}
+          </div>
         </div>
       ))}
-      <div className="add"><span>Neue Aufgabe, z. B. 18:00 Einkaufen</span><span>+</span></div>
+      <form className="add" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Neue Aufgabe, z. B. 18:00 Einkaufen"
+          maxLength={200}
+          aria-label="Neue Aufgabe"
+        />
+        <button type="submit" disabled={busy || !text.trim()} aria-label="Aufgabe anlegen">+</button>
+      </form>
+      {error && <div className="sub">{error}</div>}
     </div>
   );
 }

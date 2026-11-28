@@ -129,6 +129,22 @@ export interface NextcloudCalendars {
   tasks: NextcloudCalendar[];
 }
 
+/** Heutiger Termin aus Nextcloud (`GET /agenda`); Zeiten als ISO-Text. Vertrag wie core/src/nextcloud.ts. */
+export interface AgendaEvent {
+  uid: string;
+  title: string;
+  start: string;
+  end: string | null;
+  allDay: boolean;
+  location: string | null;
+  calendar: string;
+}
+
+export interface AgendaData {
+  configured: boolean;
+  events: AgendaEvent[];
+}
+
 export interface Memory {
   id: string;
   title: string;
