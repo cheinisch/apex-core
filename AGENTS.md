@@ -11,7 +11,7 @@ Anleitung für KI-Agenten (Claude Code, Codex, Copilot u. a.), die in diesem Rep
 
 ```
 dashboard/            React + Vite + TypeScript Web-Oberfläche
-  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …)
+  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus offene Planer-Aufgaben (fällig heute, überfällig oder ohne Termin), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an
   src/views/          jede Route ihre eigene Datei (Overview, Chat, Agents, Tasks, Memory, System, Settings)
   src/lib/api.ts      einzige Stelle für Aufrufe an den Core (/api/*), mit Demo-Fallback
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
@@ -34,6 +34,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/memory/search.ts `searchMemories(query, all, limit, allow?)`: gleicht die Indizes ab, fragt die aktiven Backends und mischt sie per RRF
   src/traceStore.ts   Spuren der Agentenläufe in der Tabelle `traces` (die letzten 2 000); geschrieben von `beginRun()` in `agentStatus.ts`
   src/routes/activity.ts Route `GET /activity` („Was geschah“ im Dashboard)
+  src/routes/agenda.ts Route `GET /agenda` (heutige Termine für die Agenda-Kachel, über `tools/` `/caldav/events`)
   src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Prüfung der Zugangsdaten über `tools/` (`/caldav/verify`)
   src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
@@ -199,6 +200,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/telegram`                      | `{token, chatId}` → `TelegramStatus`; prüft den Token bei Telegram (`getMe`), 400 bei ungültiger Eingabe, 502 wenn Telegram scheitert |
 | POST    | `/telegram/test`                 | Testnachricht an den gespeicherten Chat → `{ok}`; 400/502 wie oben |
 | DELETE  | `/telegram`                      | `204`; entfernt Token und Chat-ID |
+| GET     | `/agenda`                        | `{configured, events}`: heutige Termine (`AgendaEvent`: `uid`, `title`, `start`, `end`, `allDay`, `location`, `calendar`) aus den zum Lesen freigegebenen Nextcloud-Kalendern; ohne Verbindung `configured: false` und leer; 502, wenn Nextcloud scheitert oder kein Kalender freigegeben ist |
 | GET     | `/tasks`                         | `Task[]`; offene zuerst, dann nach Fälligkeit |
 | POST    | `/tasks`                         | `{title, due?, flow?}` (`due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
 | PATCH   | `/tasks/:id`                     | `{title?, due?, done?, flow?}` → `Task`, 404 wenn unbekannt, 400 bei ungültigem Ablauf |
