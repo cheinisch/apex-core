@@ -4,6 +4,8 @@ import type { Agent, SystemInfo } from '../lib/types';
 /** Höchstens so viele laufende Agenten stehen einzeln im Panel, der Rest als „+N weitere“. */
 const MAX_RUNNING = 4;
 const MAX_FAILED = 2;
+/** Automatische Hintergrundläufe (das Gedächtnis prüft nach jeder Chat-Antwort): nicht als „aktiv“ anzeigen, Fehler schon. */
+const BACKGROUND = new Set(['memory']);
 
 /** Laufzeit als m:ss; ohne Startzeit (älterer Core, Demo) nichts. */
 function elapsed(startedAt: string | undefined, now: number): string {
@@ -32,7 +34,7 @@ function useNow(active: boolean): number {
 }
 
 export function SystemStrip({ system, agents }: { system: SystemInfo | null; agents: Agent[] | null }) {
-  const running = agents?.filter((a) => a.status === 'running') ?? [];
+  const running = agents?.filter((a) => a.status === 'running' && !BACKGROUND.has(a.id)) ?? [];
   const failed = agents?.filter((a) => a.status === 'error' && a.lastRun) ?? [];
   const now = useNow(running.length > 0 || failed.length > 0);
   const dot = failed.length ? 'err' : running.length ? 'think pulse' : '';
