@@ -99,6 +99,7 @@ function chatRules(toolsOn: boolean): string {
       ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Auf Begrüßungen und allgemeine Fragen antwortest du direkt, ohne Werkzeug; nur wenn der Nutzer ausdrücklich einen Gruß oder eine Verabschiedung verlangt, nutze get_salutation. ' +
         'Beginne die Antwort direkt mit dem Ergebnis, ohne Hinweis darauf, dass du ein Werkzeug aufgerufen hast. ' +
         'Fragt der Nutzer nach einem Tagesüberblick oder Morning Briefing (mehrere Quellen auf einmal), nutze ask_supervisor, nicht mehrere Fachagenten nacheinander. ' +
+        'Fragen nach Terminen, Kalender, Aufgaben oder Notizen des Nutzers beantwortest du ausschließlich mit ask_calendar_agent, nie aus dem Wissen über den Nutzer oder aus dem Gedächtnis; das gilt auch für „nächste Woche“, „heute“ oder „morgen“. ' +
         'Bei Warnungen zuerst die DWD-Wetterwarnungen, danach die Bevölkerungsschutz-Warnungen (bund) nennen; ist ein Teil leer, das ausdrücklich schreiben.'
       : '',
   ].filter(Boolean).join(' ');
