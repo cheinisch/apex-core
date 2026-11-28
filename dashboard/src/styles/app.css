@@ -465,6 +465,39 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .weather-day-temps { text-align: right; }
 .weather-day-rain { font-size: 12px; color: #4fd6ff; opacity: 0.9; }
 
+/* Aktienkarte im Chat */
+.stock-card { margin: 10px 0; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); max-width: 520px; }
+.stock-head { display: flex; align-items: baseline; gap: 10px; }
+.stock-symbol { font-family: var(--mono, monospace); font-size: 12px; color: #c4f2ff; }
+.stock-name { font-size: 13px; }
+.stock-exch { margin-left: auto; font-family: var(--mono, monospace); font-size: 10px; opacity: 0.6; }
+.stock-price { display: flex; align-items: baseline; gap: 14px; margin: 8px 0 4px; }
+.stock-now { font-size: 32px; font-weight: 500; line-height: 1.1; }
+.stock-delta { font-family: var(--mono, monospace); font-size: 13px; }
+.stock-card .up { color: #3ef0a0; }
+.stock-card .down { color: #ff8da3; }
+.stock-tabs { display: flex; gap: 6px; margin: 10px 0 4px; }
+.stock-tabs button { padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; background: none; color: inherit; opacity: 0.6; font-family: var(--mono, monospace); font-size: 11px; cursor: pointer; }
+.stock-tabs button.on { border-color: rgba(79,214,255,0.4); background: rgba(79,214,255,0.08); color: #c4f2ff; opacity: 1; }
+.stock-chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.stock-grid { stroke: rgba(255,255,255,0.07); }
+.stock-grid.zero { stroke: rgba(255,255,255,0.16); }
+.stock-axis, .stock-end, .stock-tip { font-family: var(--mono, monospace); font-size: 10px; }
+.stock-axis { fill: currentColor; opacity: 0.6; }
+.stock-tip { fill: #c4f2ff; }
+.stock-cursor { stroke: #c4f2ff; stroke-opacity: 0.5; }
+.stock-dates { display: flex; justify-content: space-between; margin-top: 2px; font-family: var(--mono, monospace); font-size: 10px; opacity: 0.6; }
+.stock-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); }
+.stock-stats div { display: flex; flex-direction: column; gap: 2px; }
+.stock-stats span:first-child { font-size: 10px; opacity: 0.6; }
+.stock-stats span:last-child { font-family: var(--mono, monospace); font-size: 12px; }
+.stock-table { display: grid; grid-template-columns: 56px minmax(0, 1fr) 70px 70px; gap: 6px 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 12px; }
+.stock-table > span { font-size: 10px; opacity: 0.6; }
+.stock-table > span:nth-child(n+3) { text-align: right; }
+.stock-row { display: contents; }
+.stock-row > span:nth-child(n+3) { text-align: right; font-family: var(--mono, monospace); }
+.stock-source { margin-top: 10px; font-family: var(--mono, monospace); font-size: 10px; opacity: 0.6; }
+
 /* Projektliste: Fortschrittsbalken */
 .progress { display: block; height: 3px; margin-top: 6px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
 .progress > span { display: block; height: 100%; background: #4fd6ff; }

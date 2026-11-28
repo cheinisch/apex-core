@@ -15,7 +15,7 @@ from .astronomy import fetch_sky
 from .aurora import fetch_aurora
 from .launches import fetch_launches
 from .news import fetch_news
-from .stocks import StockNotFound, fetch_quote
+from .stocks import StockNotFound, build_card_item, fetch_history, fetch_quote
 from .warnings import fetch_warnings
 from .weather import fetch_forecast
 
@@ -165,7 +165,7 @@ async def _locate(args: dict, ctx: Context) -> tuple[str, float, float] | str:
     return geo["displayName"], geo["lat"], geo["lon"]
 
 
-def _executor(ctx: Context):
+def _executor(ctx: Context, cards: list[dict]):
     async def execute(name: str, args: dict) -> str:
         if name == "geocode_address":
             query = str(args.get("query") or "").strip()
@@ -195,7 +195,16 @@ def _executor(ctx: Context):
             if not symbol:
                 return dumps({"error": "kein Symbol angegeben"})
             try:
-                return dumps(await fetch_quote(symbol))
+                quote = await fetch_quote(symbol)
+                # Verlauf für die Karte im Chat: best effort, ein Fehler ändert die Antwort des Agenten nicht.
+                try:
+                    history = await fetch_history(quote.get("symbol") or symbol)
+                    item = build_card_item(quote, history) if history else None
+                    if item and not any(c["symbol"] == item["symbol"] for c in cards) and len(cards) < 3:
+                        cards.append(item)
+                except Exception:
+                    pass
+                return dumps(quote)
             except StockNotFound:
                 return dumps({"error": f"Kein Kurs für {symbol} gefunden"})
             except ValueError as exc:
@@ -231,12 +240,16 @@ def _executor(ctx: Context):
 
 async def run_specialist(agent_id: str, query: str, ctx: Context) -> dict:
     system, tool_names = _specs(ctx)[agent_id]
-    return await run_agent(
+    cards: list[dict] = []
+    out = await run_agent(
         system=system,
         query=query,
         tools=[TOOLS[n] for n in tool_names],
-        execute=_executor(ctx),
+        execute=_executor(ctx, cards),
         ollama_url=ctx.ollama_url,
         model=ctx.model,
         timezone=ctx.timezone,
     )
+    if cards:
+        out["cards"] = cards  # Aktienkarten; der Core hängt sie als Codeblock `stock` an die Chat-Antwort
+    return out

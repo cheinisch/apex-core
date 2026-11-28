@@ -12,7 +12,7 @@ import {
   type ToolCall,
 } from '../ollama.js';
 import { runTool, TOOLS, weatherTool, writeCode } from '../tools.js';
-import type { Memory, WeatherCardData } from '../types.js';
+import type { Memory, StockCardItem, WeatherCardData } from '../types.js';
 import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
 import { beginRun } from '../agentStatus.js';
 import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
@@ -69,6 +69,13 @@ const setPhase = (job: Job, phase: Phase) => {
 function notice(job: Job, message: string) {
   job.text += `${job.text ? '\n\n' : ''}ℹ ${message}`;
   emit(job, { type: 'notice', message });
+}
+
+/** Aktienkarte als Codeblock `stock` mit JSON (höchstens 3 Aktien, jede nur einmal). */
+function stockBlock(items: StockCardItem[]): string {
+  const seen = new Set<string>();
+  const unique = items.filter((i) => !seen.has(i.symbol) && seen.add(i.symbol)).slice(0, 3);
+  return '```stock\n' + JSON.stringify({ items: unique }).replace(/`/g, '') + '\n```';
 }
 
 /** Wetterkarte als Codeblock `weather` mit JSON; das Dashboard rendert ihn als Karte. */
@@ -164,6 +171,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   let error: string | undefined;
   const sources: { title: string; url: string }[] = [];
   const codeAnswers: string[] = []; // Code aus dem Programmier-Agenten, wird direkt an die Antwort gehängt
+  const stockItems: StockCardItem[] = []; // Aktienkarten, als Codeblock `stock` an die Antwort gehängt
   const weatherCards: WeatherCardData[] = []; // Wetterkarten, als Codeblock `weather` an die Antwort gehängt
 
   try {
@@ -247,7 +255,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
           if (r.card) weatherCards.push(r.card);
         } else {
           content =
-            (await runSpecialistTool(call.function.name, call.function.arguments)) ??
+            (await runSpecialistTool(call.function.name, call.function.arguments, stockItems)) ??
             (await runSupervisorTool(call.function.name, call.function.arguments)) ??
             (await runOpsTool(call.function.name, call.function.arguments)) ??
             (await runPriceTool(call.function.name, call.function.arguments)) ??
@@ -275,6 +283,12 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
     if (resolved) {
       for (const card of weatherCards) {
         const part = `\n\n${weatherBlock(card)}`;
+        full += part;
+        job.text += part;
+        emit(job, { type: 'token', text: part });
+      }
+      if (stockItems.length) {
+        const part = `\n\n${stockBlock(stockItems)}`;
         full += part;
         job.text += part;
         emit(job, { type: 'token', text: part });

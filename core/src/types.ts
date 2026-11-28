@@ -76,6 +76,30 @@ export interface WeatherCardData {
   days: { date: string; minC: number; maxC: number; summary: string; precipMm: number }[];
 }
 
+/** Aktienkarte im Chat: steht als Codeblock `stock` mit JSON in der Antwort (siehe routes/chat.ts). 1 bis 3 Aktien; ab 2 als Vergleich. */
+export interface StockCardItem {
+  symbol: string;
+  name: string | null;
+  exchange: string | null;
+  currency: string;
+  price: number;
+  change: number;
+  changePct: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
+  source: string | null;
+  /** ISO-Zeitpunkt oder Datum des Kurses, falls bekannt. */
+  asOf: string | null;
+  /** Tagesschlusskurse, älteste zuerst: [Datum `YYYY-MM-DD`, Kurs]. */
+  points: [string, number][];
+}
+
+export interface StockCardData {
+  items: StockCardItem[];
+}
+
 export interface MailStatus {
   configured: boolean;
   /** true, wenn APEX_SECRET_KEY im Core fehlt (dann wird nichts gespeichert). */

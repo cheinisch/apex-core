@@ -338,6 +338,28 @@ export interface WeatherCardData {
   days: { date: string; minC: number; maxC: number; summary: string; precipMm: number }[];
 }
 
+/** Aktienkarte im Chat (Codeblock `stock`, Vertrag wie core/src/types.ts). */
+export interface StockCardItem {
+  symbol: string;
+  name: string | null;
+  exchange: string | null;
+  currency: string;
+  price: number;
+  change: number;
+  changePct: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
+  source: string | null;
+  asOf: string | null;
+  points: [string, number][];
+}
+
+export interface StockCardData {
+  items: StockCardItem[];
+}
+
 export type ProjectStatus = 'aktiv' | 'pausiert' | 'abgeschlossen';
 
 /** Projekt (Vertrag wie core/src/projectStore.ts). Beschreibung und Aufgaben stehen nur im Detail. */

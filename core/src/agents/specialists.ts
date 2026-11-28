@@ -4,6 +4,7 @@ import { agentModel, beginRun, type AgentId } from '../agentStatus.js';
 import { readSettings } from '../settingsStore.js';
 import { nextcloudConfig } from '../nextcloud.js';
 import { appTimezone } from '../timezone.js';
+import type { StockCardItem } from '../types.js';
 
 /**
  * Fachagenten. Wetter (inklusive Himmel: Nordlicht, Astronomie, Raketenstarts), Warnungen, Aktien, Nachrichten und
@@ -35,6 +36,8 @@ const DESCRIPTIONS: Record<SpecialistId, string> = {
 export interface SpecialistResult {
   answer: string;
   model: string;
+  /** Aktienkarten des Aktien-Agenten; gehen nicht ans Modell, sondern als Codeblock in die Chat-Antwort. */
+  cards?: StockCardItem[];
 }
 
 export const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -135,13 +138,19 @@ export const SPECIALIST_TOOLS: ToolDef[] = SPECIALIST_IDS.map((id) => ({
 }));
 
 /** Führt einen `ask_<id>_agent`-Aufruf aus. Gibt `undefined` zurück, wenn es kein Fachagent-Werkzeug ist. */
-export async function runSpecialistTool(name: string, args: Record<string, unknown>): Promise<string | undefined> {
+export async function runSpecialistTool(
+  name: string,
+  args: Record<string, unknown>,
+  cards?: StockCardItem[],
+): Promise<string | undefined> {
   const id = SPECIALIST_IDS.find((k) => name === `ask_${k}_agent`);
   if (!id) return undefined;
   const question = String(args.question ?? '').trim();
   if (!question) return JSON.stringify({ error: 'keine Frage angegeben' });
   try {
-    return JSON.stringify(await runSpecialistAgent(id, question));
+    const { cards: found, ...result } = await runSpecialistAgent(id, question);
+    if (cards && Array.isArray(found)) cards.push(...found);
+    return JSON.stringify(result);
   } catch (e) {
     return JSON.stringify({ error: (e as Error).message });
   }
