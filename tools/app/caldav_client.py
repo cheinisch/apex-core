@@ -1,7 +1,7 @@
 """Nextcloud über CalDAV: Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen und erledigen.
 
 Der Core reicht die Zugangsdaten und die Zeitzone pro Anfrage durch; hier wird nichts gespeichert.
-Wiederkehrende Termine erscheinen mit jedem Vorkommen im abgefragten Zeitraum. Zeiten werden in UTC geschrieben."""
+Wiederkehrende Termine erscheinen mit jedem Vorkommen im abgefragten Zeitraum. Zeiten werden in UTC geschrieben und in der Zeitzone des Nutzers ausgegeben."""
 
 from __future__ import annotations
 
@@ -106,17 +106,41 @@ def _cal_name(cal: Any) -> str:
 
 
 def _iso(value: Any, tz: str) -> tuple[str | None, bool]:
-    """Datum oder Zeit aus iCalendar als ISO-Text; liefert zusätzlich, ob es ein ganzer Tag ist."""
+    """Datum oder Zeit aus iCalendar als ISO-Text in der Zeitzone `tz`; liefert zusätzlich, ob es ein ganzer Tag ist."""
     if value is None:
         return None, False
     dt = value.dt if hasattr(value, "dt") else value
     if isinstance(dt, datetime):
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=ZoneInfo(tz))
-        return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), False
+        # Ortszeit mit Versatz (z. B. 2026-12-05T15:00:00+01:00), nicht UTC: Modelle rechnen sonst oft falsch oder gar nicht um
+        return dt.astimezone(ZoneInfo(tz)).isoformat(), False
     if isinstance(dt, date):
         return datetime(dt.year, dt.month, dt.day, tzinfo=ZoneInfo(tz)).isoformat(), True
     return None, False
+
+
+_WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+def _local(iso: str | None, tz: str) -> datetime | None:
+    if not iso:
+        return None
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(ZoneInfo(tz))
+
+
+def when_text(start: str | None, end: str | None, all_day: bool, tz: str) -> str:
+    """Fertiger deutscher Text („Samstag, 05.12.2026, 15:00–16:00 Uhr“): Wochentag, Datum und Uhrzeit rechnet der Code, nicht das Modell."""
+    s = _local(start, tz)
+    if s is None:
+        return ""
+    day = f"{_WEEKDAYS[s.weekday()]}, {s:%d.%m.%Y}"
+    if all_day:
+        return f"{day} (ganztägig)"
+    e = _local(end, tz)
+    if e is not None and e.date() == s.date():
+        return f"{day}, {s:%H:%M}–{e:%H:%M} Uhr"
+    return f"{day}, {s:%H:%M} Uhr"
 
 
 def _text(value: Any) -> str:
@@ -151,6 +175,7 @@ def list_events(cfg: dict[str, Any], start: datetime, end: datetime, tz: str) ->
                         "start": s_iso,
                         "end": e_iso,
                         "allDay": all_day,
+                        "when": when_text(s_iso, e_iso, all_day, tz),
                         "location": _text(vevent.get("location")) or None,
                         "calendar": _cal_name(cal),
                     })
@@ -204,6 +229,7 @@ def _task_row(todo: Any, cal_name: str, tz: str) -> dict[str, Any]:
         "uid": _text(vtodo.get("uid")),
         "title": _text(vtodo.get("summary")) or "(ohne Titel)",
         "due": due,
+        "dueText": when_text(due, None, False, tz) if due else None,
         "done": status == "COMPLETED",
         "calendar": cal_name,
     }

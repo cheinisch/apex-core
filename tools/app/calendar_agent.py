@@ -29,6 +29,8 @@ SYSTEM = " ".join(
         "Notizen: Zum Finden search_notes, zum Lesen read_note (die id kommt aus search_notes). Eine neue Notiz legst du mit create_note an;",
         "zu einer bestehenden Notiz kannst du nur Text am Ende anhängen (append_to_note). Du kannst Notizen weder löschen noch umschreiben.",
         "Gib Notizinhalte nur so weit wieder, wie die Frage es braucht.",
+        "Alle Zeiten in den Ergebnissen sind bereits Ortszeit des Nutzers (Zeitzone im Versatz, z. B. +01:00); rechne sie nicht um.",
+        "Bei Terminen übernimmst du das Feld `when` (bei Aufgaben `dueText`) wörtlich: Wochentag, Datum und Uhrzeit nie selbst berechnen, umformen oder ändern.",
         "Antworte auf Deutsch, kurz: Bei Terminen Titel, Datum und Uhrzeit, bei Aufgaben Titel und Fälligkeit, bei Notizen Titel und das Gefragte.",
         "Bei Angelegtem nenne, was genau angelegt wurde.",
     ]
@@ -155,7 +157,7 @@ def _executor(cfg: dict[str, Any], tz_name: str):
             if end <= start:
                 return dumps({"error": "Das Ende liegt vor dem Beginn"})
             created = create_event(cfg, title[:300], start, end, all_day, _s(args.get("location"))[:300] or None)
-            return dumps({"created": True, "title": title, "start": start.astimezone().isoformat(), **created})
+            return dumps({"created": True, "title": title, "start": start.astimezone(ZoneInfo(tz)).isoformat(), **created})
         if name == "list_tasks":
             return dumps({"tasks": list_tasks(cfg, args.get("include_done") is True, tz)})
         if name == "create_task":

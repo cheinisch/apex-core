@@ -5,6 +5,7 @@ spätere ML-lastige Tools (Embeddings etc.) nicht nachträglich umgezogen werden
 
 Wird nur intern vom Apex-Core aufgerufen (kein öffentlicher Zugriff, kein CORS nötig)."""
 
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
@@ -365,7 +366,7 @@ def caldav_event_create(body: EventCreateIn) -> dict:
     if end <= start:
         raise HTTPException(status_code=400, detail="Das Ende liegt vor dem Beginn")
     created = _caldav(create_event, body.cfg.model_dump(), body.title, start, end, body.all_day, body.location)
-    return {"created": True, "title": body.title, "start": start.astimezone().isoformat(), **created}
+    return {"created": True, "title": body.title, "start": start.astimezone(ZoneInfo(tz)).isoformat(), **created}
 
 
 @app.post("/caldav/tasks")
