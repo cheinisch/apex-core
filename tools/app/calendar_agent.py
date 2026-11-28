@@ -22,6 +22,9 @@ SYSTEM = " ".join(
     [
         "Du bist der Agent für Termine, Aufgaben und Notizen von Apex (Nextcloud).",
         "Nutze dafür immer die Werkzeuge, erfinde keine Einträge.",
+        "Bei Terminfragen setzt du from und to immer selbst aus dem heutigen Datum: „heute“ = heute 00:00 bis morgen 00:00; „morgen“ = der Folgetag;",
+        "„diese Woche“ = Montag bis Sonntag der laufenden Woche; „nächste Woche“ = Montag bis Sonntag der Woche danach (to = Montag der Woche darauf, 00:00);",
+        "ohne Zeitangabe 14 Tage ab jetzt. Nenne in der Antwort nur Termine in genau diesem Zeitraum und erwähne die Abfrage-Parameter nicht.",
         "Lege nur an, erledige oder ergänze, was der Nutzer ausdrücklich verlangt. Fehlen Titel oder Zeit, frage nach, statt zu raten.",
         "Notizen: Zum Finden search_notes, zum Lesen read_note (die id kommt aus search_notes). Eine neue Notiz legst du mit create_note an;",
         "zu einer bestehenden Notiz kannst du nur Text am Ende anhängen (append_to_note). Du kannst Notizen weder löschen noch umschreiben.",
@@ -36,7 +39,7 @@ STR = {"type": "string"}
 TOOLS = [
     tool_def(
         "list_events",
-        "Termine aus allen Nextcloud-Kalendern in einem Zeitraum abrufen. Ohne Angaben: die nächsten 14 Tage.",
+        "Termine aus den freigegebenen Nextcloud-Kalendern in einem Zeitraum abrufen (wiederkehrende Termine mit jedem Vorkommen). Zeitraum immer angeben; ohne Angaben: die nächsten 14 Tage.",
         {
             "from": {**STR, "description": "Beginn, ISO-Format, z. B. 2026-11-21T00:00 (Ortszeit laut Einstellung Zeitzone)"},
             "to": {**STR, "description": "Ende, ISO-Format"},

@@ -1,7 +1,7 @@
 """Nextcloud über CalDAV: Termine (VEVENT) und Aufgaben (VTODO) lesen, anlegen und erledigen.
 
 Der Core reicht die Zugangsdaten und die Zeitzone pro Anfrage durch; hier wird nichts gespeichert.
-Wiederkehrende Termine erscheinen mit ihrem ersten Termin. Zeiten werden in UTC geschrieben."""
+Wiederkehrende Termine erscheinen mit jedem Vorkommen im abgefragten Zeitraum. Zeiten werden in UTC geschrieben."""
 
 from __future__ import annotations
 
@@ -137,21 +137,23 @@ def list_events(cfg: dict[str, Any], start: datetime, end: datetime, tz: str) ->
     out: list[dict[str, Any]] = []
     try:
         for cal in _need(_calendars(client, "VEVENT", cfg, "read"), "VEVENT", "read"):
-            for ev in cal.search(start=start, end=end, event=True, expand=False):
-                vevent = ev.icalendar_component
-                s_iso, all_day = _iso(vevent.get("dtstart"), tz)
-                if s_iso is None:
-                    continue
-                e_iso, _ = _iso(vevent.get("dtend"), tz)
-                out.append({
-                    "uid": _text(vevent.get("uid")),
-                    "title": _text(vevent.get("summary")) or "(ohne Titel)",
-                    "start": s_iso,
-                    "end": e_iso,
-                    "allDay": all_day,
-                    "location": _text(vevent.get("location")) or None,
-                    "calendar": _cal_name(cal),
-                })
+            # expand=True: wiederkehrende Termine kommen als einzelne Vorkommen im Zeitraum (mit ihrem echten Datum),
+            # nicht mit dem Datum der ersten Folge
+            for ev in cal.search(start=start, end=end, event=True, expand=True):
+                for vevent in ev.icalendar_instance.walk("VEVENT"):
+                    s_iso, all_day = _iso(vevent.get("dtstart"), tz)
+                    if s_iso is None:
+                        continue
+                    e_iso, _ = _iso(vevent.get("dtend"), tz)
+                    out.append({
+                        "uid": _text(vevent.get("uid")),
+                        "title": _text(vevent.get("summary")) or "(ohne Titel)",
+                        "start": s_iso,
+                        "end": e_iso,
+                        "allDay": all_day,
+                        "location": _text(vevent.get("location")) or None,
+                        "calendar": _cal_name(cal),
+                    })
     except CalDAVError:
         raise
     except Exception as exc:
