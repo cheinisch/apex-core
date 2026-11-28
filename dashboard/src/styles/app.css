@@ -79,12 +79,11 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 @media (prefers-reduced-motion: reduce) { .dot.pulse { animation: none; } }
 /* Laufende Agenten unter der Zeile „Agenten“ im SYSTEM-Panel */
 .chips.live { margin-top: 18px; }
-.chip.sub { font-size: 10px; display: grid; grid-template-columns: auto minmax(0, 190px) minmax(3ch, auto) 6px; gap: 10px; align-items: center; justify-content: end; }
-.chip.sub b { color: var(--text); letter-spacing: 0.04em; }
-.chip.sub .task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip.sub .meta { text-align: right; font-variant-numeric: tabular-nums; min-width: 3ch; }
-.chip.sub .meta { color: var(--cyan-soft); }
-.chip.sub .meta.err { color: #ff8da3; }
+.chip.run { font-size: 10px; display: grid; grid-template-columns: auto minmax(0, 190px) minmax(3ch, auto) 6px; gap: 10px; align-items: center; justify-content: end; }
+.chip.run b { color: var(--text); }
+.chip.run .run-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.chip.run .run-time { text-align: right; font-variant-numeric: tabular-nums; color: var(--cyan-soft); }
+.chip.run .run-time.err { color: #ff8da3; }
 .bars { margin-top: 16px; width: 180px; margin-left: auto; }
 .bar { margin-top: 8px; text-align: left; }
 .bar .l { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted); }

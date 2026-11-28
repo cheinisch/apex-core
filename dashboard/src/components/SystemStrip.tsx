@@ -63,21 +63,21 @@ export function SystemStrip({ system, agents }: { system: SystemInfo | null; age
       {(running.length > 0 || failed.length > 0) && (
         <div className="chips live">
           {running.slice(0, MAX_RUNNING).map((a) => (
-            <div className="chip sub" key={a.id}>
+            <div className="chip run" key={a.id}>
               <b>{a.name}</b>
-              <span className="task">{a.task}</span>
-              <span className="meta">{elapsed(a.startedAt, now)}</span>
+              <span className="run-task">{a.task}</span>
+              <span className="run-time">{elapsed(a.startedAt, now)}</span>
               <span className="dot think pulse" />
             </div>
           ))}
           {running.length > MAX_RUNNING && (
-            <div className="chip sub"><span className="task">+{running.length - MAX_RUNNING} weitere</span></div>
+            <div className="chip run"><span className="run-task">+{running.length - MAX_RUNNING} weitere</span></div>
           )}
           {failed.slice(0, MAX_FAILED).map((a) => (
-            <div className="chip sub" key={a.id} title={a.lastRun?.error}>
+            <div className="chip run" key={a.id} title={a.lastRun?.error}>
               <b>{a.name}</b>
-              <span className="task">{a.lastRun?.error ?? a.lastRun?.task}</span>
-              <span className="meta err">{a.lastRun ? ago(a.lastRun.at, now) : ''}</span>
+              <span className="run-task">{a.lastRun?.error ?? a.lastRun?.task}</span>
+              <span className="run-time err">{a.lastRun ? ago(a.lastRun.at, now) : ''}</span>
               <span className="dot err" />
             </div>
           ))}
