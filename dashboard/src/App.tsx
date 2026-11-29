@@ -13,6 +13,7 @@ import { Login } from './views/Login';
 import { ProfilePage } from './views/Profile';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
+import { usePresence } from './lib/presence';
 import { useSettings } from './lib/settings';
 import type { AuthStatus, CoreState, Warnings, Weather } from './lib/types';
 
@@ -73,6 +74,8 @@ export default function App() {
     addEventListener('apex:auth-required', lost);
     return () => removeEventListener('apex:auth-required', lost);
   }, []);
+
+  usePresence(auth === 'ok', view);
 
   const go = (v: View) => {
     if (location.pathname !== `/${v}`) history.pushState(null, '', `/${v}`);

@@ -21,6 +21,18 @@ export function Notifications() {
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
 
+  // Neue Meldung, während der Tab nicht im Vordergrund ist: zusätzlich als Hinweis des Browsers (wenn erlaubt).
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    if (seen.current && 'Notification' in window && Notification.permission === 'granted' && document.visibilityState === 'hidden') {
+      for (const n of data.items) if (!n.read && !seen.current.has(n.id)) new Notification(n.title, { body: n.text, tag: n.id });
+    }
+    seen.current = new Set(data.items.map((n) => n.id));
+  }, [data]);
+  const canAsk = 'Notification' in window && Notification.permission === 'default';
+  const allow = () => void Notification.requestPermission().then(() => setTick((t) => t + 1));
+
   const items = data?.items ?? [];
   const unread = data?.unread ?? 0;
 
@@ -51,6 +63,11 @@ export function Notifications() {
               </button>
             )}
           </div>
+          {canAsk && (
+            <button type="button" className="notif-all" onClick={allow}>
+              Hinweise des Browsers erlauben
+            </button>
+          )}
           {items.length === 0 ? (
             <div className="notif-empty muted">Keine Meldungen</div>
           ) : (

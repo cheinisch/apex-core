@@ -21,6 +21,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/components/FlowEditor.tsx Ablauf-Editor der Aufgaben: Bausteine verschieben und verbinden (Ausgang → Eingang)
   src/lib/ollama.ts   Typen rund um Ollama (Modelle, Zustand); Zugriffe laufen über den Core
   src/lib/modelStatus.ts Zustand des Chat-Modells aus dem Core (/ollama/status), Punkt-Logik
+  src/lib/presence.ts Herzschlag an den Core (`POST /presence`): Dashboard offen, sichtbares Gespräch
   src/lib/useChat.ts  Chat-Anzeige für das Übersichts-Widget und die /chat-Seite: hängt sich an /chat/:id/stream
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
@@ -61,6 +62,9 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
   src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
   src/routes/comm.ts  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
+  src/presence.ts     Anwesenheit des Dashboards im Speicher: welcher Browser offen ist und welches Gespräch dort sichtbar ist (Meldung höchstens 90 s alt); `webOpen()`, `webViewing(convId)`
+  src/routes/presence.ts Route `POST /presence` (Herzschlag des Dashboards, alle 20 s und bei Tab-/Gesprächswechsel)
+  src/chatNotify.ts   Meldung zu fertigen Chat-Antworten (`notifyChatReply()`, aufgerufen am Ende von `runJob()` in `routes/chat.ts`): Browser offen → Web-Meldung, außer das Gespräch ist dort sichtbar; kein Browser offen → Meldung an die App (Liste und Push), außer die App folgt der Antwort per Stream (Bearer-Token); nie bei Fehler oder Abbruch
   src/push.ts         Push für die Android-App über Firebase Cloud Messaging (HTTP v1, ohne Firebase-SDK): Service-Account-Schlüssel AES-256-GCM verschlüsselt in `settings` (id `push`, Schlüssel `APEX_SECRET_KEY`, gemeinsame Verschlüsselung in `secretBox.ts`), JWT (RS256) → Zugriffstoken → `messages:send` je Gerät; Geräte-Tokens in `push_tokens`, an die Sitzung gebunden
   src/routes/push.ts  Routen `/push*` (Stand, Schlüssel speichern/entfernen, Test, Geräte an-/abmelden)
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
@@ -200,6 +204,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/comm/send`                     | Meldung direkt zustellen: `{title, text, priority?, channels?}` (`priority` `low`/`normal`/`high`, `channels` aus `telegram`/`web`/`app`, Vorgabe alle) → 201 mit der Meldung samt `telegram` (`sent`/`failed`/`skipped`) und `fallback`; 400 bei ungültiger Eingabe |
 | GET     | `/notifications?channel=&unread=&limit=` | `{items, unread}`, neueste zuerst; `channel=web` oder `app` zeigt nur dafür bestimmte Meldungen (Standard 30, höchstens 100); 400 bei ungültigem `channel` |
 | POST    | `/notifications/:id/read`        | `204`; markiert eine Meldung als gelesen |
+| POST    | `/presence`                      | `{clientId, conversationId?, gone?}` → `204`; das Dashboard meldet, dass es offen ist und welches Gespräch sichtbar ist (leer = keins); `gone: true` meldet den Browser ab; 400 bei ungültiger `clientId` |
 | GET     | `/push`                          | `PushStatus` `{configured, keyMissing, projectId, clientEmail, devices}` – ohne Schlüssel |
 | POST    | `/push`                          | `{serviceAccount}` (Inhalt der Firebase-Schlüsseldatei, Text oder Objekt) → `PushStatus`; Google muss den Schlüssel annehmen, erst dann wird er gespeichert; 400 bei ungültiger Eingabe, 503 ohne `APEX_SECRET_KEY`, 502 wenn Google ablehnt oder nicht erreichbar ist |
 | POST    | `/push/test`                     | Testnachricht an alle Geräte → `{sent, failed, skipped, error}`; 400 ohne Schlüssel oder Gerät, 502 wenn nichts zugestellt wurde |
@@ -378,6 +383,7 @@ Beide Agenten laufen in Python (`tools/`), der Core liefert Daten und führt aus
 - `telegram`: Nachricht des Bots (`telegram.ts`). Hohe Priorität bekommt „‼️“ vorangestellt.
 - `web`: Meldungsliste in der Web-Oberfläche (Glocke in der Navigation).
 - `app`: dieselbe Liste, von der Android-App mit `GET /notifications?channel=app` abgerufen (Bearer-Token wie beim Chat). Ist Push eingerichtet (`push.ts`), geht die Meldung zusätzlich als Push (FCM) aufs Gerät, **nicht bei niedriger Priorität**; Push ist best effort, Fehler stehen nur im Log und die Liste bleibt maßgeblich. Ohne Push sieht die App eine Meldung erst beim nächsten Abruf. Als verbunden gilt sie, wenn eine Sitzung mit `client: "app"` existiert.
+- Fertige Chat-Antworten meldet `chatNotify.ts` (`kind: chat`): Ist ein Browser offen, kommt die Meldung nur in die Web-Liste und nur, wenn das Gespräch dort nicht gerade sichtbar ist (zusätzlich als Hinweis des Browsers, wenn der Tab im Hintergrund ist und der Nutzer das erlaubt hat). Ist kein Browser offen, geht sie an die App, außer die App folgt der Antwort gerade selbst.
 - Jede Zustellung steht in der Tabelle `notifications` (die letzten 200). „Gelesen“ gilt für alle Kanäle zugleich.
 - Regeln im Core, nicht im Modell: Priorität `low` geht nie an Telegram; ist Telegram nicht verbunden oder schlägt der Versand fehl und die Meldung wäre sonst nirgends sichtbar, geht sie zusätzlich in die Web-Liste (`fallback`).
 - Der Planer-Scheduler (`scheduler.ts`) meldet fällige Aufgaben weiterhin direkt über Telegram und nutzt Comm noch nicht.

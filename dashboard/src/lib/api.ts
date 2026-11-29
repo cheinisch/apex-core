@@ -365,6 +365,9 @@ export const api = {
   // --- Meldungen der Kommunikation (Web-Liste; die App liest dieselbe Liste mit channel=app) ---
 
   notifications: () => get<NotificationList>('/notifications?channel=web&limit=20', () => mock.notifications),
+  /** Meldet dem Core, dass dieses Dashboard offen ist und welches Gespräch sichtbar ist (leer = keins). */
+  presence: (clientId: string, conversationId: string | null) =>
+    coreJson<void>('/presence', { method: 'POST', body: JSON.stringify({ clientId, conversationId }) }),
   notificationRead: (id: string) => post<unknown>(`/notifications/${encodeURIComponent(id)}/read`, {}),
   notificationsReadAll: () => post<unknown>('/notifications/read-all', {}),
 
