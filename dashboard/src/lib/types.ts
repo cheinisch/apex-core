@@ -346,6 +346,17 @@ export interface TelegramStatus {
   botName: string | null;
 }
 
+/** Push für die Android-App (Firebase Cloud Messaging) ohne Schlüssel (der bleibt im Core). Siehe `core/src/push.ts`. */
+export interface PushStatus {
+  configured: boolean;
+  /** Der Core hat keinen `APEX_SECRET_KEY`: Schlüssel lassen sich nicht speichern. */
+  keyMissing: boolean;
+  projectId: string | null;
+  clientEmail: string | null;
+  /** Angemeldete Geräte mit Push-Token. */
+  devices: number;
+}
+
 /** Wetterkarte im Chat (Codeblock `weather`, siehe core/src/types.ts). */
 export interface WeatherCardData {
   place: string;

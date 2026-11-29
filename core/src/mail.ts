@@ -1,5 +1,5 @@
-import crypto from 'node:crypto';
 import { db } from './db.js';
+import { decryptSecret, encryptSecret, secretKeyMissing } from './secretBox.js';
 
 /*
  * Postfach (IMAP) im Core: Zugangsdaten liegen verschlüsselt (AES-256-GCM) in der Zeile `mail` der Tabelle
@@ -18,40 +18,15 @@ export interface MailConfig {
   password: string;
 }
 
-function key(): Buffer | null {
-  const secret = process.env.APEX_SECRET_KEY;
-  return secret ? crypto.createHash('sha256').update(secret).digest() : null;
-}
-
 export function mailKeyMissing(): boolean {
-  return !key();
-}
-
-function encrypt(plain: string, k: Buffer): string {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', k, iv);
-  const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-  return JSON.stringify({
-    v: 1,
-    iv: iv.toString('base64'),
-    tag: cipher.getAuthTag().toString('base64'),
-    data: data.toString('base64'),
-  });
-}
-
-function decrypt(raw: string, k: Buffer): string {
-  const o = JSON.parse(raw) as { iv: string; tag: string; data: string };
-  const decipher = crypto.createDecipheriv('aes-256-gcm', k, Buffer.from(o.iv, 'base64'));
-  decipher.setAuthTag(Buffer.from(o.tag, 'base64'));
-  return Buffer.concat([decipher.update(Buffer.from(o.data, 'base64')), decipher.final()]).toString('utf8');
+  return secretKeyMissing();
 }
 
 export function mailConfig(): MailConfig | null {
   const row = db.prepare("SELECT data FROM settings WHERE id = 'mail'").get() as { data: string } | undefined;
-  const k = key();
-  if (!row || !k) return null;
+  if (!row || secretKeyMissing()) return null;
   try {
-    const c = JSON.parse(decrypt(row.data, k)) as Partial<MailConfig>;
+    const c = JSON.parse(decryptSecret(row.data)) as Partial<MailConfig>;
     return c.host && c.username && c.password
       ? { host: c.host, port: c.port ?? 993, ssl: c.ssl !== false, username: c.username, password: c.password }
       : null;
@@ -61,12 +36,11 @@ export function mailConfig(): MailConfig | null {
 }
 
 export function saveMail(cfg: MailConfig): void {
-  const k = key();
-  if (!k) throw new Error('APEX_SECRET_KEY ist nicht gesetzt');
+  const data = encryptSecret(JSON.stringify(cfg));
   db.prepare(
     `INSERT INTO settings (id, data, updated_at) VALUES ('mail', @data, @at)
      ON CONFLICT(id) DO UPDATE SET data = @data, updated_at = @at`,
-  ).run({ data: encrypt(JSON.stringify(cfg), k), at: new Date().toISOString() });
+  ).run({ data, at: new Date().toISOString() });
 }
 
 export function clearMail(): void {

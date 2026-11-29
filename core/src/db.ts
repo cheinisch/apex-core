@@ -84,6 +84,14 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at);
 
+  -- Geräte-Tokens der Android-App für Push (FCM), siehe push.ts. session_id = Sitzung, mit der sich das Gerät angemeldet hat.
+  CREATE TABLE IF NOT EXISTS push_tokens (
+    token      TEXT PRIMARY KEY,
+    session_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS tasks (
     id         TEXT PRIMARY KEY,
     title      TEXT NOT NULL,

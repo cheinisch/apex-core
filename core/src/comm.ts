@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { listSessions } from './auth.js';
 import { db } from './db.js';
+import { sendPush } from './push.js';
 import { sendTelegram, telegramConfig } from './telegram.js';
 
 /**
@@ -8,7 +9,8 @@ import { sendTelegram, telegramConfig } from './telegram.js';
  *  - `telegram`: Nachricht des Bots (Zugangsdaten in `telegram.ts`).
  *  - `web`: Meldungsliste in der Web-Oberfläche.
  *  - `app`: dieselbe Meldungsliste, von der Android-App abgerufen (`GET /notifications?channel=app`).
- *    Es gibt keinen Push; die App sieht eine Meldung erst beim nächsten Abruf.
+ *    Ist Push eingerichtet (`push.ts`, Firebase Cloud Messaging), geht die Meldung zusätzlich als Push aufs Gerät,
+ *    außer bei niedriger Priorität. Push ist best effort: Fehler stehen nur im Log, die Liste bleibt die Wahrheit.
  * Jede Zustellung wird in der Tabelle `notifications` festgehalten (das ist auch das Protokoll für den Comm-Agenten).
  * Fällt Telegram aus oder ist nicht verbunden, geht eine Meldung, die sonst nirgends ankäme, in die Web-Liste (Rückfall).
  */
@@ -17,6 +19,12 @@ export const CHANNELS = ['telegram', 'web', 'app'] as const;
 export type Channel = (typeof CHANNELS)[number];
 export const PRIORITIES = ['low', 'normal', 'high'] as const;
 export type Priority = (typeof PRIORITIES)[number];
+
+/**
+ * Meldungen, die Apex von sich aus schickt (Agenten, fällige Aufgaben, Preise, Briefing, wichtige Mails), gehen immer
+ * auch an Browser (Web-Liste) und Smartphone (App), egal welche Kanäle gewählt sind. Telegram bleibt Sache der Auswahl.
+ */
+const ALWAYS_PHONE_AND_BROWSER = new Set(['agent', 'task', 'price', 'briefing', 'mail']);
 
 export const TITLE_MAX = 80;
 export const TEXT_MAX = 4000;
@@ -123,6 +131,7 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
   // Niedrige Priorität stört nicht: nur die Liste, kein Telegram.
   if (priority === 'low') channels = channels.filter((c) => c !== 'telegram');
   if (channels.length === 0) channels = ['web'];
+  if (ALWAYS_PHONE_AND_BROWSER.has(input.kind ?? '')) channels = [...new Set<Channel>([...channels, 'web', 'app'])];
 
   let telegram: Notification['telegram'] = null;
   let error: string | null = null;
@@ -156,6 +165,14 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
       'DELETE FROM notifications WHERE id NOT IN (SELECT id FROM notifications ORDER BY created_at DESC LIMIT ?)',
     ).run(KEEP);
   })();
+
+  if (channels.includes('app') && priority !== 'low') {
+    void sendPush({ title, body: text.slice(0, 500), priority: 'high', data: { id, kind: input.kind ?? 'message', priority } })
+      .then((r) => {
+        if (r.error) console.warn(`Push: ${r.failed} von ${r.sent + r.failed} nicht zugestellt (${r.error})`);
+      })
+      .catch((e) => console.warn(`Push fehlgeschlagen: ${(e as Error).message}`));
+  }
 
   return { id, createdAt, kind: input.kind ?? 'message', priority, title, text, channels, telegram, error, read: false, fallback };
 }

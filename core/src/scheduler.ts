@@ -1,14 +1,14 @@
 /**
  * Scheduler für den Aufgabenplaner: prüft im Hintergrund, welche Aufgaben fällig sind, und meldet sie einmal
- * über Telegram. Die Aufgaben selbst liegen im Python-Dienst (`/planner`); hier wird nur gelesen und
+ * (Browser und Smartphone immer, Telegram nach Einstellung). Die Aufgaben selbst liegen im Python-Dienst (`/planner`); hier wird nur gelesen und
  * die Meldung mit `POST /planner/tasks/:id/notified` festgehalten.
  *
  * Ausgeführt wird der Ablauf einer Aufgabe noch nicht – gemeldet wird nur die Fälligkeit.
- * Ohne verbundenen Telegram-Bot bleibt die Aufgabe unmarkiert, damit sie nach dem Verbinden gemeldet wird.
  */
+import { deliver, type Channel } from './comm.js';
 import { runDuePrices } from './priceWatch.js';
 import { readSettings } from './settingsStore.js';
-import { sendTelegram, telegramConfig } from './telegram.js';
+import { telegramConfig } from './telegram.js';
 import { toolsGet, toolsPost } from './tools.js';
 
 /** Wo fällige Aufgaben angezeigt werden: Telegram, Web-Oberfläche oder beides (Einstellung `taskNotify`). */
@@ -39,18 +39,19 @@ export function dueTasks(tasks: PlannerTask[], now: number): PlannerTask[] {
 }
 
 /**
- * Einmal durchlaufen: fällige Aufgaben über Telegram melden und markieren. Gibt die Zahl der Meldungen zurück.
- * Bei reiner Web-Anzeige passiert hier nichts; die Oberfläche markiert überfällige Aufgaben selbst.
+ * Einmal durchlaufen: fällige Aufgaben melden und markieren. Gemeldet wird immer an Browser und Smartphone (Web-Liste
+ * und App-Push, siehe `comm.ts`), zusätzlich über Telegram, wenn `taskNotify` das vorsieht und der Bot verbunden ist.
+ * Gibt die Zahl der Meldungen zurück.
  */
 export async function runDueTasks(now = Date.now()): Promise<number> {
-  const mode = notifyMode();
-  if (mode === 'web' || !telegramConfig()) return 0;
+  const telegram = notifyMode() !== 'web' && !!telegramConfig();
   const tasks = await toolsGet<PlannerTask[]>('/planner/tasks');
   let sent = 0;
   for (const task of dueTasks(tasks, now)) {
     try {
       const origin = task.source === 'agent' ? ' (vom Agenten angelegt)' : '';
-      await sendTelegram(`Fällig: ${task.title}${origin}`);
+      const channels: Channel[] = telegram ? ['telegram', 'web', 'app'] : ['web', 'app'];
+      await deliver({ title: 'Aufgabe fällig', text: `${task.title}${origin}`, channels, kind: 'task' });
     } catch (err) {
       console.warn(`Meldung für Aufgabe ${task.id} fehlgeschlagen: ${(err as Error).message}`);
       continue;

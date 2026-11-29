@@ -76,8 +76,21 @@ function syncUrl(id: string | null, push: boolean) {
   else history.replaceState(null, '', target);
 }
 
+/** Gespräch, das die Chat-Anzeige gerade gewählt hat (für die Anwesenheitsmeldung an den Core). */
+export const activeConversationId = (): string | null => conversationId;
+
+const convListeners = new Set<() => void>();
+/** Ruft `cb` bei jedem Wechsel des Gesprächs auf. */
+export function onConversationChange(cb: () => void): () => void {
+  convListeners.add(cb);
+  return () => {
+    convListeners.delete(cb);
+  };
+}
+
 function setConvId(id: string | null, push: boolean) {
   conversationId = id;
+  convListeners.forEach((l) => l());
   if (id) localStorage.setItem(CONV_KEY, id);
   else localStorage.removeItem(CONV_KEY);
   syncUrl(id, push);

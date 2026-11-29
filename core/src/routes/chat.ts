@@ -25,6 +25,7 @@ import { getProject } from '../projectStore.js';
 import { listMemories } from '../memoryStore.js';
 import { searchMemories } from '../memory/search.js';
 import { readProfile } from '../profileStore.js';
+import { notifyChatReply } from '../chatNotify.js';
 
 /*
  * Chat-Antworten laufen als Hintergrund-Job im Core: Der Job läuft weiter, auch wenn die Oberfläche
@@ -48,6 +49,8 @@ interface Job {
   text: string;
   controller: AbortController;
   subscribers: Set<(ev: JobEvent) => void>;
+  /** Zuschauer mit Bearer-Token (App, CLI): Sie folgen der Antwort gerade selbst. */
+  appWatchers: Set<(ev: JobEvent) => void>;
 }
 
 const jobs = new Map<string, Job>();
@@ -341,6 +344,11 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
     }
   }
 
+  // Antwort melden, wo sie niemand sieht (Browser oder App); nicht bei Fehler oder Abbruch.
+  if (full && !error && !job.controller.signal.aborted) {
+    void notifyChatReply(job.convId, full, job.appWatchers.size > 0).catch((e) => console.warn(`Chat-Meldung fehlgeschlagen: ${(e as Error).message}`));
+  }
+
   jobs.delete(job.convId);
   emit(job, { type: 'done' });
   job.subscribers.clear();
@@ -380,6 +388,7 @@ chatRouter.post('/chat/:id', (req, res) => {
     text: '',
     controller: new AbortController(),
     subscribers: new Set(),
+    appWatchers: new Set(),
   };
   jobs.set(convId, job);
   const effort: Effort = (bodyEffort as Effort | undefined) ?? (s.effort === 'low' || s.effort === 'high' ? s.effort : 'medium');
@@ -419,5 +428,10 @@ chatRouter.get('/chat/:id/stream', (req, res) => {
     if (ev.type === 'done') res.end();
   };
   job.subscribers.add(listener);
-  req.on('close', () => job.subscribers.delete(listener));
+  const app = req.headers.authorization?.startsWith('Bearer ') ?? false;
+  if (app) job.appWatchers.add(listener);
+  req.on('close', () => {
+    job.subscribers.delete(listener);
+    job.appWatchers.delete(listener);
+  });
 });

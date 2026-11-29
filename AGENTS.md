@@ -21,6 +21,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/components/FlowEditor.tsx Ablauf-Editor der Aufgaben: Bausteine verschieben und verbinden (Ausgang → Eingang)
   src/lib/ollama.ts   Typen rund um Ollama (Modelle, Zustand); Zugriffe laufen über den Core
   src/lib/modelStatus.ts Zustand des Chat-Modells aus dem Core (/ollama/status), Punkt-Logik
+  src/lib/presence.ts Herzschlag an den Core (`POST /presence`): Dashboard offen, sichtbares Gespräch
   src/lib/useChat.ts  Chat-Anzeige für das Übersichts-Widget und die /chat-Seite: hängt sich an /chat/:id/stream
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
@@ -42,11 +43,11 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/projectStore.ts Projekte: Index in SQLite (Tabellen `projects`, `project_tasks`, Spalte `conversations.project_id`), Beschreibung als YAML unter `data/projects/<ID>.yml`; Fortschritt wird beim Abruf aus den Aufgaben berechnet
   src/plannerClient.ts Zugriff des Cores auf den Aufgabenplaner im Tools-Dienst (Liste lesen, Aufgabe anlegen)
   src/routes/projects.ts Routen `/projects*` (Liste, Detail, Anlegen, Ändern, Löschen, Aufgaben verknüpfen)
-  src/mail.ts         Postfach (IMAP): Zugangsdaten AES-256-GCM verschlüsselt in `settings` (id `mail`), Schlüssel aus `APEX_SECRET_KEY`; Lesen über `tools/` (`/mail/*`)
+  src/mail.ts         Postfach (IMAP): Zugangsdaten AES-256-GCM verschlüsselt in `settings` (id `mail`, Verschlüsselung in `secretBox.ts`), Schlüssel aus `APEX_SECRET_KEY`; Lesen über `tools/` (`/mail/*`)
   src/routes/mail.ts  Routen `/mail*`: Status, Verbinden (prüft vor dem Speichern), Trennen, Nachrichten lesen
   src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
   src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
-  src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal per Telegram und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt. Danach prüft er fällige Preis-Artikel (`runDuePrices()`)
+  src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal über Comm (Browser und Smartphone immer, Telegram nach Einstellung) und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt. Danach prüft er fällige Preis-Artikel (`runDuePrices()`)
   src/telegramInbox.ts Telegram-Eingang (Long-Polling, nur konfigurierter Chat): Routenfragen werden vorgemerkt, der Bot fragt nach dem Standort; der Standort gilt nur für diese Anfrage und wird nie gespeichert oder protokolliert
   src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
   src/agents/specialists.ts Reicht die Fachagenten Wetter, Astronomie & Weltraum (`astro`), Warnungen, Aktien, Nachrichten (`/agents/<id>`), Routen (`/agents/route`) sowie Termine, Aufgaben und Notizen (`/agents/calendar`, mit den Nextcloud-Zugangsdaten nur für diese Anfrage) an `tools/` durch. Chat-Werkzeuge `ask_<id>_agent` (`ask_weather_agent`, `ask_astro_agent`, …)
@@ -61,6 +62,11 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
   src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
   src/routes/comm.ts  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
+  src/presence.ts     Anwesenheit des Dashboards im Speicher: welcher Browser offen ist und welches Gespräch dort sichtbar ist (Meldung höchstens 90 s alt); `webOpen()`, `webViewing(convId)`
+  src/routes/presence.ts Route `POST /presence` (Herzschlag des Dashboards, alle 20 s und bei Tab-/Gesprächswechsel)
+  src/chatNotify.ts   Meldung zu fertigen Chat-Antworten (`notifyChatReply()`, aufgerufen am Ende von `runJob()` in `routes/chat.ts`): Browser offen → Web-Meldung, außer das Gespräch ist dort sichtbar; kein Browser offen → Meldung an die App (Liste und Push), außer die App folgt der Antwort per Stream (Bearer-Token); nie bei Fehler oder Abbruch
+  src/push.ts         Push für die Android-App über Firebase Cloud Messaging (HTTP v1, ohne Firebase-SDK): Service-Account-Schlüssel AES-256-GCM verschlüsselt in `settings` (id `push`, Schlüssel `APEX_SECRET_KEY`, gemeinsame Verschlüsselung in `secretBox.ts`), JWT (RS256) → Zugriffstoken → `messages:send` je Gerät; Geräte-Tokens in `push_tokens`, an die Sitzung gebunden
+  src/routes/push.ts  Routen `/push*` (Stand, Schlüssel speichern/entfernen, Test, Geräte an-/abmelden)
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
   src/routes/sky.ts   Routen `/astronomy`, `/astronomy/moon` (Mondabstände) und `/launches`, reichen an `tools/` durch
@@ -198,6 +204,13 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/comm/send`                     | Meldung direkt zustellen: `{title, text, priority?, channels?}` (`priority` `low`/`normal`/`high`, `channels` aus `telegram`/`web`/`app`, Vorgabe alle) → 201 mit der Meldung samt `telegram` (`sent`/`failed`/`skipped`) und `fallback`; 400 bei ungültiger Eingabe |
 | GET     | `/notifications?channel=&unread=&limit=` | `{items, unread}`, neueste zuerst; `channel=web` oder `app` zeigt nur dafür bestimmte Meldungen (Standard 30, höchstens 100); 400 bei ungültigem `channel` |
 | POST    | `/notifications/:id/read`        | `204`; markiert eine Meldung als gelesen |
+| POST    | `/presence`                      | `{clientId, conversationId?, gone?}` → `204`; das Dashboard meldet, dass es offen ist und welches Gespräch sichtbar ist (leer = keins); `gone: true` meldet den Browser ab; 400 bei ungültiger `clientId` |
+| GET     | `/push`                          | `PushStatus` `{configured, keyMissing, projectId, clientEmail, devices}` – ohne Schlüssel |
+| POST    | `/push`                          | `{serviceAccount}` (Inhalt der Firebase-Schlüsseldatei, Text oder Objekt) → `PushStatus`; Google muss den Schlüssel annehmen, erst dann wird er gespeichert; 400 bei ungültiger Eingabe, 503 ohne `APEX_SECRET_KEY`, 502 wenn Google ablehnt oder nicht erreichbar ist |
+| POST    | `/push/test`                     | Testnachricht an alle Geräte → `{sent, failed, skipped, error}`; 400 ohne Schlüssel oder Gerät, 502 wenn nichts zugestellt wurde |
+| DELETE  | `/push`                          | `204`; entfernt den Schlüssel (Geräte bleiben angemeldet) |
+| POST    | `/push/devices`                  | `{token}` (Firebase-Token der App) → `204`; das Gerät hängt an der aktuellen Sitzung (Bearer-Token), 400 bei ungültigem Token |
+| DELETE  | `/push/devices/:token`           | `204`; meldet das Gerät ab (Token URL-kodiert im Pfad) |
 | POST    | `/notifications/read-all`        | `{updated}`; markiert alle als gelesen |
 | GET     | `/system`                        | `SystemInfo`: CPU/RAM in % (aus `/proc` des Hosts, CPU im Hintergrund alle 5 s gemessen), `gpu` (`nvidia-smi`, sonst `null`), `services` |
 | GET     | `/telegram/status`               | `TelegramStatus` `{configured, chatId, botName}` – ohne Token |
@@ -266,8 +279,7 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   (`hydrate()`) und schreibt Änderungen per `PATCH /settings` zurück; ohne erreichbaren Core bleibt es bei den
   Vorgabewerten, nur für die laufende Sitzung im Speicher (kein Fehler, kein Blockieren der Oberfläche).
 - Aufgaben liegen nicht in SQLite, sondern als eine YAML-Datei je Aufgabe unter `data/tasks/<ID>.yml`. Geschrieben und geprüft wird im Python-Dienst `tools/app/planner.py` (Ordner `APEX_TASKS_DIR`, im Container `/data/tasks`, in `docker-compose.yml` auf `./data/tasks` gemountet). Der Core leitet nur weiter. Beim Start übergibt der Core Altbestände aus der früheren Tabelle `tasks` einmalig an `POST /planner/tasks/import` und entfernt sie danach dort (`routes/tasks.ts`).
-  Fällige Aufgaben meldet `core/src/scheduler.ts` (Start nach 20 s, danach jede Minute) einmal über Telegram; ohne verbundenen Bot bleibt die Aufgabe unmarkiert.
-  Ausgabekanal ist `settings.taskNotify` (`telegram` = Vorgabe, `web`, `both`). Bei `web` oder `both` markiert die Aufgabenansicht überfällige Aufgaben; gemeldet wird in der Web-Oberfläche nichts zusätzlich.
+  Fällige Aufgaben meldet `core/src/scheduler.ts` (Start nach 20 s, danach jede Minute) einmal über Comm: immer an Browser und Smartphone, zusätzlich über Telegram, wenn `settings.taskNotify` (`telegram` = Vorgabe, `web`, `both`) nicht `web` ist und der Bot verbunden ist. Die Aufgabenansicht markiert überfällige Aufgaben weiterhin.
   Aufgaben tragen eine Herkunft: `manual` (Dashboard) oder `agent` (vom Chat-Modell über das Werkzeug `create_planner_task` angelegt; der Core setzt die Herkunft fest).
 - Die Gedächtnissuche braucht nur die optionalen Einstellungen `settings.embedModel` und `settings.embedUrl` (Einstellungen → Modelle, mit „Verbindung testen“).
 - Telegram-Zugangsdaten (Bot-Token, Chat-ID) liegen in einer eigenen Zeile `telegram` derselben Tabelle `settings`
@@ -293,6 +305,8 @@ aus der früheren Tabelle `memories` werden beim Start einmalig übernommen (`ro
 laufende Sitzung im Speicher.
 
 Postfach-Zugangsdaten (Server, Port, Benutzer, Passwort) liegen in der Zeile `mail` der Tabelle `settings`, AES-256-GCM verschlüsselt (`core/src/mail.ts`). Der Schlüssel kommt aus `APEX_SECRET_KEY` (in `.env`, von `docker-compose.yml` an den Core weitergereicht), nie aus der Datenbank. Ohne Schlüssel wird nichts gespeichert. Geht der Schlüssel verloren, sind die gespeicherten Zugangsdaten unbrauchbar und müssen neu eingegeben werden. Der Python-Dienst speichert nichts; er bekommt die Zugangsdaten pro Anfrage.
+
+Push-Schlüssel (Firebase-Service-Account-JSON) liegt wie die Postfach-Zugangsdaten verschlüsselt in der Zeile `push` der Tabelle `settings` (`core/src/push.ts`), eingegeben unter „Einstellungen → Push (Android-App)“; ohne `APEX_SECRET_KEY` wird nichts gespeichert. Der Core braucht Internetzugang zu `oauth2.googleapis.com` und `fcm.googleapis.com`. Die App braucht dafür nur die `google-services.json` im Ordner `app/` (siehe Repo `apex-ai`). Geräte-Tokens (`push_tokens`) meldet die App selbst an; Tokens beendeter Sitzungen werden vor dem nächsten Versand entfernt.
 
 Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Agent für Termine, Aufgaben und Notizen (`calendar`, Chat-Werkzeug `ask_calendar_agent`) läuft komplett im Python-Dienst (`tools/app/calendar_agent.py`): Termine und Aufgaben über CalDAV (`caldav_client.py`), Notizen über die REST-API der Nextcloud-App „Notizen“ (`notes_client.py`, braucht keine zusätzlichen Zugangsdaten). Der Core gibt die Zugangsdaten, die Freigaben und die Zeitzone nur mit der jeweiligen Anfrage mit, nichts wird dort gespeichert. **Freigaben:** Apex darf nur Kalender (VEVENT) und Aufgabenlisten (VTODO) verwenden, die der Nutzer in den Nextcloud-Einstellungen ausdrücklich zum Lesen und/oder Schreiben freigegeben hat (`access` in der Zeile `nextcloud`, je Kalender-Kennung = DAV-Pfad; ohne Eintrag ist nichts erlaubt). Erzwungen wird das in `tools/app/caldav_client.py` (`_calendars()`), neue Einträge landen im ersten Kalender mit Schreibfreigabe. Ohne Freigabe meldet der Dienst einen Fehler mit Hinweis. Notizen kann der Agent suchen, lesen, neu anlegen und am Ende ergänzen; Löschen und Überschreiben gibt es nicht. Die internen Routen `POST /caldav/*` bleiben bestehen (`/caldav/verify` prüft die Zugangsdaten). Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.ts`). Wiederkehrende Termine erscheinen mit jedem Vorkommen im abgefragten Zeitraum.
 
@@ -367,10 +381,12 @@ Beide Agenten laufen in Python (`tools/`), der Core liefert Daten und führt aus
 **Comm (Kommunikation)** (`tools/app/comm_agent.py`, Core: `comm.ts`, `agents/comm.ts`): Drei Kanäle.
 - `telegram`: Nachricht des Bots (`telegram.ts`). Hohe Priorität bekommt „‼️“ vorangestellt.
 - `web`: Meldungsliste in der Web-Oberfläche (Glocke in der Navigation).
-- `app`: dieselbe Liste, von der Android-App mit `GET /notifications?channel=app` abgerufen (Bearer-Token wie beim Chat). **Es gibt keinen Push**: Die App sieht eine Meldung erst beim nächsten Abruf. Als verbunden gilt sie, wenn eine Sitzung mit `client: "app"` existiert.
+- `app`: dieselbe Liste, von der Android-App mit `GET /notifications?channel=app` abgerufen (Bearer-Token wie beim Chat). Ist Push eingerichtet (`push.ts`), geht die Meldung zusätzlich als Push (FCM) aufs Gerät, **nicht bei niedriger Priorität**; Push ist best effort, Fehler stehen nur im Log und die Liste bleibt maßgeblich. Ohne Push sieht die App eine Meldung erst beim nächsten Abruf. Als verbunden gilt sie, wenn eine Sitzung mit `client: "app"` existiert.
+- Fertige Chat-Antworten meldet `chatNotify.ts` (`kind: chat`): Ist ein Browser offen, kommt die Meldung nur in die Web-Liste und nur, wenn das Gespräch dort nicht gerade sichtbar ist (zusätzlich als Hinweis des Browsers, wenn der Tab im Hintergrund ist und der Nutzer das erlaubt hat). Ist kein Browser offen, geht sie an die App, außer die App folgt der Antwort gerade selbst.
 - Jede Zustellung steht in der Tabelle `notifications` (die letzten 200). „Gelesen“ gilt für alle Kanäle zugleich.
 - Regeln im Core, nicht im Modell: Priorität `low` geht nie an Telegram; ist Telegram nicht verbunden oder schlägt der Versand fehl und die Meldung wäre sonst nirgends sichtbar, geht sie zusätzlich in die Web-Liste (`fallback`).
-- Der Planer-Scheduler (`scheduler.ts`) meldet fällige Aufgaben weiterhin direkt über Telegram und nutzt Comm noch nicht.
+- **Von sich aus gesendet = immer Browser und Smartphone**: Meldungen der Arten `agent` (Comm-Agent), `task` (fällige Aufgaben), `price`, `briefing` und `mail` (wichtige Mails, `mailWatch.ts`) gehen unabhängig von der Kanalwahl immer auch an `web` und `app` (`ALWAYS_PHONE_AND_BROWSER` in `comm.ts`); Telegram bleibt Sache der Auswahl. Niedrige Priorität löst auch dort keinen Push aus.
+- Der Planer-Scheduler (`scheduler.ts`) meldet fällige Aufgaben über Comm (`kind: task`): immer Browser und Smartphone, Telegram zusätzlich, wenn `settings.taskNotify` nicht `web` ist und der Bot verbunden ist.
 - Der Telegram-Eingang (`telegramInbox.ts`) versteht weiter nur Routenfragen.
 
 ## Preise

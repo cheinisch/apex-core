@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { Astronomy, Launches, MailStatus, NetworkInterfaces, NextcloudStatus, TelegramStatus, VaneStatus } from '../lib/types';
+import type { Astronomy, Launches, MailStatus, NetworkInterfaces, NextcloudStatus, PushStatus, TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
 import { TelegramSettingsModal, type TelegramFeedback } from '../components/TelegramSettingsModal';
+import { PushSettingsModal, type PushFeedback } from '../components/PushSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
 import { NextcloudSettingsModal } from '../components/NextcloudSettingsModal';
 import { RoutingSettingsModal, GeocoderSettingsModal } from '../components/RoutingSettingsModal';
@@ -137,6 +138,41 @@ export function Settings() {
     await api.telegramDisconnect();
     setTgStatus({ configured: false, chatId: null, botName: null });
     setTgFeedback({ kind: 'idle' });
+  }
+
+  const [pushOpen, setPushOpen] = useState(false);
+  const [push, setPush] = useState<PushStatus>({ configured: false, keyMissing: false, projectId: null, clientEmail: null, devices: 0 });
+  const [pushFeedback, setPushFeedback] = useState<PushFeedback>({ kind: 'idle' });
+
+  useEffect(() => {
+    void api.pushStatus().then(setPush);
+  }, []);
+
+  async function connectPush(serviceAccount: string) {
+    setPushFeedback({ kind: 'loading', text: 'Prüft bei Google …' });
+    try {
+      const st = await api.pushConnect(serviceAccount);
+      setPush(st);
+      setPushFeedback({ kind: 'ok', text: `Gespeichert für Projekt ${st.projectId}` });
+    } catch (e) {
+      setPushFeedback({ kind: 'error', text: (e as Error).message });
+    }
+  }
+
+  async function testPush() {
+    setPushFeedback({ kind: 'loading', text: 'Sendet …' });
+    try {
+      const r = await api.pushTest();
+      setPushFeedback({ kind: 'ok', text: r.failed ? `An ${r.sent} Gerät(e) gesendet, ${r.failed} fehlgeschlagen` : `An ${r.sent} Gerät(e) gesendet` });
+    } catch (e) {
+      setPushFeedback({ kind: 'error', text: (e as Error).message });
+    }
+  }
+
+  async function disconnectPush() {
+    await api.pushDisconnect();
+    setPush((p) => ({ ...p, configured: false, projectId: null, clientEmail: null }));
+    setPushFeedback({ kind: 'idle' });
   }
 
   // Der Core fragt Ollama ab (Adresse kommt aus den gespeicherten Einstellungen).
@@ -309,6 +345,18 @@ export function Settings() {
 
         <div className="field settings-summary">
           <div className="grow">
+            <div className="label">Push (Android-App)</div>
+            <div className={`status small ${push.configured ? 'ok' : ''}`}>
+              {push.configured
+                ? `Eingerichtet für ${push.projectId} · ${push.devices === 1 ? '1 Gerät' : `${push.devices} Geräte`}`
+                : 'noch nicht gesetzt'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setPushOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
             <div className="label">Nextcloud (Termine, Aufgaben &amp; Notizen)</div>
             <div className={`status small ${ncConn.kind === 'error' ? 'error' : ''}`}>
               {nc.configured && <span className={`dot ${ncConn.kind === 'ok' ? 'ok' : ncConn.kind === 'error' ? 'err' : 'warn'}`} />}
@@ -471,7 +519,7 @@ export function Settings() {
             <option value="web">Web-Oberfläche</option>
             <option value="both">Telegram und Web-Oberfläche</option>
           </select>
-          <div className="hint">Telegram braucht einen verbundenen Bot. In der Web-Oberfläche sind überfällige Aufgaben markiert.</div>
+          <div className="hint">Fällige Aufgaben gehen immer an Browser und Smartphone. Telegram kommt zusätzlich dazu und braucht einen verbundenen Bot.</div>
         </div>
       </section>
 
@@ -521,6 +569,15 @@ export function Settings() {
         onConnect={connectTelegram}
         onTest={testTelegram}
         onDisconnect={disconnectTelegram}
+      />
+      <PushSettingsModal
+        open={pushOpen}
+        onClose={() => setPushOpen(false)}
+        status={push}
+        feedback={pushFeedback}
+        onConnect={connectPush}
+        onTest={testPush}
+        onDisconnect={disconnectPush}
       />
       <LocationSettingsModal open={locationOpen} onClose={() => setLocationOpen(false)} />
     </div>

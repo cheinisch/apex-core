@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Memory, NotificationList, Project, SystemInfo, Task, TelegramStatus, Weather } from './types';
+import type { ActivityEvent, Agent, Memory, NotificationList, Project, SystemInfo, Task, TelegramStatus, PushStatus, Weather } from './types';
 
 export const agents: Agent[] = [
   { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge', status: 'idle', model: '', lastRun: null },
@@ -17,6 +17,7 @@ export const agents: Agent[] = [
 export const notifications: NotificationList = { items: [], unread: 0 };
 
 export const telegram: TelegramStatus = { configured: false, chatId: null, botName: null };
+export const push: PushStatus = { configured: false, keyMissing: false, projectId: null, clientEmail: null, devices: 0 };
 
 const today = new Date();
 today.setHours(19, 30, 0, 0);

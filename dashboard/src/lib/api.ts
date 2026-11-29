@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList } from './types';
+import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -124,6 +124,13 @@ export const api = {
   embedTest: () => coreJson<{ ok: boolean; model: string; dim: number }>('/memories/embedding/test', { method: 'POST' }),
   telegramTest: () => coreJson<{ ok: boolean }>('/telegram/test', { method: 'POST' }),
   telegramDisconnect: () => coreJson<unknown>('/telegram', { method: 'DELETE' }),
+  /** Push-Status (ohne Schlüssel); ohne Core gilt „nicht eingerichtet“. */
+  pushStatus: () => get<PushStatus>('/push', () => mock.push),
+  /** Service-Account-Schlüssel (Inhalt der JSON-Datei) speichern; der Core prüft ihn vorher bei Google. */
+  pushConnect: (serviceAccount: string) =>
+    coreJson<PushStatus>('/push', { method: 'POST', body: JSON.stringify({ serviceAccount }) }),
+  pushTest: () => coreJson<{ sent: number; failed: number }>('/push/test', { method: 'POST' }),
+  pushDisconnect: () => coreJson<unknown>('/push', { method: 'DELETE' }),
   tasks: () => get<Task[]>('/tasks', () => mock.tasks),
   /** Heutige Nextcloud-Termine; ohne Verbindung, Freigabe oder Core einfach leer. */
   agenda: () => get<AgendaData>('/agenda', () => ({ configured: false, events: [] })),
@@ -358,6 +365,9 @@ export const api = {
   // --- Meldungen der Kommunikation (Web-Liste; die App liest dieselbe Liste mit channel=app) ---
 
   notifications: () => get<NotificationList>('/notifications?channel=web&limit=20', () => mock.notifications),
+  /** Meldet dem Core, dass dieses Dashboard offen ist und welches Gespräch sichtbar ist (leer = keins). */
+  presence: (clientId: string, conversationId: string | null) =>
+    coreJson<void>('/presence', { method: 'POST', body: JSON.stringify({ clientId, conversationId }) }),
   notificationRead: (id: string) => post<unknown>(`/notifications/${encodeURIComponent(id)}/read`, {}),
   notificationsReadAll: () => post<unknown>('/notifications/read-all', {}),
 
