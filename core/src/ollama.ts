@@ -105,7 +105,7 @@ export interface ChatOptions {
   think?: Effort | false;
   signal: AbortSignal;
   onToken: (text: string) => void;
-  onThinking?: () => void;
+  onThinking?: (text: string) => void;
 }
 
 /**
@@ -148,7 +148,7 @@ export async function chatStream(base: string, opts: ChatOptions): Promise<{ too
         error?: string;
       };
       if (msg.error) throw new Error(msg.error);
-      if (msg.message?.thinking) opts.onThinking?.();
+      if (msg.message?.thinking) opts.onThinking?.(msg.message.thinking);
       if (msg.message?.content) {
         text += msg.message.content;
         opts.onToken(msg.message.content);

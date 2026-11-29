@@ -37,6 +37,7 @@ export type Phase = 'idle' | 'sending' | 'thinking' | 'answering' | 'tools';
 
 type JobEvent =
   | { type: 'phase'; phase: Phase }
+  | { type: 'thinking'; text: string }
   | { type: 'token'; text: string }
   | { type: 'tool'; names: string }
   | { type: 'notice'; message: string }
@@ -47,6 +48,8 @@ interface Job {
   convId: string;
   phase: Phase;
   text: string;
+  /** Denk-Text der laufenden Runde; nur live gezeigt, nie gespeichert, leer sobald die Antwort beginnt. */
+  thinking: string;
   controller: AbortController;
   subscribers: Set<(ev: JobEvent) => void>;
   /** Zuschauer mit Bearer-Token (App, CLI): Sie folgen der Antwort gerade selbst. */
@@ -213,8 +216,13 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
           tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL, OPS_TOOL, PRICE_TOOL, COMM_TOOL] : undefined,
           think: thinkNow ? effort : false,
           signal,
+          onThinking: (t) => {
+            job.thinking += t;
+            emit(job, { type: 'thinking', text: t });
+          },
           onToken: (tok) => {
             if (first) {
+              job.thinking = '';
               first = false;
               setPhase(job, 'answering');
             }
@@ -238,6 +246,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
         break;
       }
 
+      job.thinking = '';
       setPhase(job, 'tools');
       thinkNow = false;
       const names = result.toolCalls.map((c) => c.function.name).join(', ');
@@ -386,6 +395,7 @@ chatRouter.post('/chat/:id', (req, res) => {
     convId,
     phase: 'sending',
     text: '',
+    thinking: '',
     controller: new AbortController(),
     subscribers: new Set(),
     appWatchers: new Set(),
@@ -420,7 +430,7 @@ chatRouter.get('/chat/:id/stream', (req, res) => {
     res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
   };
   const job = jobs.get(req.params.id);
-  send('snapshot', { running: !!job, phase: job?.phase ?? 'idle', text: job?.text ?? '' });
+  send('snapshot', { running: !!job, phase: job?.phase ?? 'idle', text: job?.text ?? '', thinking: job?.thinking ?? '' });
   if (!job) return res.end();
 
   const listener = (ev: JobEvent) => {
