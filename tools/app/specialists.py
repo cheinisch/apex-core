@@ -1,5 +1,5 @@
-"""Fachagenten in Python: Wetter (inklusive Himmel: Nordlicht, Astronomie, Raketenstarts), Warnungen, Aktien
-und Nachrichten. Jeder hat einen eigenen Systemprompt und nur die Werkzeuge, die er braucht; die Werkzeuge
+"""Fachagenten in Python: Wetter, Weltraum & Astrologie (Nordlicht, Mond samt Abständen, Sterne, Raketenstarts, Tierkreis), Warnungen,
+Aktien und Nachrichten. Jeder hat einen eigenen Systemprompt und nur die Werkzeuge, die er braucht; die Werkzeuge
 rufen die Datenfunktionen dieses Dienstes direkt auf (kein Umweg über den Core).
 
 Ollama-Adresse, Modell, Zeitzone, Standort und die Schalter für die Himmelsquellen kommen vom Core
@@ -11,7 +11,8 @@ from dataclasses import dataclass
 
 from . import geocoding
 from .agent_loop import dumps, run_agent
-from .astronomy import fetch_sky
+from .astrology import fetch_astrology
+from .astronomy import fetch_sky, moon_distance, moon_phases, moon_separations, separation_targets
 from .aurora import fetch_aurora
 from .launches import fetch_launches
 from .news import fetch_news
@@ -19,7 +20,7 @@ from .stocks import StockNotFound, build_card_item, fetch_history, fetch_quote
 from .warnings import fetch_warnings
 from .weather import fetch_forecast
 
-AGENT_IDS = ("weather", "warnings", "stocks", "news")
+AGENT_IDS = ("weather", "astro", "warnings", "stocks", "news")
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,34 @@ TOOLS: dict[str, dict] = {
         "sichtbare Planeten, Milchstraße und die nächsten Meteorströme mit der Mondlage zum Maximum.",
         {"place": PLACE},
     ),
+    "get_moon_distance": _tool(
+        "get_moon_distance",
+        "Entfernung Erde–Mond: aktueller Abstand in km, scheinbare Größe, nächstes Perigäum (erdnächster Punkt) und Apogäum "
+        "(erdfernster Punkt) sowie der Abstand beim nächsten Voll- und Neumond (Supermond).",
+    ),
+    "get_moon_phases": _tool(
+        "get_moon_phases",
+        "Termine der nächsten Mondphasen (Neumond, erstes Viertel, Vollmond, letztes Viertel), jeweils mit Mondabstand in km.",
+        {"count": {"type": "integer", "minimum": 1, "maximum": 12, "description": "Anzahl Phasen, Standard 6"}},
+    ),
+    "get_moon_separation": _tool(
+        "get_moon_separation",
+        "Winkelabstand des Mondes zu Planeten, hellen Sternen (Regulus, Spica, Antares, Aldebaran, Pollux, Plejaden) oder der Sonne: "
+        "jetzt und bei der nächsten größten Annäherung (Konjunktion) mit Zeitpunkt, Höhe und Sichtbarkeit. Ohne Ziel alle Planeten und Sterne. "
+        f"Mögliche Ziele: {', '.join(separation_targets())}.",
+        {
+            "target": {"type": "string", "description": "Planet, Stern oder Sonne, z. B. Jupiter. Weglassen = alle."},
+            "place": PLACE,
+            "days": {"type": "integer", "minimum": 1, "maximum": 60, "description": "Suchzeitraum in Tagen, Standard 30"},
+        },
+    ),
+    "get_astrology": _tool(
+        "get_astrology",
+        "Astrologie (tropischer Tierkreis): Stand von Sonne, Mond und Planeten in den Tierkreiszeichen mit Grad, Rückläufigkeit, "
+        "die Aspekte zwischen ihnen (Konjunktion, Sextil, Quadrat, Trigon, Opposition mit Abweichung) und das nächste Mondzeichen. "
+        "Mit Ort zusätzlich der Aszendent. Liefert nur Positionen, keine Deutung.",
+        {"place": {"type": "string", "description": "Ortsname für den Aszendenten (optional; weglassen = Heimatstandort, falls gesetzt)"}},
+    ),
     "get_launches": _tool(
         "get_launches",
         "Anstehende Raketenstarts weltweit (Termin in UTC, Rakete, Anbieter, Startplatz, Status).",
@@ -100,21 +129,41 @@ TOOLS: dict[str, dict] = {
 
 
 def _specs(ctx: Context) -> dict[str, tuple[str, list[str]]]:
-    sky_tools = ["get_weather", "geocode_address"]
-    sky_rules = ["Du bist der Wetter-Agent von Apex.", "Hole Daten immer mit den Werkzeugen, erfinde keine Werte. Warnungen sind nicht deine Aufgabe."]
+    weather_rules = [
+        "Du bist der Wetter-Agent von Apex.",
+        "Hole Daten immer mit den Werkzeugen, erfinde keine Werte. Warnungen sind nicht deine Aufgabe, ebenso wenig Mond, Sterne und Nordlicht (dafür gibt es den Astronomie-Agenten).",
+        "Antworte auf Deutsch und kurz; nenne nur Werte, die in den Werkzeugergebnissen stehen.",
+    ]
+
+    astro_tools = ["get_weather", "geocode_address"]
+    astro_rules = [
+        "Du bist der Agent für Weltraum und Astrologie von Apex: Himmel, Mond, Sterne, Raketenstarts und Tierkreis.",
+        "Hole Daten immer mit den Werkzeugen, erfinde keine Werte. Wetter und Warnungen sind nicht deine Aufgabe; get_weather nutzt du nur für die Bewölkung bei Beobachtungsfragen.",
+    ]
     if ctx.aurora_min_kp is not None:
-        sky_tools.append("check_aurora")
-        sky_rules.append("Nordlicht: check_aurora. In Mitteleuropa ist Nordlicht nur bei `alert` realistisch sichtbar, sonst sag, dass es unwahrscheinlich ist.")
+        astro_tools.append("check_aurora")
+        astro_rules.append("Nordlicht: check_aurora. In Mitteleuropa ist Nordlicht nur bei `alert` realistisch sichtbar, sonst sag, dass es unwahrscheinlich ist.")
     if ctx.astronomy:
-        sky_tools.append("get_sky")
-        sky_rules.append("Mond, Sterne, Planeten, Milchstraße und Meteore: get_sky. Für Sternenhimmel zusätzlich die Bewölkung aus get_weather und die mondfreien Dunkelstunden beachten.")
+        astro_tools += ["get_sky", "get_moon_distance", "get_moon_phases", "get_moon_separation"]
+        astro_rules += [
+            "Mondphase, Mondauf-/untergang, Planeten, Milchstraße und Meteore: get_sky. Für Sternenhimmel zusätzlich die Bewölkung aus get_weather und die mondfreien Dunkelstunden beachten.",
+            "Mondentfernung, Perigäum, Apogäum und Supermond: get_moon_distance. Termine der Mondphasen: get_moon_phases.",
+            "Mondabstände zu Planeten, Sternen oder der Sonne (Konjunktion, „wie nah steht der Mond bei Jupiter“): get_moon_separation. Gradangaben sind Winkelabstände am Himmel; zur Einordnung: eine Handbreit bei ausgestrecktem Arm sind etwa 10°, der Mond selbst misst etwa 0,5°.",
+        ]
+    astro_tools.append("get_astrology")
+    astro_rules.append(
+        "Astrologie (Tierkreiszeichen, Planetenstände, Rückläufigkeit, Aspekte, Mondzeichen, Aszendent): get_astrology. "
+        "Gib die berechneten Positionen wieder und erkläre die Zeichen- und Aspektbedeutung nur knapp als traditionelle Symbolik. "
+        "Weise in einem Satz darauf hin, dass Astrologie wissenschaftlich nicht belegt ist, und treffe keine Vorhersagen oder Ratschläge zu Gesundheit, Geld oder Lebensentscheidungen."
+    )
     if ctx.launches_limit is not None:
-        sky_tools.append("get_launches")
-        sky_rules.append("Raketenstarts: get_launches. Termine sind UTC, rechne sie in die Ortszeit um.")
-    sky_rules.append("Antworte auf Deutsch und kurz; nenne nur Werte, die in den Werkzeugergebnissen stehen.")
+        astro_tools.append("get_launches")
+        astro_rules.append("Raketenstarts: get_launches. Termine sind UTC, rechne sie in die Ortszeit um.")
+    astro_rules.append("Rechne Zeiten (UTC) in die Ortszeit um. Antworte auf Deutsch und kurz; nenne nur Werte, die in den Werkzeugergebnissen stehen.")
 
     return {
-        "weather": (" ".join(sky_rules), sky_tools),
+        "weather": (" ".join(weather_rules), ["get_weather", "geocode_address"]),
+        "astro": (" ".join(astro_rules), astro_tools),
         "warnings": (
             " ".join(
                 [
@@ -173,6 +222,43 @@ def _executor(ctx: Context, cards: list[dict]):
                 return dumps({"error": "keine Adresse angegeben"})
             geo = await geocoding.geocode_with(query, ctx.geocoder_provider, ctx.geocoder_url)
             return dumps(geo if geo else {"error": f'"{query}" nicht gefunden'})
+
+        if name in ("get_moon_distance", "get_moon_phases", "get_moon_separation") and not ctx.astronomy:
+            return dumps({"error": "Astronomie ist in den Einstellungen abgeschaltet"})
+
+        if name == "get_moon_distance":
+            return dumps(moon_distance())
+
+        if name == "get_moon_phases":
+            try:
+                count = min(12, max(1, round(float(args.get("count") or 6))))
+            except (TypeError, ValueError):
+                count = 6
+            return dumps({"phasen": moon_phases(count=count)})
+
+        if name == "get_moon_separation":
+            loc = await _locate(args, ctx)
+            if isinstance(loc, str):
+                return dumps({"error": loc})
+            place, lat, lon = loc
+            target = str(args.get("target") or "").strip()
+            try:
+                days = min(60, max(1, round(float(args.get("days") or 30))))
+            except (TypeError, ValueError):
+                days = 30
+            try:
+                return dumps({"place": place, **moon_separations(lat, lon, [target] if target else None, days)})
+            except ValueError as exc:
+                return dumps({"error": str(exc)})
+
+        if name == "get_astrology":
+            place = str(args.get("place") or "").strip()
+            if place or ctx.home:
+                loc = await _locate(args, ctx)
+                if isinstance(loc, str):
+                    return dumps({"error": loc})
+                return dumps({"place": loc[0], **fetch_astrology(loc[1], loc[2])})
+            return dumps(fetch_astrology())
 
         if name in ("get_weather", "check_warnings", "get_sky"):
             loc = await _locate(args, ctx)

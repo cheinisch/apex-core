@@ -7,22 +7,24 @@ import { appTimezone } from '../timezone.js';
 import type { StockCardItem } from '../types.js';
 
 /**
- * Fachagenten. Wetter (inklusive Himmel: Nordlicht, Astronomie, Raketenstarts), Warnungen, Aktien, Nachrichten und
+ * Fachagenten. Wetter, Weltraum & Astrologie (`astro`: Nordlicht, Mond, Sterne, Raketenstarts, Tierkreis), Warnungen, Aktien, Nachrichten und
  * Routen laufen in Python (`tools/app/specialists.py`, `tools/app/route_agent.py`); der Core reicht nur Ollama-Adresse,
  * Modell, Zeitzone und Einstellungen durch. Der Agent für Termine, Aufgaben und Notizen (`calendar`) läuft ebenfalls in
  * Python (`tools/app/calendar_agent.py`); der Core gibt ihm nur pro Anfrage die Nextcloud-Zugangsdaten mit.
  */
 
-export const SPECIALIST_IDS = ['weather', 'warnings', 'stocks', 'news', 'calendar', 'route'] as const;
+export const SPECIALIST_IDS = ['weather', 'astro', 'warnings', 'stocks', 'news', 'calendar', 'route'] as const;
 export type SpecialistId = (typeof SPECIALIST_IDS)[number];
 
 /** Agenten, die komplett im Tools-Dienst laufen und unter `POST /agents/<id>` erreichbar sind. */
-const PYTHON_AGENTS = ['weather', 'warnings', 'stocks', 'news'] as const;
+const PYTHON_AGENTS = ['weather', 'astro', 'warnings', 'stocks', 'news'] as const;
 type PythonAgentId = (typeof PYTHON_AGENTS)[number];
 
 const DESCRIPTIONS: Record<SpecialistId, string> = {
   weather:
-    'Wetter und Himmel: aktuelles Wetter und Vorhersage für einen Ort, Nordlicht-Lage, Mondphase, Sterne, Planeten, Milchstraße, Meteorströme und anstehende Raketenstarts. Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.',
+    'Wetter: aktuelles Wetter und Vorhersage für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt.',
+  astro:
+    'Weltraum und Astrologie: Nordlicht-Lage, Mondphasen, Mondentfernung (Perigäum, Apogäum, Supermond), Abstand des Mondes zu Planeten und Sternen, Planeten, Milchstraße, Meteorströme, anstehende Raketenstarts sowie Astrologie (Tierkreiszeichen, Planetenstände, Rückläufigkeit, Aspekte, Mondzeichen, Aszendent). Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.',
   warnings:
     'Aktive Wetterwarnungen des DWD und Bevölkerungsschutz-Warnungen (MoWaS, NINA) für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach Warnungen fragt.',
   stocks: 'Aktienkurse abrufen (z. B. AAPL oder SAP.DE). Nur aufrufen, wenn der Nutzer nach einem Kurs fragt.',
@@ -61,7 +63,7 @@ export function baseBody(id: AgentId, question: string): Record<string, unknown>
   };
 }
 
-/** Standort und Himmelsquellen aus den Einstellungen; eine abgeschaltete Quelle fehlt im Body. */
+/** Standort und Himmelsquellen aus den Einstellungen (für den Astronomie-Agenten und den Supervisor); eine abgeschaltete Quelle fehlt im Body. */
 export function skyBody(): Record<string, unknown> {
   const s = readSettings();
   const lat = Number(s.homeLat);
@@ -80,7 +82,7 @@ export function skyBody(): Record<string, unknown> {
 }
 
 async function runPythonAgent(id: PythonAgentId, question: string): Promise<SpecialistResult> {
-  const body = { ...baseBody(id, question), ...(id === 'weather' ? skyBody() : {}) };
+  const body = { ...baseBody(id, question), ...(id === 'astro' ? skyBody() : {}) };
   // Die Schutzzeit im Tools-Dienst ist länger als die der Schleife; ein Fehler dort kommt als 502 mit Meldung.
   return toolsPost<SpecialistResult>(`/agents/${id}`, body);
 }

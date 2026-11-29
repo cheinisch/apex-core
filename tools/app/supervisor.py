@@ -70,9 +70,13 @@ def _zone(name: str) -> ZoneInfo:
 
 SPECIALISTS: dict[str, tuple[str, str]] = {
     "weather": (
-        "Wetter und Himmel für einen Ort (Standard: Heimatstandort): Vorhersage, Nordlicht, Mond und Sterne, Raketenstarts. "
+        "Wetter für einen Ort (Standard: Heimatstandort): aktuelle Lage und Vorhersage. Auftrag als konkrete Frage formulieren.",
+        "Wetter heute und morgen am Heimatstandort, kurz.",
+    ),
+    "astro": (
+        "Weltraum und Astrologie für einen Ort (Standard: Heimatstandort): Nordlicht, Mond (Phase, Entfernung, Abstand zu Planeten und Sternen), Planeten, Meteore, Raketenstarts, Tierkreis (Planetenstände, Aspekte, Mondzeichen). "
         "Auftrag als konkrete Frage formulieren.",
-        "Wetter heute und morgen am Heimatstandort, kurz. Himmel (Nordlicht, Mond, Raketenstarts) nur nennen, wenn etwas Bemerkenswertes ansteht.",
+        "Was ist heute Nacht am Himmel bemerkenswert? Nordlicht nur bei Alarm, Mondphase, Planeten, Meteore, nächste Raketenstarts. Nur Bemerkenswertes nennen, höchstens drei Sätze.",
     ),
     "warnings": (
         "Aktive DWD-Wetterwarnungen und Bevölkerungsschutz-Warnungen für einen Ort (Standard: Heimatstandort).",

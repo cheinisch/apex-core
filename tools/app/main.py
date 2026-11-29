@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from .astronomy import fetch_sky
+from .astronomy import fetch_sky, moon_distance, moon_phases, moon_separations
 from .aurora import fetch_aurora
 from .launches import fetch_launches
 from .chromecast import discover as discover_chromecast
@@ -148,6 +148,26 @@ def astronomy(
     try:
         return fetch_sky(lat, lon, meteor_days)
     except Exception as exc:  # ephem-Fehler bei ungültigen Werten
+        raise HTTPException(status_code=500, detail=f"Astronomie-Berechnung fehlgeschlagen: {exc}") from exc
+
+
+@app.get("/astronomy/moon")
+def astronomy_moon(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    target: str | None = Query(default=None, max_length=40),
+    days: int = Query(30, ge=1, le=60),
+) -> dict:
+    """Mondabstände: Entfernung Erde–Mond, nächste Phasen und Winkelabstand zu Planeten/Sternen (ohne `target` alle)."""
+    try:
+        return {
+            "distance": moon_distance(),
+            "phases": moon_phases(),
+            **moon_separations(lat, lon, [target] if target else None, days),
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Astronomie-Berechnung fehlgeschlagen: {exc}") from exc
 
 

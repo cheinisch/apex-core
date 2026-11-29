@@ -9,7 +9,7 @@ import { settingsModel } from './ollama.js';
 import { readSettings } from './settingsStore.js';
 import { recordTrace } from './traceStore.js';
 
-export type AgentId = 'orchestrator' | 'research' | 'code' | 'weather' | 'warnings' | 'stocks' | 'news' | 'memory' | 'calendar' | 'route' | 'supervisor' | 'ops' | 'comm' | 'price';
+export type AgentId = 'orchestrator' | 'research' | 'code' | 'weather' | 'astro' | 'warnings' | 'stocks' | 'news' | 'memory' | 'calendar' | 'route' | 'supervisor' | 'ops' | 'comm' | 'price';
 export type AgentStatus = 'running' | 'idle' | 'error';
 
 export interface AgentRun {
@@ -39,7 +39,8 @@ const DEFS: { id: AgentId; name: string; role: string }[] = [
   { id: 'price', name: 'Preise', role: 'Sucht Preise im Web und beobachtet Artikel samt Preisverlauf, meldet Zielpreise' },
   { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen' },
   { id: 'code', name: 'Programmierer', role: 'Schreibt Code zu einer Aufgabe, ohne ihn auszuführen' },
-  { id: 'weather', name: 'Wetter', role: 'Wetter und Himmel: Vorhersage, Nordlicht, Mond und Sterne, Raketenstarts' },
+  { id: 'weather', name: 'Wetter', role: 'Wetter: aktuelle Lage und Vorhersage für einen Ort' },
+  { id: 'astro', name: 'Weltraum & Astrologie', role: 'Weltraum und Tierkreis: Nordlicht, Mond (Phasen, Entfernung, Abstand zu Planeten und Sternen), Planeten, Meteore, Raketenstarts, Planetenstände, Aspekte, Mondzeichen' },
   { id: 'warnings', name: 'Warnungen', role: 'DWD-Wetterwarnungen und Bevölkerungsschutz (MoWaS/NINA)' },
   { id: 'stocks', name: 'Aktien', role: 'Aktienkurse (Stooq)' },
   { id: 'news', name: 'Nachrichten', role: 'Meldungen aus RSS- und Atom-Feeds' },

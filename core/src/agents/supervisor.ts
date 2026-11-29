@@ -36,13 +36,13 @@ export interface SupervisorResult {
 const SUPERVISOR_TIMEOUT_MS = 20 * 60 * 1000;
 
 /** Arbeiter des Morning Briefings: alles, was ohne weiteren Auftrag etwas liefern kann. */
-export const BRIEFING_AGENTS = ['warnings', 'calendar', 'planner', 'projects', 'mail', 'weather', 'news'];
+export const BRIEFING_AGENTS = ['warnings', 'calendar', 'planner', 'projects', 'mail', 'weather', 'astro', 'news'];
 
 export const BRIEFING_GOAL = 'Morning Briefing für heute';
 
 export const BRIEFING_STYLE = [
   'Schreibe ein Morning Briefing: eine Begrüßung mit Wochentag und Datum in einem Satz, dann kurze Abschnitte in dieser Reihenfolge:',
-  'Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Projekte (nur Auffälliges: überfällig, bald fällig, stockend), Post (nur Absender und Betreff, höchstens fünf), Wetter, Nachrichten.',
+  'Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Projekte (nur Auffälliges: überfällig, bald fällig, stockend), Post (nur Absender und Betreff, höchstens fünf), Wetter, Himmel (nur Bemerkenswertes: Nordlicht-Alarm, besondere Mondlage, Raketenstarts), Nachrichten.',
   'Lass Abschnitte ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln, höchstens etwa 200 Wörter.',
 ].join(' ');
 
@@ -86,7 +86,7 @@ export const SUPERVISOR_TOOL: ToolDef = {
     name: 'ask_supervisor',
     description:
       'Für Aufträge, die mehrere Quellen brauchen und die der Supervisor selbstständig abarbeitet: Morning Briefing, Tagesüberblick, „was steht heute an“. ' +
-      'Er startet Wetter, Warnungen, Termine, Aufgaben, Post und Nachrichten nach Bedarf und fasst alles zusammen. ' +
+      'Er startet Wetter, Weltraum und Astrologie, Warnungen, Termine, Aufgaben, Post und Nachrichten nach Bedarf und fasst alles zusammen. ' +
       'Für eine einzelne Frage zu nur einer Quelle stattdessen den passenden Fachagenten nutzen.',
     parameters: {
       type: 'object',
