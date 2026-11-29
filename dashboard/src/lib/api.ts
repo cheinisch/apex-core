@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList } from './types';
+import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -147,6 +147,15 @@ export const api = {
 
   /** Astronomie für den Heimatstandort (Mond, Sonne, Planeten, Milchstraße, Meteore); wirft ohne Standort oder wenn abgeschaltet. */
   astronomy: () => coreJson<Astronomy>('/astronomy'),
+
+  /** Nachrichten-Feeds des News-Agenten (Einstellungen → Nachrichten). Schreibende Aufrufe werfen mit der Meldung des Cores. */
+  newsFeeds: () => get<NewsFeed[]>('/news/feeds', () => mock.newsFeeds),
+  /** Prüft die Adresse im Core (muss ein lesbarer RSS-/Atom-Feed sein); ohne Namen gilt der Titel des Feeds. */
+  newsFeedAdd: (url: string, name?: string) =>
+    coreJson<NewsFeed>('/news/feeds', { method: 'POST', body: JSON.stringify({ url, ...(name ? { name } : {}) }) }),
+  newsFeedUpdate: (id: string, patch: { name?: string; url?: string; active?: boolean }) =>
+    coreJson<NewsFeed>(`/news/feeds/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  newsFeedDelete: (id: string) => coreJson<void>(`/news/feeds/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   /** Anstehende Raketenstarts (Launch Library 2); wirft, wenn nicht erreichbar oder abgeschaltet. */
   launches: () => coreJson<Launches>('/launches'),

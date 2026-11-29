@@ -495,3 +495,12 @@ export interface Salutation {
   timezone: string;
   localTime: string;
 }
+
+/** Nachrichten-Feed (RSS/Atom) des News-Agenten, verwaltet unter Einstellungen → Nachrichten. */
+export interface NewsFeed {
+  id: string;
+  name: string;
+  url: string;
+  active: boolean;
+  createdAt: string;
+}

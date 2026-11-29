@@ -128,6 +128,15 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_price_history_item ON price_history(item_id, checked_at);
 
+  -- Nachrichten-Feeds (RSS/Atom) des News-Agenten, gepflegt unter Einstellungen → Nachrichten, siehe newsStore.ts.
+  CREATE TABLE IF NOT EXISTS news_feeds (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    url        TEXT NOT NULL UNIQUE,
+    active     INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  );
+
   -- Spuren der Agentenläufe (append-only, die letzten 2 000 bleiben), siehe traceStore.ts.
   CREATE TABLE IF NOT EXISTS traces (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,

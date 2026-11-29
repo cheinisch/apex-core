@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, Memory, NotificationList, Project, SystemInfo, Task, TelegramStatus, PushStatus, Weather } from './types';
+import type { ActivityEvent, Agent, Memory, NotificationList, Project, SystemInfo, Task, TelegramStatus, PushStatus, Weather, NewsFeed } from './types';
 
 export const agents: Agent[] = [
   { id: 'orchestrator', name: 'Orchestrator', role: 'Beantwortet Fragen im Chat und nutzt Werkzeuge', status: 'idle', model: '', lastRun: null },
@@ -77,4 +77,9 @@ export const memories: Memory[] = [
     createdAt: new Date(Date.now() - 86400000).toISOString(),
     updatedAt: new Date(Date.now() - 86400000).toISOString(),
   },
+];
+
+export const newsFeeds: NewsFeed[] = [
+  { id: 'demo-1', name: 'Tagesschau', url: 'https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml', active: true, createdAt: '2026-01-01T00:00:00.000Z' },
+  { id: 'demo-2', name: 'heise online', url: 'https://www.heise.de/rss/heise-atom.xml', active: true, createdAt: '2026-01-01T00:00:00.000Z' },
 ];

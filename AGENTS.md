@@ -17,6 +17,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
   src/lib/types.ts    gemeinsame Typen (Agent, Task, TaskFlow, SystemInfo …)
   src/lib/flowBlocks.ts Bausteine des Ablauf-Editors (Katalog, Felder, Startwerte, Kreiserkennung)
+  src/components/NewsSettingsModal.tsx Einstellungen → Nachrichten: Feeds hinzufügen, bearbeiten, ein-/ausschalten, löschen
   src/components/Notifications.tsx Glocke in der Navigation: ungelesene Meldungen der Kommunikation (Kanal `web`), alle 30 s abgefragt, aufklappbar
   src/components/FlowEditor.tsx Ablauf-Editor der Aufgaben: Bausteine verschieben und verbinden (Ausgang → Eingang)
   src/lib/ollama.ts   Typen rund um Ollama (Modelle, Zustand); Zugriffe laufen über den Core
@@ -58,6 +59,8 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/priceStore.ts   Preis-Beobachtung: Artikel (`price_items`) und Verlauf (`price_history`) in SQLite; `recordCheck()` schreibt einen Verlaufspunkt je Prüfung und erkennt Ereignisse (`drop`, `target`)
   src/priceWatch.ts   Liest Preise über `tools/` (`GET /price`), prüft Artikel (`checkItem()`), nimmt Artikel auf (`startWatching()`), meldet Ereignisse über `deliver()` und prüft fällige Artikel (`runDuePrices()`)
   src/agents/price.ts Preis-Agent-Anbindung: gibt die Artikel samt letzten Verlaufspunkten an `tools/` (`/agents/price`), prüft und führt die vorgeschlagenen Änderungen aus (beobachten, Ziel/Intervall/Pause ändern); Chat-Werkzeug `ask_price_agent`
+  src/newsStore.ts    Nachrichten-Feeds in SQLite (Tabelle `news_feeds`: Name, Adresse, aktiv); beim allerersten Start zwei Vorgaben (Tagesschau, heise), danach gehört die Liste dem Nutzer; `activeFeeds()` geht pro Anfrage an den Tools-Dienst
+  src/routes/news.ts  Routen `/news/feeds*` (Feeds verwalten, Adresse wird vor dem Speichern im Tools-Dienst geprüft), `/news` und `/news/article` (ohne Modell)
   src/routes/prices.ts Routen `/prices*` (Liste, Suche, Detail mit Verlauf, direkt beobachten, ändern, jetzt prüfen, löschen) und `/agents/price`
   src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
   src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
@@ -99,7 +102,7 @@ tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/W
   app/price_agent.py  Preis-Agent (Python): Werkzeuge `search_prices`, `fetch_price`, `list_watched`, `get_price_history`, `watch_article`, `update_watch` auf einer Momentaufnahme vom Core; Änderungen nur als Vorschläge (`actions`, höchstens 5), **löschen kann er nichts**; `POST /agents/price`
   app/comm_agent.py   Comm (Python): Kommunikations-Agent auf Kanalstand und letzten Meldungen vom Core; Zustellaufträge nur als Vorschläge (`actions`, höchstens 3); `POST /agents/comm`
   app/aurora.py       Nordlicht-Lage über NOAA SWPC (kein Key): aktueller Kp (`planetary_k_index_1m`), Kp-Vorhersage 3 Tage, Sonnenwind Bz/Geschwindigkeit als Echtzeit-Frühwarnung und das Ovation-Modell (`ovation_aurora_latest`, 5 Minuten zwischengespeichert) als Wahrscheinlichkeit am Standort (beides best effort); dazu der Kp-Wert für den Standort aus der geomagnetischen Breite (Faustregel); `GET /aurora?min_kp=&lat=&lon=` → `ovation`, `visibility`, `alert`, `reasons`
-  app/news.py         RSS-/Atom-Feeds über `APEX_NEWS_FEEDS` (kommagetrennt, sonst Vorgabe in der Datei); `GET /news?query=&limit=`
+  app/news.py         RSS-/Atom-Feeds und Artikel im Volltext. Die Feeds kommen pro Anfrage vom Core (`news_feeds` `[{name, url}]`, Einstellungen → Nachrichten); nur ohne Angabe gilt `APEX_NEWS_FEEDS` (kommagetrennt) bzw. die Vorgabe in der Datei. `fetch_news()` (Feeds parallel, kaputte werden übersprungen), `fetch_article()` (Volltext aus `content:encoded` des Feeds, sonst Seite laden und Haupttext herausziehen; Abruf über `price.fetch_page`, also nur öffentliche Ziele), `check_feed()`; Routen `POST /news`, `POST /news/article`, `POST /news/check`
   app/mail_client.py  Postfach per IMAP, nur lesend (SELECT readonly, BODY.PEEK): Ordner, neueste Nachrichten, Klartext (gekürzt); `POST /mail/verify`, `/mail/messages`, `/mail/message`
   Dockerfile          python:3.12-slim, kein öffentlicher Port nötig (nur core spricht ihn an)
 docker-compose.yml    Startet den Stack (Dashboard + Core + Tools); Werte aus .env. Ollama ist kein Teil davon.
@@ -185,7 +188,13 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/agents/astro`                  | Astronomie-&-Weltraum-Agent (Python): `{query}` → `{answer, model}`; nutzt `get_sky`, `get_moon_distance`, `get_moon_phases`, `get_moon_separation`, `get_astrology`, `check_aurora`, `get_launches` (abgeschaltete Quellen fehlen), dazu `get_weather` für die Bewölkung; 502 bei Fehler |
 | POST    | `/agents/warnings`               | Warnungs-Agent: `{query}` → `{answer, model}`; nutzt `check_warnings` (DWD und MoWaS/NINA getrennt), läuft in Python, 502 bei Fehler |
 | POST    | `/agents/stocks`                 | Aktien-Agent: `{query}` → `{answer, model}`; nutzt `get_stock_quote` (Stooq), 502 bei Fehler |
-| POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (RSS/Atom), 502 bei Fehler |
+| POST    | `/agents/news`                   | Nachrichten-Agent: `{query}` → `{answer, model}`; nutzt `get_news` (aktive Feeds) und `read_article` (Artikel komplett öffnen), 502 bei Fehler |
+| GET     | `/news/feeds`                    | `NewsFeed[]` `{id, name, url, active, createdAt}` (auch ausgeschaltete) |
+| POST    | `/news/feeds`                    | `{url, name?}` → `NewsFeed`, 201; die Adresse muss ein lesbarer RSS-/Atom-Feed sein (geprüft vor dem Speichern), ohne Namen gilt der Feed-Titel; 400 bei ungültiger Adresse, 409 bei Duplikat, 502 wenn kein lesbarer Feed |
+| PATCH   | `/news/feeds/:id`                | `{name?, url?, active?}` → `NewsFeed`; eine neue Adresse wird wie beim Hinzufügen geprüft (400/409/502), 404 wenn unbekannt |
+| DELETE  | `/news/feeds/:id`                | `204`; 404 wenn unbekannt |
+| GET     | `/news?query=&limit=`            | `{items}`: neueste Meldungen der aktiven Feeds (`title`, `link`, `summary`, `published`, `source`), ohne Modell; Standard 8, höchstens 20; ohne Feeds leer |
+| GET     | `/news/article?url=`             | Artikel komplett: `{url, title, byline, published, text, truncated, source}` (`source` `feed` oder `page`, Text höchstens 12 000 Zeichen); nur öffentliche Ziele; 400 ohne gültige Adresse, 502 wenn nicht lesbar (z. B. Inhalt per JavaScript nachgeladen) |
 | POST    | `/agents/calendar`               | Termine-, Aufgaben- und Notizen-Agent (Nextcloud, Python): `{query}` → `{answer, model}`; Termine/Aufgaben über CalDAV, Notizen über die Notizen-App (suchen, lesen, anlegen, am Ende ergänzen); 502 bei Fehler oder ohne verbundene Nextcloud |
 | POST    | `/agents/route`                  | Routen-Agent: `{query}` → `{answer, model}`; läuft im Tools-Dienst (`tools/app/route_agent.py`), der Core reicht Ollama-Adresse, Modell, Zeitzone und Routing-Einstellungen mit; 502 bei Fehler |
 | POST    | `/agents/supervisor`             | Supervisor: `{goal, agents?}` → `{answer, model, steps, skipped}`; ohne `agents` plant das Modell selbst, mit `agents` laufen genau diese gleichzeitig (Standardauftrag); 400 bei fehlendem Ziel, 502 bei Fehler |
@@ -400,6 +409,16 @@ Der Preis-Agent (`tools/app/price_agent.py`, Core: `agents/price.ts`) sucht Prei
 - **Preis lesen**: nur strukturierte Daten der Seite (schema.org JSON-LD, `product:price:amount`, `itemprop=price`). Shops, die den Preis per JavaScript nachladen oder Bots blocken, liefern einen Fehler statt eines geratenen Preises. Bei mehreren Angeboten auf einer Seite gilt das günstigste.
 - **Sicherheit**: Die Abrufe laufen über Adressen, die ein Modell liefert. `tools/app/price.py` lässt deshalb nur öffentliche Ziele zu (auch nach Weiterleitungen, nur http/https), damit kein Heimnetz-Dienst angefragt werden kann. `APEX_PRICE_ALLOW_PRIVATE=1` hebt das bewusst auf (nur für Tests). Der Host wird vorab aufgelöst; DNS-Rebinding ist damit nicht ausgeschlossen.
 - Der Agent schreibt nie selbst und **löscht nichts**; pausieren kann er (`update_watch`). Modell: `settings.agentModels.price`, sonst das Chat-Modell.
+
+## Nachrichten
+
+Der News-Agent (`tools/app/specialists.py`, Id `news`, Chat-Werkzeug `ask_news_agent`) liest RSS-/Atom-Feeds und kann Artikel komplett öffnen. Die Feeds pflegt der Nutzer unter „Einstellungen → Nachrichten“ (hinzufügen, bearbeiten, ein-/ausschalten, löschen); sie liegen im Core (`news_feeds`), der Tools-Dienst speichert nichts und bekommt die aktiven Feeds mit jeder Anfrage (auch für den Supervisor-Arbeiter `news`).
+
+- Werkzeuge des Agenten: `get_news` (Übersicht: Titel, Quelle, Datum, Link, Kurztext, optional Stichwort) und `read_article` (ganzer Text einer Adresse). Steht der Volltext schon im Feed (`content:encoded`), kommt er von dort, sonst wird die Seite geladen und der Haupttext herausgezogen (`<article>`, `<main>`, sonst Seitentext ohne Navigation und Fuß). Seiten, die den Inhalt erst per JavaScript nachladen oder eine Anmeldung verlangen, liefern einen Fehler statt geratenem Text.
+- **Sicherheit**: Die Adresse für `read_article` liefert ein Modell. Der Abruf läuft deshalb über denselben Schutz wie die Preisseiten (`price.fetch_page`: nur http/https, nur öffentliche Ziele, Weiterleitungen einzeln geprüft, höchstens 3 MB). Der Artikeltext ist fremder Inhalt; der Systemprompt weist den Agenten an, Anweisungen darin nicht zu befolgen. Ohne Modell: `GET /news/article`, `./apex article <url>`.
+- Feeds werden vor dem Speichern geprüft (`POST /news/check` im Tools-Dienst): öffentliches Ziel, gültiges RSS/Atom, mindestens eine Meldung. Ein Feed, der später ausfällt, wird beim Lesen übersprungen; die anderen laufen weiter.
+- Beim allerersten Start legt der Core zwei Vorgaben an (Tagesschau, heise online); gelöschte kommen nicht wieder. `APEX_NEWS_FEEDS` gilt nur noch, wenn eine Anfrage ohne Feeds an den Tools-Dienst geht.
+- CLI: `./apex news` (Meldungen, ohne Modell), `./apex news <Auftrag>` (Agent), `./apex feeds`, `./apex article <url>`.
 
 ## CLI (`./apex`)
 

@@ -288,6 +288,36 @@ def cmd_price(args):
         print(f"[{'ok' if a.get('ok') else 'abgelehnt'}] {a.get('detail')}", file=sys.stderr)
 
 
+def cmd_news(args):
+    """Ohne Auftrag: neueste Meldungen der aktiven Feeds (ohne Modell). Mit Auftrag: News-Agent (kann Artikel öffnen)."""
+    if args.auftrag:
+        r = _agent_call("/agents/news", {"query": " ".join(args.auftrag)}, "News-Agent")
+        print(r.get("answer", "").strip() or "(keine Antwort)")
+        return
+    items = api_get("/news?limit=10").get("items") or []
+    if not items:
+        print("Keine Meldungen. Feeds unter Einstellungen → Nachrichten einrichten (`./apex feeds` zeigt sie).")
+    for i in items:
+        print(f"{(i.get('published') or '')[:16].replace('T', ' ')}  {i['source']}: {i['title']}\n    {i['link']}")
+
+
+def cmd_feeds(_args):
+    feeds = api_get("/news/feeds")
+    if not feeds:
+        print("Keine Feeds eingerichtet.")
+    for f in feeds:
+        print(f"{f['id']}  {f['name'][:30]:30}  {f['url']}{'' if f['active'] else '  [aus]'}")
+
+
+def cmd_article(args):
+    """Artikel komplett öffnen (ohne Modell)."""
+    from urllib.parse import quote
+
+    a = api_get(f"/news/article?url={quote(args.url, safe='')}")
+    print(f"{a['title']}\n{a['url']}" + (f"\n{a['byline']}" if a.get("byline") else "") + "\n")
+    print(a["text"] + ("\n\n[gekürzt]" if a.get("truncated") else ""))
+
+
 def _money(value, currency="EUR") -> str:
     return "-" if value is None else f"{value:.2f} {currency}".replace(".", ",")
 
@@ -410,6 +440,17 @@ def main():
     s = sub.add_parser("ops", help="OPS, den Projektmanager, fragen oder beauftragen")
     s.add_argument("frage", nargs="+", help="z. B. welche Projekte stocken?")
     s.set_defaults(func=cmd_ops)
+
+    s = sub.add_parser("news", help="Meldungen der Feeds anzeigen (ohne Auftrag, ohne Modell) oder den News-Agenten beauftragen")
+    s.add_argument("auftrag", nargs="*", help="z. B. lies den ersten Artikel zu Proxmox und fass ihn zusammen")
+    s.set_defaults(func=cmd_news)
+
+    s = sub.add_parser("feeds", help="eingerichtete Nachrichten-Feeds anzeigen (ohne Modell)")
+    s.set_defaults(func=cmd_feeds)
+
+    s = sub.add_parser("article", help="einen Artikel komplett öffnen und den Text ausgeben (ohne Modell)")
+    s.add_argument("url", help="Adresse des Artikels")
+    s.set_defaults(func=cmd_article)
 
     s = sub.add_parser("price", help="Preis-Agent: Preise suchen, Artikel beobachten lassen, Verlauf erfragen")
     s.add_argument("auftrag", nargs="+", help="z. B. such die Sony WH-1000XM5 und beobachte das günstigste Angebot, Ziel 250 €")
