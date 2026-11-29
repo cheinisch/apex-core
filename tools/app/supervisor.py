@@ -74,7 +74,7 @@ SPECIALISTS: dict[str, tuple[str, str]] = {
         "Wetter heute und morgen am Heimatstandort, kurz.",
     ),
     "astro": (
-        "Astronomie für einen Ort (Standard: Heimatstandort): Nordlicht, Mond (Phase, Entfernung, Abstand zu Planeten und Sternen), Planeten, Meteore, Raketenstarts, Tierkreis (Planetenstände, Aspekte, Mondzeichen). "
+        "Astronomie und Weltraum für einen Ort (Standard: Heimatstandort): Nordlicht, Mond (Phase, Entfernung, Abstand zu Planeten und Sternen), Planeten, Meteore, Raketenstarts, Tierkreis (Planetenstände, Aspekte, Mondzeichen). "
         "Auftrag als konkrete Frage formulieren.",
         "Was ist heute Nacht am Himmel bemerkenswert? Nordlicht nur bei Alarm, Mondphase, Planeten, Meteore, nächste Raketenstarts. Nur Bemerkenswertes nennen, höchstens drei Sätze.",
     ),

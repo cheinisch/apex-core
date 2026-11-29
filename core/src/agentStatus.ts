@@ -40,7 +40,7 @@ const DEFS: { id: AgentId; name: string; role: string }[] = [
   { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen' },
   { id: 'code', name: 'Programmierer', role: 'Schreibt Code zu einer Aufgabe, ohne ihn auszuführen' },
   { id: 'weather', name: 'Wetter', role: 'Wetter: aktuelle Lage und Vorhersage für einen Ort' },
-  { id: 'astro', name: 'Astronomie', role: 'Himmel und Tierkreis: Nordlicht, Mond (Phasen, Entfernung, Abstand zu Planeten und Sternen), Planeten, Meteore, Raketenstarts, Planetenstände, Aspekte, Mondzeichen' },
+  { id: 'astro', name: 'Astronomie & Weltraum', role: 'Himmel, Weltraum und Tierkreis: Nordlicht, Mond (Phasen, Entfernung, Abstand zu Planeten und Sternen), Planeten, Meteore, Raketenstarts, Planetenstände, Aspekte, Mondzeichen' },
   { id: 'warnings', name: 'Warnungen', role: 'DWD-Wetterwarnungen und Bevölkerungsschutz (MoWaS/NINA)' },
   { id: 'stocks', name: 'Aktien', role: 'Aktienkurse (Stooq)' },
   { id: 'news', name: 'Nachrichten', role: 'Meldungen aus RSS- und Atom-Feeds' },

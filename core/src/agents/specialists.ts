@@ -24,7 +24,7 @@ const DESCRIPTIONS: Record<SpecialistId, string> = {
   weather:
     'Wetter: aktuelles Wetter und Vorhersage für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt.',
   astro:
-    'Astronomie: Nordlicht-Lage, Mondphasen, Mondentfernung (Perigäum, Apogäum, Supermond), Abstand des Mondes zu Planeten und Sternen, Planeten, Milchstraße, Meteorströme, anstehende Raketenstarts sowie Astrologie (Tierkreiszeichen, Planetenstände, Rückläufigkeit, Aspekte, Mondzeichen, Aszendent). Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.',
+    'Astronomie und Weltraum: Nordlicht-Lage, Mondphasen, Mondentfernung (Perigäum, Apogäum, Supermond), Abstand des Mondes zu Planeten und Sternen, Planeten, Milchstraße, Meteorströme, anstehende Raketenstarts sowie Astrologie (Tierkreiszeichen, Planetenstände, Rückläufigkeit, Aspekte, Mondzeichen, Aszendent). Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.',
   warnings:
     'Aktive Wetterwarnungen des DWD und Bevölkerungsschutz-Warnungen (MoWaS, NINA) für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach Warnungen fragt.',
   stocks: 'Aktienkurse abrufen (z. B. AAPL oder SAP.DE). Nur aufrufen, wenn der Nutzer nach einem Kurs fragt.',

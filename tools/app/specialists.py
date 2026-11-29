@@ -137,7 +137,7 @@ def _specs(ctx: Context) -> dict[str, tuple[str, list[str]]]:
 
     astro_tools = ["get_weather", "geocode_address"]
     astro_rules = [
-        "Du bist der Astronomie-Agent von Apex: Himmel, Mond, Sterne, Raketenstarts und Tierkreis.",
+        "Du bist der Agent für Astronomie und Weltraum von Apex: Himmel, Mond, Sterne, Raketenstarts und Tierkreis.",
         "Hole Daten immer mit den Werkzeugen, erfinde keine Werte. Wetter und Warnungen sind nicht deine Aufgabe; get_weather nutzt du nur für die Bewölkung bei Beobachtungsfragen.",
     ]
     if ctx.aurora_min_kp is not None:
