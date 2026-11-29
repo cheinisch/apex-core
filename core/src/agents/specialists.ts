@@ -7,7 +7,7 @@ import { appTimezone } from '../timezone.js';
 import type { StockCardItem } from '../types.js';
 
 /**
- * Fachagenten. Wetter, Weltraum & Astrologie (`astro`: Nordlicht, Mond, Sterne, Raketenstarts, Tierkreis), Warnungen, Aktien, Nachrichten und
+ * Fachagenten. Wetter, Astronomie (`astro`: Nordlicht, Mond, Sterne, Raketenstarts, Tierkreis), Warnungen, Aktien, Nachrichten und
  * Routen laufen in Python (`tools/app/specialists.py`, `tools/app/route_agent.py`); der Core reicht nur Ollama-Adresse,
  * Modell, Zeitzone und Einstellungen durch. Der Agent für Termine, Aufgaben und Notizen (`calendar`) läuft ebenfalls in
  * Python (`tools/app/calendar_agent.py`); der Core gibt ihm nur pro Anfrage die Nextcloud-Zugangsdaten mit.
@@ -24,7 +24,7 @@ const DESCRIPTIONS: Record<SpecialistId, string> = {
   weather:
     'Wetter: aktuelles Wetter und Vorhersage für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt.',
   astro:
-    'Weltraum und Astrologie: Nordlicht-Lage, Mondphasen, Mondentfernung (Perigäum, Apogäum, Supermond), Abstand des Mondes zu Planeten und Sternen, Planeten, Milchstraße, Meteorströme, anstehende Raketenstarts sowie Astrologie (Tierkreiszeichen, Planetenstände, Rückläufigkeit, Aspekte, Mondzeichen, Aszendent). Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.',
+    'Astronomie: Nordlicht-Lage, Mondphasen, Mondentfernung (Perigäum, Apogäum, Supermond), Abstand des Mondes zu Planeten und Sternen, Planeten, Milchstraße, Meteorströme, anstehende Raketenstarts sowie Astrologie (Tierkreiszeichen, Planetenstände, Rückläufigkeit, Aspekte, Mondzeichen, Aszendent). Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.',
   warnings:
     'Aktive Wetterwarnungen des DWD und Bevölkerungsschutz-Warnungen (MoWaS, NINA) für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach Warnungen fragt.',
   stocks: 'Aktienkurse abrufen (z. B. AAPL oder SAP.DE). Nur aufrufen, wenn der Nutzer nach einem Kurs fragt.',

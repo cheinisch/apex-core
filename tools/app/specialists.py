@@ -1,4 +1,4 @@
-"""Fachagenten in Python: Wetter, Weltraum & Astrologie (Nordlicht, Mond samt Abständen, Sterne, Raketenstarts, Tierkreis), Warnungen,
+"""Fachagenten in Python: Wetter, Astronomie (Nordlicht, Mond samt Abständen, Sterne, Raketenstarts, Tierkreis), Warnungen,
 Aktien und Nachrichten. Jeder hat einen eigenen Systemprompt und nur die Werkzeuge, die er braucht; die Werkzeuge
 rufen die Datenfunktionen dieses Dienstes direkt auf (kein Umweg über den Core).
 
@@ -137,7 +137,7 @@ def _specs(ctx: Context) -> dict[str, tuple[str, list[str]]]:
 
     astro_tools = ["get_weather", "geocode_address"]
     astro_rules = [
-        "Du bist der Agent für Weltraum und Astrologie von Apex: Himmel, Mond, Sterne, Raketenstarts und Tierkreis.",
+        "Du bist der Astronomie-Agent von Apex: Himmel, Mond, Sterne, Raketenstarts und Tierkreis.",
         "Hole Daten immer mit den Werkzeugen, erfinde keine Werte. Wetter und Warnungen sind nicht deine Aufgabe; get_weather nutzt du nur für die Bewölkung bei Beobachtungsfragen.",
     ]
     if ctx.aurora_min_kp is not None:

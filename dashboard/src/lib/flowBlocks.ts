@@ -35,7 +35,7 @@ export const WEEKDAYS: Array<[string, string]> = [
 ];
 
 export const AGENT_OPTIONS: Array<[string, string]> = [
-  ['weather', 'Wetter'], ['astro', 'Weltraum & Astrologie'], ['warnings', 'Warnungen'], ['stocks', 'Aktien'], ['news', 'Nachrichten'],
+  ['weather', 'Wetter'], ['astro', 'Astronomie'], ['warnings', 'Warnungen'], ['stocks', 'Aktien'], ['news', 'Nachrichten'],
 ];
 
 export const BLOCKS: BlockDef[] = [

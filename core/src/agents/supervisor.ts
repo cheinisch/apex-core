@@ -86,7 +86,7 @@ export const SUPERVISOR_TOOL: ToolDef = {
     name: 'ask_supervisor',
     description:
       'Für Aufträge, die mehrere Quellen brauchen und die der Supervisor selbstständig abarbeitet: Morning Briefing, Tagesüberblick, „was steht heute an“. ' +
-      'Er startet Wetter, Weltraum und Astrologie, Warnungen, Termine, Aufgaben, Post und Nachrichten nach Bedarf und fasst alles zusammen. ' +
+      'Er startet Wetter, Astronomie, Warnungen, Termine, Aufgaben, Post und Nachrichten nach Bedarf und fasst alles zusammen. ' +
       'Für eine einzelne Frage zu nur einer Quelle stattdessen den passenden Fachagenten nutzen.',
     parameters: {
       type: 'object',
