@@ -11,6 +11,8 @@ export interface ChatMsg {
   from: 'user' | 'apex' | 'error';
   text: string;
   at: string;
+  /** Denk-Text, nur solange die Antwort läuft und noch nichts geantwortet wurde. */
+  thinking?: string;
 }
 
 const CONV_KEY = 'apex.conversationId';
@@ -24,6 +26,7 @@ const CONV_KEY = 'apex.conversationId';
 let stored: StoredMessage[] = [];
 let liveText: string | null = null; // laufende Antwort; null = keine läuft
 let liveAt = '';
+let liveThinking = ''; // Denk-Text der laufenden Antwort; verschwindet, sobald die Antwort beginnt
 let conversationId: string | null = null;
 let conversations: Conversation[] | null = null;
 let stream: AbortController | null = null;
@@ -40,7 +43,7 @@ const toMsg = (m: StoredMessage): ChatMsg => ({
 });
 
 function commit() {
-  view = liveText === null ? stored.map(toMsg) : [...stored.map(toMsg), { id: 'live', from: 'apex', text: liveText, at: liveAt }];
+  view = liveText === null ? stored.map(toMsg) : [...stored.map(toMsg), { id: 'live', from: 'apex', text: liveText, at: liveAt, thinking: liveText === '' ? liveThinking : '' }];
   listeners.forEach((l) => l());
 }
 
@@ -59,6 +62,7 @@ function setStored(next: StoredMessage[]) {
 function setLive(text: string | null) {
   if (text !== null && liveText === null) liveAt = new Date().toISOString();
   liveText = text;
+  if (text === null || text !== '') liveThinking = '';
   commit();
 }
 
@@ -119,6 +123,7 @@ function attach(id: string) {
       switch (name) {
         case 'snapshot':
           if (data.running) {
+            liveThinking = String(data.thinking ?? '');
             setLive(String(data.text ?? ''));
             stateSink?.('thinking');
           } else {
@@ -132,6 +137,10 @@ function attach(id: string) {
           stateSink?.(phase === 'answering' || phase === 'tools' ? 'acting' : 'thinking');
           break;
         }
+        case 'thinking':
+          liveThinking += String(data.text);
+          commit();
+          break;
         case 'token':
           setLive((liveText ?? '') + String(data.text));
           break;
