@@ -39,15 +39,13 @@ interface Props {
   onChanged: () => void;
 }
 
-/** Agenda · Heute: Nextcloud-Termine (noch nicht vorbei) und offene Planer-Aufgaben (heute fällig, überfällig oder ohne Termin). */
+/** Agenda: heutige Nextcloud-Termine (noch nicht vorbei) und alle offenen Planer-Aufgaben, nach Fälligkeit sortiert (ohne Termin zuletzt). */
 export function Agenda({ tasks, events, onChanged }: Props) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const now = new Date();
-  const endOfDay = new Date(now);
-  endOfDay.setHours(23, 59, 59, 999);
 
   const rows: Row[] = [];
   for (const e of events ?? []) {
@@ -58,7 +56,6 @@ export function Agenda({ tasks, events, onChanged }: Props) {
   for (const t of tasks ?? []) {
     if (t.done) continue;
     const at = t.due ? new Date(t.due).getTime() : null;
-    if (at !== null && at > endOfDay.getTime()) continue;
     rows.push({ key: `t:${t.id}`, at, time: formatDue(t.due) ?? '—', title: t.title });
   }
   rows.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));

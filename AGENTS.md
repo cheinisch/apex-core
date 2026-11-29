@@ -11,7 +11,7 @@ Anleitung für KI-Agenten (Claude Code, Codex, Copilot u. a.), die in diesem Rep
 
 ```
 dashboard/            React + Vite + TypeScript Web-Oberfläche
-  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus offene Planer-Aufgaben (fällig heute, überfällig oder ohne Termin), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an
+  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus alle offenen Planer-Aufgaben (nach Fälligkeit, ohne Termin zuletzt), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an
   src/views/          jede Route ihre eigene Datei (Overview, Chat, Agents, Tasks, Memory, System, Settings)
   src/lib/api.ts      einzige Stelle für Aufrufe an den Core (/api/*), mit Demo-Fallback
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
