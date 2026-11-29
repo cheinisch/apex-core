@@ -32,7 +32,7 @@ from .calendar_agent import run_calendar
 from .comm_agent import run_comm
 from .mail_agent import triage as mail_triage
 from .mail_client import MailError, list_folders, list_messages, list_period, read_message
-from .news import fetch_news
+from .news import NewsError, check_feed, fetch_article, fetch_news
 from .ops_agent import run_ops
 from .planner import router as planner_router
 from .price import PriceError, fetch_offer, search_offers
@@ -250,6 +250,11 @@ async def agent_route(body: RouteAgentIn) -> dict:
         raise HTTPException(status_code=502, detail=f"Routen-Agent fehlgeschlagen: {exc}") from exc
 
 
+class NewsFeed(BaseModel):
+    name: str = Field(default="", max_length=200)
+    url: str = Field(max_length=2000, pattern=r"^https?://")
+
+
 class AgentContextIn(BaseModel):
     """Gemeinsame Angaben für Agenten, die der Core pro Anfrage mitgibt (Ollama, Zeitzone, Standort, Himmelsquellen)."""
 
@@ -266,6 +271,8 @@ class AgentContextIn(BaseModel):
     aurora_min_kp: float | None = Field(default=None, ge=1, le=9)
     astronomy: bool = False
     launches_limit: int | None = Field(default=None, ge=1, le=10)
+    # Nachrichten-Feeds aus den Einstellungen; fehlt das Feld, gilt die Vorgabe des Dienstes
+    news_feeds: list[NewsFeed] | None = Field(default=None, max_length=50)
 
 
 class SpecialistIn(AgentContextIn):
@@ -284,15 +291,48 @@ def _agent_context(body: AgentContextIn) -> Context:
         aurora_min_kp=body.aurora_min_kp,
         astronomy=body.astronomy,
         launches_limit=body.launches_limit,
+        news_feeds=[f.model_dump() for f in body.news_feeds] if body.news_feeds is not None else None,
     )
 
 
-@app.get("/news")
-async def news(
-    query: str | None = Query(default=None, max_length=100),
-    limit: int = Query(default=8, ge=1, le=20),
-) -> dict:
-    return {"items": await fetch_news(query.strip() if query else None, limit)}
+class NewsIn(BaseModel):
+    feeds: list[NewsFeed] | None = Field(default=None, max_length=50)
+    query: str = Field(default="", max_length=100)
+    limit: int = Field(default=8, ge=1, le=20)
+
+
+class ArticleIn(BaseModel):
+    url: str = Field(max_length=2000, pattern=r"^https?://")
+    feeds: list[NewsFeed] | None = Field(default=None, max_length=50)
+
+
+class FeedCheckIn(BaseModel):
+    url: str = Field(max_length=2000, pattern=r"^https?://")
+
+
+@app.post("/news")
+async def news(body: NewsIn) -> dict:
+    """Meldungen der übergebenen Feeds (ohne `feeds`: Vorgabe des Dienstes), ohne Modell."""
+    feeds = [f.model_dump() for f in body.feeds] if body.feeds is not None else None
+    return {"items": await fetch_news(feeds, body.query.strip() or None, body.limit)}
+
+
+@app.post("/news/article")
+async def news_article(body: ArticleIn) -> dict:
+    """Artikel komplett öffnen (nur öffentliche Ziele). 422 bei ungültiger Adresse, 502 wenn nicht lesbar."""
+    try:
+        return await fetch_article(body.url, [f.model_dump() for f in body.feeds] if body.feeds else None)
+    except NewsError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/news/check")
+async def news_check(body: FeedCheckIn) -> dict:
+    """Prüft eine Feed-Adresse (für „Hinzufügen“ und „Bearbeiten“ in den Einstellungen) → `{title, items}`."""
+    try:
+        return await check_feed(body.url)
+    except NewsError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 # --- Nextcloud (CalDAV): Zugangsdaten und Zeitzone kommen pro Anfrage vom Core ---

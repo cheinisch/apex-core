@@ -4,6 +4,7 @@ import { agentModel, beginRun, type AgentId } from '../agentStatus.js';
 import { readSettings } from '../settingsStore.js';
 import { nextcloudConfig } from '../nextcloud.js';
 import { appTimezone } from '../timezone.js';
+import { activeFeeds } from '../newsStore.js';
 import type { StockCardItem } from '../types.js';
 
 /**
@@ -81,8 +82,13 @@ export function skyBody(): Record<string, unknown> {
   };
 }
 
+/** Feeds des News-Agenten aus den Einstellungen (nur aktive); leer heißt: keine eingerichtet, der Agent sagt das. */
+export function newsBody(): Record<string, unknown> {
+  return { news_feeds: activeFeeds() };
+}
+
 async function runPythonAgent(id: PythonAgentId, question: string): Promise<SpecialistResult> {
-  const body = { ...baseBody(id, question), ...(id === 'astro' ? skyBody() : {}) };
+  const body = { ...baseBody(id, question), ...(id === 'astro' ? skyBody() : {}), ...(id === 'news' ? newsBody() : {}) };
   // Die Schutzzeit im Tools-Dienst ist länger als die der Schleife; ein Fehler dort kommt als 502 mit Meldung.
   return toolsPost<SpecialistResult>(`/agents/${id}`, body);
 }

@@ -1,5 +1,5 @@
 import { beginRun } from '../agentStatus.js';
-import { baseBody, skyBody } from './specialists.js';
+import { baseBody, newsBody, skyBody } from './specialists.js';
 import { projectSnapshot, type ProjectSnapshot } from './ops.js';
 import { mailConfig } from '../mail.js';
 import { nextcloudConfig } from '../nextcloud.js';
@@ -61,6 +61,7 @@ export async function runSupervisor(goal: string, opts: { agents?: string[]; sty
       {
         ...baseBody('supervisor', goal), // enthält auch `query`, das der Tools-Dienst ignoriert
         ...skyBody(),
+        ...newsBody(),
         goal,
         agents: opts.agents,
         style: opts.style,

@@ -23,6 +23,7 @@ import { activityRouter } from './routes/activity.js';
 import { supervisorRouter } from './routes/supervisor.js';
 import { opsRouter } from './routes/ops.js';
 import { pricesRouter } from './routes/prices.js';
+import { newsRouter } from './routes/news.js';
 import { commRouter } from './routes/comm.js';
 import { pushRouter } from './routes/push.js';
 import { presenceRouter } from './routes/presence.js';
@@ -36,6 +37,7 @@ import { bootstrapAccountFromEnv, requireAuth } from './auth.js';
 import { ensureFileDirs } from './files.js';
 import { startWatch } from './ollamaWatch.js';
 import { startScheduler } from './scheduler.js';
+import { seedDefaultFeeds } from './newsStore.js';
 import { startTelegramInbox } from './telegramInbox.js';
 import { startMailWatch } from './mailWatch.js';
 
@@ -68,6 +70,7 @@ app.use(activityRouter);
 app.use(supervisorRouter);
 app.use(opsRouter);
 app.use(pricesRouter);
+app.use(newsRouter);
 app.use(commRouter);
 app.use(pushRouter);
 app.use(presenceRouter);
@@ -83,6 +86,8 @@ app.use((_req, res) => res.status(404).json({ error: 'not found' }));
 bootstrapAccountFromEnv();
 
 const port = Number(process.env.PORT ?? 8080);
+seedDefaultFeeds();
+
 app.listen(port, () => {
   console.log(`apex-core läuft auf :${port}`);
   ensureFileDirs();

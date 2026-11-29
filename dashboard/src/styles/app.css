@@ -656,3 +656,18 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .nc-check input:checked::after { transform: scale(1); }
 .nc-check input:disabled { opacity: 0.5; cursor: default; }
 .nc-empty { padding: 10px 12px; font-size: 12px; color: var(--muted); }
+
+/* Nachrichten-Feeds (Einstellungen) */
+.btn.small { padding: 5px 12px; font-size: 12px; }
+.btn.danger { color: var(--err); border-color: rgba(255, 90, 90, 0.4); }
+.btn.danger:hover { border-color: var(--err); background: rgba(255, 90, 90, 0.08); }
+.feed-list li { align-items: center; }
+.feed-list .feed-main { min-width: 0; flex: 1; }
+.feed-list .feed-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.feed-list .feed-off .feed-name { color: var(--muted); }
+.feed-actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.feed-edit { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+@media (max-width: 640px) {
+  .feed-list li { flex-direction: column; align-items: stretch; }
+  .feed-actions { justify-content: flex-end; }
+}
