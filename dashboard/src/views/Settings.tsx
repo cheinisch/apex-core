@@ -519,7 +519,7 @@ export function Settings() {
             <option value="web">Web-Oberfläche</option>
             <option value="both">Telegram und Web-Oberfläche</option>
           </select>
-          <div className="hint">Telegram braucht einen verbundenen Bot. In der Web-Oberfläche sind überfällige Aufgaben markiert.</div>
+          <div className="hint">Fällige Aufgaben gehen immer an Browser und Smartphone. Telegram kommt zusätzlich dazu und braucht einen verbundenen Bot.</div>
         </div>
       </section>
 

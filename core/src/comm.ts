@@ -20,6 +20,12 @@ export type Channel = (typeof CHANNELS)[number];
 export const PRIORITIES = ['low', 'normal', 'high'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
+/**
+ * Meldungen, die Apex von sich aus schickt (Agenten, fällige Aufgaben, Preise, Briefing, wichtige Mails), gehen immer
+ * auch an Browser (Web-Liste) und Smartphone (App), egal welche Kanäle gewählt sind. Telegram bleibt Sache der Auswahl.
+ */
+const ALWAYS_PHONE_AND_BROWSER = new Set(['agent', 'task', 'price', 'briefing', 'mail']);
+
 export const TITLE_MAX = 80;
 export const TEXT_MAX = 4000;
 const KEEP = 200; // so viele Meldungen bleiben gespeichert
@@ -125,6 +131,7 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
   // Niedrige Priorität stört nicht: nur die Liste, kein Telegram.
   if (priority === 'low') channels = channels.filter((c) => c !== 'telegram');
   if (channels.length === 0) channels = ['web'];
+  if (ALWAYS_PHONE_AND_BROWSER.has(input.kind ?? '')) channels = [...new Set<Channel>([...channels, 'web', 'app'])];
 
   let telegram: Notification['telegram'] = null;
   let error: string | null = null;

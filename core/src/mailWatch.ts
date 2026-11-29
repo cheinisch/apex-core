@@ -1,11 +1,11 @@
 import { db } from './db.js';
 import { mailConfig } from './mail.js';
 import { ollamaUrl, settingsModel } from './ollama.js';
-import { sendTelegram, telegramConfig } from './telegram.js';
+import { deliver } from './comm.js';
 
 /*
  * Postfach-Watch: prüft alle fünf Minuten die neuen Nachrichten, lässt sie vom Postfach-Agenten (tools/,
- * `POST /mail/triage`) einordnen und schickt die als „hoch“ eingestuften per Telegram. Hinaus gehen nur
+ * `POST /mail/triage`) einordnen und meldet die als „hoch“ eingestuften über die Kommunikation (Browser, Smartphone und Telegram). Hinaus gehen nur
  * Absender, Betreff und der kurze Grund; der Mailtext nicht. Der Stand (letzte gesehene UID) liegt in
  * settings (id `mailState`). Beim ersten Lauf wird nichts gemeldet, nur der Stand gesetzt.
  */
@@ -57,12 +57,12 @@ async function triage(body: unknown): Promise<{ messages: TriagedMail[]; maxUid:
 
 let running = false;
 
-/** Ein Prüflauf. Ohne Postfach, Modell oder Telegram passiert nichts. */
+/** Ein Prüflauf. Ohne Postfach oder Modell passiert nichts. */
 export async function checkMailOnce(): Promise<void> {
   if (running) return;
   const cfg = mailConfig();
   const model = settingsModel();
-  if (!cfg || !model || !telegramConfig()) return;
+  if (!cfg || !model) return;
   running = true;
   try {
     const state = readState();
@@ -78,9 +78,12 @@ export async function checkMailOnce(): Promise<void> {
     if (!first) {
       for (const m of r.messages) {
         if (m.priority !== 'hoch') continue;
-        await sendTelegram(
-          `📬 Wichtige Mail\nVon: ${m.from}\nBetreff: ${m.subject || '(ohne Betreff)'}\n${m.reason}`,
-        ).catch((err) => console.warn(`Telegram-Meldung fehlgeschlagen: ${(err as Error).message}`));
+        await deliver({
+          title: 'Wichtige Mail',
+          text: `Von: ${m.from}\nBetreff: ${m.subject || '(ohne Betreff)'}\n${m.reason}`,
+          channels: ['telegram', 'web', 'app'],
+          kind: 'mail',
+        }).catch((err) => console.warn(`Mail-Meldung fehlgeschlagen: ${(err as Error).message}`));
       }
     }
     const newest = Math.max(r.maxUid ?? 0, state.lastUid ?? 0);
