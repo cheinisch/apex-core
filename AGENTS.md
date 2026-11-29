@@ -437,6 +437,7 @@ den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
   wieder Eingaben an. `--no-history` löscht die Unterhaltung beim Beenden.
 - `./apex price <Auftrag>` – Preis-Agent (suchen, beobachten lassen, Verlauf erfragen); `./apex prices [ID]` zeigt die beobachteten Artikel bzw. den Verlauf, `./apex watch <url> [--ziel N] [--stunden H]` beobachtet ohne Modell.
 - `./apex ops <Frage>` / `./apex comm <Auftrag>` – OPS bzw. Comm beauftragen; `./apex channels` zeigt den Kanalstand ohne Modell; `./apex briefing --senden` stellt das Briefing zusätzlich über die Kommunikation zu.
+- `./apex tasks [--alle]` – Aufgaben aus dem Planer (`GET /tasks`, offene zuerst, überfällige markiert); `./apex agenda` zeigt die heutigen Nextcloud-Termine (`GET /agenda`) und die offenen Aufgaben, beides ohne Modell.
 - `./apex briefing` / `./apex supervisor <Ziel> [--agents a,b]` – Morning Briefing bzw. ein freies Ziel über den Supervisor (kann mehrere Minuten dauern, der Core wartet bis zu 20 Minuten auf den Tools-Dienst, die CLI etwas länger).
 - `./apex tool <name> ['{"place": "Geisenheim"}']` – führt ein Werkzeug direkt über `POST /tools/:name` aus und zeigt das
   JSON-Ergebnis. So lassen sich `get_weather`, `geocode_address` und `check_warnings` ohne Modell testen.

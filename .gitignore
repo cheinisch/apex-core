@@ -7,3 +7,5 @@ dist/
 *.tsbuildinfo
 # Lokale Daten: Datenbank, Chat- und Projektdateien
 data/
+__pycache__/
+*.pyc
