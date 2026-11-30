@@ -29,7 +29,8 @@ const DESCRIPTIONS: Record<SpecialistId, string> = {
   warnings:
     'Aktive Wetterwarnungen des DWD und Bevölkerungsschutz-Warnungen (MoWaS, NINA) für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach Warnungen fragt.',
   stocks: 'Aktienkurse abrufen (z. B. AAPL oder SAP.DE). Nur aufrufen, wenn der Nutzer nach einem Kurs fragt.',
-  news: 'Aktuelle Nachrichten aus RSS-Feeds, optional nach Stichwort. Nur aufrufen, wenn der Nutzer nach Nachrichten fragt.',
+  news:
+    'Aktuelle Nachrichten und Meldungen aus den eingerichteten RSS-Feeds (Schlagzeilen, Neues zu einem Stichwort) und einzelne Artikel komplett lesen oder zusammenfassen. Aufrufen, wenn der Nutzer nach aktuellen Nachrichten, News, Schlagzeilen oder einem Artikel fragt.',
   calendar:
     'Termine, Aufgaben und Notizen in Nextcloud: abrufen, anlegen, Aufgaben erledigen, Notizen suchen, lesen, neu anlegen oder um Text ergänzen. Nur aufrufen, wenn der Nutzer ausdrücklich nach Terminen, Aufgaben oder Notizen fragt oder etwas davon anlegen will.',
   route:
