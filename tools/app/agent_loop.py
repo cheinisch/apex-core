@@ -79,7 +79,10 @@ async def run_agent(
             msg = res.json().get("message") or {}
             calls = msg.get("tool_calls") or []
             if not calls:
-                return {"answer": (msg.get("content") or "").strip(), "model": model}
+                answer = (msg.get("content") or "").strip()
+                if not answer:  # leere Antwort nicht als Erfolg melden: sonst steht ein grüner Haken, aber nichts im Chat
+                    raise AgentError("Das Modell hat nach den Werkzeugaufrufen keine Antwort geliefert")
+                return {"answer": answer, "model": model}
 
             messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
             for call in calls:
