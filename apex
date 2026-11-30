@@ -14,6 +14,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 API_URL = os.environ.get("APEX_API_URL", f"http://localhost:{os.environ.get('CORE_PORT', '8090')}").rstrip("/")
@@ -380,6 +381,67 @@ def cmd_supervisor(args):
     _supervisor_call("/agents/supervisor", body)
 
 
+def _local_time(iso: str | None, with_date: bool = True) -> str:
+    """ISO-Zeitpunkt als Ortszeit des Rechners („Fr 28.11. 18:30“); `—` ohne Angabe."""
+    if not iso:
+        return "—"
+    try:
+        d = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone()
+    except ValueError:
+        return iso
+    days = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+    return f"{days[d.weekday()]} {d:%d.%m. %H:%M}" if with_date else f"{d:%H:%M}"
+
+
+def cmd_tasks(args):
+    """Aufgaben aus dem Planer (dieselbe Route wie das Dashboard): offene zuerst, dann nach Fälligkeit."""
+    try:
+        tasks = api_get("/tasks")
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+    shown = [t for t in tasks if args.alle or not t["done"]]
+    if not shown:
+        print("Keine offenen Aufgaben." if not args.alle else "Keine Aufgaben.")
+        return
+    now = datetime.now().astimezone()
+    for t in shown:
+        mark = "x" if t["done"] else " "
+        late = ""
+        if t.get("due") and not t["done"]:
+            try:
+                if datetime.fromisoformat(t["due"].replace("Z", "+00:00")) < now:
+                    late = "  (überfällig)"
+            except ValueError:
+                pass
+        origin = "  [Agent]" if t.get("source") == "agent" else ""
+        print(f"[{mark}] {_local_time(t.get('due')):<16} {t['title']}{late}{origin}   {t['id']}")
+    print(f"\n{sum(1 for t in shown if not t['done'])} offen" + (f", {sum(1 for t in shown if t['done'])} erledigt" if args.alle else ""))
+
+
+def cmd_agenda(_args):
+    """Was die Agenda-Kachel zeigt: heutige Nextcloud-Termine und alle offenen Aufgaben."""
+    try:
+        agenda = api_get("/agenda")
+    except RuntimeError as e:
+        agenda = None
+        print(f"Termine: nicht verfügbar ({e})")
+    if agenda is not None:
+        if not agenda["configured"]:
+            print("Termine: Nextcloud nicht verbunden")
+        elif not agenda["events"]:
+            print("Termine heute: keine")
+        else:
+            print("Termine heute:")
+            for e in agenda["events"]:
+                when = "ganztägig" if e["allDay"] else _local_time(e["start"], with_date=False)
+                where = f"  ({e['location']})" if e.get("location") else ""
+                print(f"  {when:<10} {e['title']}{where}  [{e['calendar']}]")
+    print()
+    print("Aufgaben:")
+    cmd_tasks(argparse.Namespace(alle=False))
+
+
 # --- CLI -----------------------------------------------------------------------------
 
 def main():
@@ -472,6 +534,13 @@ def main():
 
     s = sub.add_parser("channels", help="Stand der Kanäle anzeigen (Telegram, Web, App), ohne Modell")
     s.set_defaults(func=cmd_channels)
+
+    s = sub.add_parser("tasks", help="Aufgaben aus dem Planer anzeigen (offene zuerst), ohne Modell")
+    s.add_argument("--alle", action="store_true", help="auch erledigte Aufgaben zeigen")
+    s.set_defaults(func=cmd_tasks)
+
+    s = sub.add_parser("agenda", help="heutige Nextcloud-Termine und offene Aufgaben anzeigen, ohne Modell")
+    s.set_defaults(func=cmd_agenda)
 
     s = sub.add_parser("supervisor", help="Supervisor mit einem Ziel beauftragen; er startet die nötigen Agenten selbst")
     s.add_argument("ziel", nargs="+", help="z. B. was steht heute an und brauche ich eine Jacke?")
