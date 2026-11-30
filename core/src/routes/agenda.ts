@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { listNextcloudEvents, listNextcloudTasks, nextcloudConfig } from '../nextcloud.js';
+import { completeNextcloudTask, deleteNextcloudTask, listNextcloudEvents, listNextcloudTasks, nextcloudConfig } from '../nextcloud.js';
 import { appTimezone } from '../timezone.js';
 import { readSettings } from '../settingsStore.js';
 
@@ -37,4 +37,27 @@ agendaRouter.get('/agenda', async (req, res) => {
     ...(events.status === 'rejected' ? { eventsError: reason(events) } : {}),
     ...(tasks.status === 'rejected' ? { tasksError: reason(tasks) } : {}),
   });
+});
+
+/** Nextcloud-Aufgabe aus der Agenda erledigen bzw. löschen (nur Listen mit Schreibfreigabe); 502 mit Grund bei Fehler. */
+agendaRouter.post('/agenda/tasks/:uid/complete', async (req, res) => {
+  const cfg = nextcloudConfig();
+  if (!cfg) return res.status(400).json({ error: 'Nextcloud ist nicht verbunden.' });
+  try {
+    await completeNextcloudTask(cfg, req.params.uid, appTimezone());
+    res.status(204).end();
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+agendaRouter.delete('/agenda/tasks/:uid', async (req, res) => {
+  const cfg = nextcloudConfig();
+  if (!cfg) return res.status(400).json({ error: 'Nextcloud ist nicht verbunden.' });
+  try {
+    await deleteNextcloudTask(cfg, req.params.uid);
+    res.status(204).end();
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : String(err) });
+  }
 });

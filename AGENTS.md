@@ -11,7 +11,7 @@ Anleitung für KI-Agenten (Claude Code, Codex, Copilot u. a.), die in diesem Rep
 
 ```
 dashboard/            React + Vite + TypeScript Web-Oberfläche
-  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus alle offenen Nextcloud-Aufgaben (VTODO) und Planer-Aufgaben (nach Fälligkeit, ohne Termin zuletzt), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an; Auswahl „Priorisierte Liste“ (`settings.agendaList`) lädt zunächst nur die Nextcloud-Aufgaben dieser Liste, „Weitere laden“ die übrigen; Listen lassen sich in Einstellungen → Nextcloud per „In Agenda“ ausblenden (`settings.agendaHidden`)
+  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus alle offenen Nextcloud-Aufgaben (VTODO) und Planer-Aufgaben (nach Fälligkeit, ohne Termin zuletzt), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an; Auswahl „Priorisierte Liste“ (`settings.agendaList`) lädt zunächst nur die Nextcloud-Aufgaben dieser Liste, „Weitere laden“ die übrigen; Listen lassen sich in Einstellungen → Nextcloud per „In Agenda“ ausblenden (`settings.agendaHidden`); beim Überfahren einer Aufgabe erscheinen ✓ (erledigt) und ✕ (löschen, mit Rückfrage), bei Terminen nicht
   src/views/          jede Route ihre eigene Datei (Overview, Chat, Agents, Tasks, Memory, System, Settings)
   src/lib/api.ts      einzige Stelle für Aufrufe an den Core (/api/*), mit Demo-Fallback
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
@@ -36,7 +36,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/memory/search.ts `searchMemories(query, all, limit, allow?)`: gleicht die Indizes ab, fragt die aktiven Backends und mischt sie per RRF
   src/traceStore.ts   Spuren der Agentenläufe in der Tabelle `traces` (die letzten 2 000); geschrieben von `beginRun()` in `agentStatus.ts`
   src/routes/activity.ts Route `GET /activity` („Was geschah“ im Dashboard)
-  src/routes/agenda.ts Route `GET /agenda` (heutige Termine und offene Nextcloud-Aufgaben für die Agenda-Kachel, über `tools/` `/caldav/events` und `/caldav/tasks`)
+  src/routes/agenda.ts Route `GET /agenda` (heutige Termine und offene Nextcloud-Aufgaben für die Agenda-Kachel, über `tools/` `/caldav/events` und `/caldav/tasks`; dazu Erledigen/Löschen einer Nextcloud-Aufgabe über `/caldav/tasks/complete` und `/caldav/tasks/delete`)
   src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Prüfung der Zugangsdaten über `tools/` (`/caldav/verify`)
   src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
@@ -227,6 +227,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/telegram/test`                 | Testnachricht an den gespeicherten Chat → `{ok}`; 400/502 wie oben |
 | DELETE  | `/telegram`                      | `204`; entfernt Token und Chat-ID |
 | GET     | `/agenda?list=`                  | `{configured, events, tasks, eventsError?, tasksError?}` (mit `list` = Kennung einer Nextcloud-Aufgabenliste kommen die Aufgaben nur aus dieser Liste; nicht freigegeben → `tasksError`; ohne `list` fehlen die Listen aus `settings.agendaHidden`): heutige Termine (`AgendaEvent`: `uid`, `title`, `start`, `end`, `allDay`, `location`, `calendar`) und offene Aufgaben (`AgendaTask`: `uid`, `title`, `due`, `dueText`, `done`, `calendar`) aus den zum Lesen freigegebenen Nextcloud-Kalendern bzw. Aufgabenlisten; beides getrennt gelesen, ein Fehler (z. B. keine Freigabe) steht im jeweiligen `…Error`, das andere kommt trotzdem; ohne Verbindung `configured: false` und leer |
+| POST    | `/agenda/tasks/:uid/complete`    | `204`; erledigt eine Nextcloud-Aufgabe (nur Listen mit Schreibfreigabe); 400 ohne Verbindung, 502 mit Grund |
+| DELETE  | `/agenda/tasks/:uid`             | `204`; löscht eine Nextcloud-Aufgabe (nur Listen mit Schreibfreigabe); 400 ohne Verbindung, 502 mit Grund |
 | GET     | `/tasks`                         | `Task[]`; offene zuerst, dann nach Fälligkeit |
 | POST    | `/tasks`                         | `{title, due?, flow?}` (`due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
 | PATCH   | `/tasks/:id`                     | `{title?, due?, done?, flow?}` → `Task`, 404 wenn unbekannt, 400 bei ungültigem Ablauf |

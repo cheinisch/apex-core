@@ -292,3 +292,19 @@ def complete_task(cfg: dict[str, Any], uid: str, tz: str) -> dict[str, Any]:
     except Exception as exc:
         raise CalDAVError(str(exc) or exc.__class__.__name__) from exc
     raise CalDAVError("Aufgabe nicht gefunden")
+
+
+def delete_task(cfg: dict[str, Any], uid: str) -> dict[str, Any]:
+    """Löscht eine Aufgabe (offen oder erledigt) aus einer zum Schreiben freigegebenen Liste."""
+    client = _client(cfg)
+    try:
+        for cal in _need(_calendars(client, "VTODO", cfg, "write"), "VTODO", "write"):
+            for todo in cal.todos(include_completed=True):
+                if _text(todo.icalendar_component.get("uid")) == uid:
+                    todo.delete()
+                    return {"uid": uid, "calendar": _cal_name(cal)}
+    except CalDAVError:
+        raise
+    except Exception as exc:
+        raise CalDAVError(str(exc) or exc.__class__.__name__) from exc
+    raise CalDAVError("Aufgabe nicht gefunden")

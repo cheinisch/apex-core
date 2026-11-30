@@ -19,6 +19,7 @@ from .chromecast import list_interfaces
 from .caldav_client import (
     CalDAVError,
     complete_task,
+    delete_task,
     create_event,
     create_task,
     list_calendars,
@@ -443,6 +444,11 @@ def caldav_task_create(body: TaskCreateIn) -> dict:
     due = parse_time(body.due, tz) if body.due else None
     created = _caldav(create_task, body.cfg.model_dump(), body.title, due, tz)
     return {"created": True, "title": body.title, **created}
+
+
+@app.post("/caldav/tasks/delete")
+def caldav_task_delete(body: TaskCompleteIn) -> dict:
+    return {"deleted": _caldav(delete_task, body.cfg.model_dump(), body.uid)}
 
 
 @app.post("/caldav/tasks/complete")
