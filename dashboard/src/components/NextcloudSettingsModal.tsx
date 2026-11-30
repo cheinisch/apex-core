@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import { saveSettings, useSettings } from '../lib/settings';
 import type { NextcloudCalendar, NextcloudCalendars, NextcloudStatus } from '../lib/types';
 
 export type NextcloudFeedback = { kind: 'idle' | 'loading' | 'ok' | 'error'; text?: string };
@@ -19,6 +20,7 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
   const [feedback, setFeedback] = useState<NextcloudFeedback>({ kind: 'idle' });
   const [lists, setLists] = useState<NextcloudCalendars | null>(null);
   const [listError, setListError] = useState('');
+  const hidden = useSettings().agendaHidden ?? [];
 
   const loadLists = () => {
     setListError('');
@@ -44,6 +46,11 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
     }
   }
 
+  function setShown(id: string, shown: boolean) {
+    const rest = hidden.filter((x) => x !== id);
+    void saveSettings({ agendaHidden: shown ? rest : [...rest, id] });
+  }
+
   function renderList(title: string, kind: 'events' | 'tasks', items: NextcloudCalendar[]) {
     return (
       <div className="nc-lists">
@@ -61,6 +68,12 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
                 <input type="checkbox" checked={c.write} onChange={(e) => void toggle(kind, c, 'write', e.target.checked)} />
                 Schreiben
               </label>
+              {kind === 'tasks' && (
+                <label className={`nc-check ${!hidden.includes(c.id) ? 'on' : ''}`} title="In der Agenda der Übersicht anzeigen">
+                  <input type="checkbox" checked={!hidden.includes(c.id)} disabled={!c.read} onChange={(e) => setShown(c.id, e.target.checked)} />
+                  In Agenda
+                </label>
+              )}
             </div>
           ))}
         </div>
@@ -145,7 +158,7 @@ export function NextcloudSettingsModal({ open, onClose, status, onChanged }: Pro
             {listError && <div className="status error">{listError}</div>}
             {lists && renderList('Kalender', 'events', lists.events)}
             {lists && renderList('Aufgabenlisten', 'tasks', lists.tasks)}
-            {lists && <div className="hint">Lesen: Apex darf Einträge abrufen. Schreiben: Apex darf neue Einträge anlegen bzw. Aufgaben erledigen. Neue Einträge landen in der ersten Liste mit Schreibfreigabe.</div>}
+            {lists && <div className="hint">Lesen: Apex darf Einträge abrufen. Schreiben: Apex darf neue Einträge anlegen bzw. Aufgaben erledigen. Neue Einträge landen in der ersten Liste mit Schreibfreigabe. „In Agenda“: ob die Aufgaben der Liste in der Agenda der Übersicht erscheinen (Apex selbst darf sie trotzdem lesen).</div>}
           </>
         )}
 

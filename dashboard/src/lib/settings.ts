@@ -69,6 +69,8 @@ export interface Settings {
   launchesLimit: number;
   /** Priorisierte Nextcloud-Aufgabenliste (Kennung) für die Agenda-Kachel; leer = alle Listen. */
   agendaList: string;
+  /** Nextcloud-Aufgabenlisten (Kennungen), die in der Agenda nicht erscheinen. */
+  agendaHidden: string[];
 }
 
 const DEFAULTS: Settings = {
@@ -106,6 +108,7 @@ const DEFAULTS: Settings = {
   launchesEnabled: true,
   launchesLimit: 5,
   agendaList: '',
+  agendaHidden: [],
 };
 
 /**

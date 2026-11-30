@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { listNextcloudEvents, listNextcloudTasks, nextcloudConfig } from '../nextcloud.js';
 import { appTimezone } from '../timezone.js';
+import { readSettings } from '../settingsStore.js';
 
 /** Agenda der Übersicht: heutige Termine und offene Aufgaben aus den freigegebenen Nextcloud-Kalendern und -Listen (nur lesen). */
 export const agendaRouter = Router();
@@ -14,16 +15,19 @@ function dayIso(tz: string, offset: number): string {
 /**
  * `{configured, events, tasks, eventsError?, tasksError?}`. Termine und Aufgaben werden getrennt gelesen: scheitert eines
  * (z. B. keine Freigabe zum Lesen), steht der Grund im jeweiligen `…Error`, das andere kommt trotzdem.
- * Ohne Nextcloud-Verbindung ist alles leer. Mit `?list=<Listen-Kennung>` kommen die Aufgaben nur aus dieser Liste.
+ * Ohne Nextcloud-Verbindung ist alles leer. Mit `?list=<Listen-Kennung>` kommen die Aufgaben nur aus dieser Liste, sonst ohne die in den Einstellungen ausgeblendeten (`agendaHidden`).
  */
 agendaRouter.get('/agenda', async (req, res) => {
   const cfg = nextcloudConfig();
   if (!cfg) return res.json({ configured: false, events: [], tasks: [] });
   const tz = appTimezone();
   const list = typeof req.query.list === 'string' && req.query.list.trim() ? req.query.list.trim() : undefined;
+  // In den Einstellungen ausgeblendete Listen (`settings.agendaHidden`); eine ausdrücklich gewählte Liste (`?list=`) gilt immer.
+  const hidden = readSettings().agendaHidden;
+  const exclude = Array.isArray(hidden) ? hidden.filter((x): x is string => typeof x === 'string') : [];
   const [events, tasks] = await Promise.allSettled([
     listNextcloudEvents(cfg, `${dayIso(tz, 0)}T00:00:00`, `${dayIso(tz, 1)}T00:00:00`, tz),
-    listNextcloudTasks(cfg, tz, list),
+    listNextcloudTasks(cfg, tz, list, exclude),
   ]);
   const reason = (r: PromiseRejectedResult) => (r.reason instanceof Error ? r.reason.message : String(r.reason));
   res.json({
