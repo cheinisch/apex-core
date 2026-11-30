@@ -365,6 +365,7 @@ class EventCreateIn(CalBase):
 
 class TasksIn(CalBase):
     include_done: bool = False
+    list_id: str | None = Field(None, max_length=500)
 
 
 class TaskCreateIn(CalBase):
@@ -432,7 +433,7 @@ def caldav_event_create(body: EventCreateIn) -> dict:
 @app.post("/caldav/tasks")
 def caldav_tasks(body: TasksIn) -> dict:
     tz = _zone(body.tz)
-    return {"tasks": _caldav(list_tasks, body.cfg.model_dump(), body.include_done, tz)}
+    return {"tasks": _caldav(list_tasks, body.cfg.model_dump(), body.include_done, tz, body.list_id)}
 
 
 @app.post("/caldav/tasks/create")

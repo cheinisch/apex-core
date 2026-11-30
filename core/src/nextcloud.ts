@@ -164,8 +164,8 @@ export interface AgendaTask {
   calendar: string;
 }
 
-/** Offene Aufgaben aus allen zum Lesen freigegebenen Aufgabenlisten (nach Fälligkeit, ohne Termin zuletzt). */
-export async function listNextcloudTasks(cfg: NextcloudConfig, tz: string): Promise<AgendaTask[]> {
-  const r = await callTools<{ tasks: AgendaTask[] }>('/caldav/tasks', { cfg, tz, include_done: false });
+/** Offene Aufgaben aus allen zum Lesen freigegebenen Aufgabenlisten (nach Fälligkeit, ohne Termin zuletzt); mit `listId` nur aus dieser Liste. */
+export async function listNextcloudTasks(cfg: NextcloudConfig, tz: string, listId?: string): Promise<AgendaTask[]> {
+  const r = await callTools<{ tasks: AgendaTask[] }>('/caldav/tasks', { cfg, tz, include_done: false, ...(listId ? { list_id: listId } : {}) });
   return r.tasks;
 }

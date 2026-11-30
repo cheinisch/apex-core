@@ -15,6 +15,10 @@ interface Props {
   agents: Agent[] | null;
   tasks: Task[] | null;
   agenda: AgendaData | null;
+  agendaList: string;
+  agendaAll: boolean;
+  onAgendaList: (id: string) => void;
+  onAgendaAll: () => void;
   onAgendaChanged: () => void;
   system: SystemInfo | null;
   weather: Weather | null;
@@ -22,7 +26,7 @@ interface Props {
   onOpenSettings: () => void;
 }
 
-export function Overview({ state, setState, agents, tasks, agenda, onAgendaChanged, system, weather, warnings, onOpenSettings }: Props) {
+export function Overview({ state, setState, agents, tasks, agenda, agendaList, agendaAll, onAgendaList, onAgendaAll, onAgendaChanged, system, weather, warnings, onOpenSettings }: Props) {
   return (
     <div className="overview">
       <div className="tl"><Clock weather={weather} warnings={warnings} /></div>
@@ -34,7 +38,7 @@ export function Overview({ state, setState, agents, tasks, agenda, onAgendaChang
         </div>
       </div>
       <Chat onState={setState} onOpenSettings={onOpenSettings} />
-      <Agenda tasks={tasks} agenda={agenda} onChanged={onAgendaChanged} />
+      <Agenda tasks={tasks} agenda={agenda} list={agendaList} all={agendaAll} onList={onAgendaList} onAll={onAgendaAll} onChanged={onAgendaChanged} />
     </div>
   );
 }

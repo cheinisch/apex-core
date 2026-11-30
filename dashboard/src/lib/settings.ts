@@ -67,6 +67,8 @@ export interface Settings {
   launchesEnabled: boolean;
   /** Anzahl angezeigter Raketenstarts (1 bis 10). */
   launchesLimit: number;
+  /** Priorisierte Nextcloud-Aufgabenliste (Kennung) für die Agenda-Kachel; leer = alle Listen. */
+  agendaList: string;
 }
 
 const DEFAULTS: Settings = {
@@ -103,6 +105,7 @@ const DEFAULTS: Settings = {
   astronomyEnabled: true,
   launchesEnabled: true,
   launchesLimit: 5,
+  agendaList: '',
 };
 
 /**

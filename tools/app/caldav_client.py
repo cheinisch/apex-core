@@ -235,11 +235,17 @@ def _task_row(todo: Any, cal_name: str, tz: str) -> dict[str, Any]:
     }
 
 
-def list_tasks(cfg: dict[str, Any], include_done: bool, tz: str) -> list[dict[str, Any]]:
+def list_tasks(cfg: dict[str, Any], include_done: bool, tz: str, list_id: str | None = None) -> list[dict[str, Any]]:
+    """Offene (oder alle) Aufgaben der zum Lesen freigegebenen Listen; mit `list_id` nur diese eine Liste."""
     client = _client(cfg)
     out: list[dict[str, Any]] = []
     try:
-        for cal in _need(_calendars(client, "VTODO", cfg, "read"), "VTODO", "read"):
+        cals = _need(_calendars(client, "VTODO", cfg, "read"), "VTODO", "read")
+        if list_id:
+            cals = [c for c in cals if cal_id(c) == list_id]
+            if not cals:
+                raise CalDAVError("Die gewählte Aufgabenliste ist nicht (mehr) zum Lesen freigegeben.")
+        for cal in cals:
             name = _cal_name(cal)
             for todo in cal.todos(include_completed=include_done):
                 row = _task_row(todo, name, tz)
