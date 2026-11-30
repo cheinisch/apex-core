@@ -11,7 +11,7 @@ Anleitung für KI-Agenten (Claude Code, Codex, Copilot u. a.), die in diesem Rep
 
 ```
 dashboard/            React + Vite + TypeScript Web-Oberfläche
-  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus alle offenen Planer-Aufgaben (nach Fälligkeit, ohne Termin zuletzt), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an
+  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus alle offenen Nextcloud-Aufgaben (VTODO) und Planer-Aufgaben (nach Fälligkeit, ohne Termin zuletzt), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an
   src/views/          jede Route ihre eigene Datei (Overview, Chat, Agents, Tasks, Memory, System, Settings)
   src/lib/api.ts      einzige Stelle für Aufrufe an den Core (/api/*), mit Demo-Fallback
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
@@ -36,7 +36,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/memory/search.ts `searchMemories(query, all, limit, allow?)`: gleicht die Indizes ab, fragt die aktiven Backends und mischt sie per RRF
   src/traceStore.ts   Spuren der Agentenläufe in der Tabelle `traces` (die letzten 2 000); geschrieben von `beginRun()` in `agentStatus.ts`
   src/routes/activity.ts Route `GET /activity` („Was geschah“ im Dashboard)
-  src/routes/agenda.ts Route `GET /agenda` (heutige Termine für die Agenda-Kachel, über `tools/` `/caldav/events`)
+  src/routes/agenda.ts Route `GET /agenda` (heutige Termine und offene Nextcloud-Aufgaben für die Agenda-Kachel, über `tools/` `/caldav/events` und `/caldav/tasks`)
   src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Prüfung der Zugangsdaten über `tools/` (`/caldav/verify`)
   src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
   src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
@@ -226,7 +226,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/telegram`                      | `{token, chatId}` → `TelegramStatus`; prüft den Token bei Telegram (`getMe`), 400 bei ungültiger Eingabe, 502 wenn Telegram scheitert |
 | POST    | `/telegram/test`                 | Testnachricht an den gespeicherten Chat → `{ok}`; 400/502 wie oben |
 | DELETE  | `/telegram`                      | `204`; entfernt Token und Chat-ID |
-| GET     | `/agenda`                        | `{configured, events}`: heutige Termine (`AgendaEvent`: `uid`, `title`, `start`, `end`, `allDay`, `location`, `calendar`) aus den zum Lesen freigegebenen Nextcloud-Kalendern; ohne Verbindung `configured: false` und leer; 502, wenn Nextcloud scheitert oder kein Kalender freigegeben ist |
+| GET     | `/agenda`                        | `{configured, events, tasks, eventsError?, tasksError?}`: heutige Termine (`AgendaEvent`: `uid`, `title`, `start`, `end`, `allDay`, `location`, `calendar`) und offene Aufgaben (`AgendaTask`: `uid`, `title`, `due`, `dueText`, `done`, `calendar`) aus den zum Lesen freigegebenen Nextcloud-Kalendern bzw. Aufgabenlisten; beides getrennt gelesen, ein Fehler (z. B. keine Freigabe) steht im jeweiligen `…Error`, das andere kommt trotzdem; ohne Verbindung `configured: false` und leer |
 | GET     | `/tasks`                         | `Task[]`; offene zuerst, dann nach Fälligkeit |
 | POST    | `/tasks`                         | `{title, due?, flow?}` (`due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
 | PATCH   | `/tasks/:id`                     | `{title?, due?, done?, flow?}` → `Task`, 404 wenn unbekannt, 400 bei ungültigem Ablauf |
@@ -437,7 +437,7 @@ den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
   wieder Eingaben an. `--no-history` löscht die Unterhaltung beim Beenden.
 - `./apex price <Auftrag>` – Preis-Agent (suchen, beobachten lassen, Verlauf erfragen); `./apex prices [ID]` zeigt die beobachteten Artikel bzw. den Verlauf, `./apex watch <url> [--ziel N] [--stunden H]` beobachtet ohne Modell.
 - `./apex ops <Frage>` / `./apex comm <Auftrag>` – OPS bzw. Comm beauftragen; `./apex channels` zeigt den Kanalstand ohne Modell; `./apex briefing --senden` stellt das Briefing zusätzlich über die Kommunikation zu.
-- `./apex tasks [--alle]` – Aufgaben aus dem Planer (`GET /tasks`, offene zuerst, überfällige markiert); `./apex agenda` zeigt die heutigen Nextcloud-Termine (`GET /agenda`) und die offenen Aufgaben, beides ohne Modell.
+- `./apex tasks [--alle]` – Aufgaben aus dem Planer (`GET /tasks`, offene zuerst, überfällige markiert); `./apex agenda` zeigt die heutigen Nextcloud-Termine und die offenen Aufgaben (Nextcloud und Planer, `GET /agenda`), beides ohne Modell.
 - `./apex briefing` / `./apex supervisor <Ziel> [--agents a,b]` – Morning Briefing bzw. ein freies Ziel über den Supervisor (kann mehrere Minuten dauern, der Core wartet bis zu 20 Minuten auf den Tools-Dienst, die CLI etwas länger).
 - `./apex tool <name> ['{"place": "Geisenheim"}']` – führt ein Werkzeug direkt über `POST /tools/:name` aus und zeigt das
   JSON-Ergebnis. So lassen sich `get_weather`, `geocode_address` und `check_warnings` ohne Modell testen.

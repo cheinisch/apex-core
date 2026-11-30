@@ -132,8 +132,8 @@ export const api = {
   pushTest: () => coreJson<{ sent: number; failed: number }>('/push/test', { method: 'POST' }),
   pushDisconnect: () => coreJson<unknown>('/push', { method: 'DELETE' }),
   tasks: () => get<Task[]>('/tasks', () => mock.tasks),
-  /** Heutige Nextcloud-Termine; ohne Verbindung, Freigabe oder Core einfach leer. */
-  agenda: () => get<AgendaData>('/agenda', () => ({ configured: false, events: [] })),
+  /** Heutige Nextcloud-Termine und offene Nextcloud-Aufgaben; ohne Verbindung, Freigabe oder Core einfach leer. */
+  agenda: () => get<AgendaData>('/agenda', () => ({ configured: false, events: [], tasks: [] })),
   activity: () => get<ActivityEvent[]>('/activity', () => mock.activity),
   system: () => get<SystemInfo>('/system', mock.system),
   weather: (lat: number, lon: number) => get<Weather>(`/weather?lat=${lat}&lon=${lon}`, () => mock.weather),
