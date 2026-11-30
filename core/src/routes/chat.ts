@@ -13,7 +13,8 @@ import {
 } from '../ollama.js';
 import { runTool, TOOLS, weatherTool, writeCode } from '../tools.js';
 import type { Memory, StockCardItem, WeatherCardData } from '../types.js';
-import { SPECIALIST_TOOLS, runSpecialistTool } from '../agents/specialists.js';
+import { SPECIALIST_TOOLS, runSpecialistAgent, runSpecialistTool } from '../agents/specialists.js';
+import { isNewsQuestion } from '../newsIntent.js';
 import { beginRun } from '../agentStatus.js';
 import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
 import { OPS_TOOL, runOpsTool } from '../agents/ops.js';
@@ -195,11 +196,33 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
     let resolved = false;
     setPhase(job, thinkNow ? 'thinking' : 'sending');
 
+    // Eindeutige Nachrichtenfrage: direkt an den News-Agenten, ohne dass das Modell ihn wählen muss (kleine Modelle
+    // tun das oft nicht). Seine Antwort geht unverändert in den Chat; scheitert er, antwortet das Modell wie gewohnt.
+    if (toolsOn && readSettings().newsShortcut !== false && isNewsQuestion(lastUser)) {
+      setPhase(job, 'tools');
+      emit(job, { type: 'tool', names: 'ask_news_agent' });
+      try {
+        const answer = (await runSpecialistAgent('news', lastUser)).answer.trim();
+        if (answer) {
+          first = false;
+          setPhase(job, 'answering');
+          full += answer;
+          job.text += answer;
+          emit(job, { type: 'token', text: answer });
+          resolved = true;
+        }
+      } catch (err) {
+        if (signal.aborted) throw err;
+        notice(job, `News-Agent nicht erreichbar (${(err as Error).message.slice(0, 160)}) – das Modell antwortet ohne.`);
+      }
+      if (!resolved) setPhase(job, thinkNow ? 'thinking' : 'sending');
+    }
+
     // Werkzeugaufrufe: bis zu 4 Runden Modell → Werkzeug → Modell. Unterstützt das Modell keine
     // Werkzeuge, meldet Ollama einen Fehler – dann ohne Werkzeuge erneut versuchen.
     // Modell ohne Werkzeug-Unterstützung: gar nicht erst Werkzeuge anbieten, sondern das klar sagen.
     // Ältere Ollama-Versionen liefern keine Fähigkeiten – dann bleiben Werkzeuge an.
-    if (useTools) {
+    if (useTools && !resolved) {
       const caps = await capabilities(base, model);
       if (caps.length > 0 && !caps.includes('tools')) {
         useTools = false;
@@ -207,7 +230,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       }
     }
 
-    for (let round = 0; round < 4; round++) {
+    for (let round = 0; round < 4 && !resolved; round++) {
       let roundText = '';
       let result: { toolCalls?: ToolCall[] };
       try {
