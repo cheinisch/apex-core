@@ -24,3 +24,36 @@ export function isNewsQuestion(text: string): boolean {
   if (URL_READ.test(t) && READ_WORD.test(t)) return true;
   return false;
 }
+
+// --- Folgefragen zu einer Nachrichtenliste ---------------------------------------------------------------------------
+
+const FOLLOW_UP = /\b(zusammen\w*|fass\w*|lies|lesen|artikel|genauer|details?|mehr\s+dazu|alles|alle)\b/i;
+const LINK = /https?:\/\/[^\s)\]>"']+/gi;
+const MAX_LINKS = 8;
+
+/** Links einer früheren Antwort, ohne Doppelte und ohne Satzzeichen am Ende (höchstens 8). */
+export function linksOf(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.match(LINK) ?? []) {
+    const url = m.replace(/[.,;:!?*_]+$/, '');
+    if (!out.includes(url)) out.push(url);
+  }
+  return out.slice(0, MAX_LINKS);
+}
+
+/**
+ * Folgefrage nach einer Nachrichtenliste („fasse alles zusammen“, „lies die Artikel“): Enthielt die letzte Antwort von Apex
+ * mindestens drei Links, ist das eine Zusammenfassung dieser Meldungen. Liefert den Auftrag für den News-Agenten
+ * oder `null`, wenn es keine solche Folgefrage ist. Wer selbst einen Link mitschickt, wird von `isNewsQuestion` bedient.
+ */
+export function newsFollowUp(text: string, previousReply: string | undefined): string | null {
+  const t = text.trim();
+  if (!t || t.length > 120 || !previousReply || MESSAGING.test(t) || URL_READ.test(t)) return null;
+  if (!FOLLOW_UP.test(t)) return null;
+  const links = linksOf(previousReply);
+  if (links.length < 3) return null;
+  return (
+    `Fasse diese Meldungen zusammen. Öffne alle Links in einem einzigen Aufruf mit read_articles und schreibe zu jeder Meldung ` +
+    `zwei bis drei Sätze:\n${links.join('\n')}`
+  );
+}

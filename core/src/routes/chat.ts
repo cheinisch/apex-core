@@ -14,7 +14,7 @@ import {
 import { runTool, TOOLS, weatherTool, writeCode } from '../tools.js';
 import type { Memory, StockCardItem, WeatherCardData } from '../types.js';
 import { SPECIALIST_TOOLS, runSpecialistAgent, runSpecialistTool } from '../agents/specialists.js';
-import { isNewsQuestion } from '../newsIntent.js';
+import { isNewsQuestion, newsFollowUp } from '../newsIntent.js';
 import { beginRun } from '../agentStatus.js';
 import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
 import { OPS_TOOL, runOpsTool } from '../agents/ops.js';
@@ -198,11 +198,16 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
 
     // Eindeutige Nachrichtenfrage: direkt an den News-Agenten, ohne dass das Modell ihn wählen muss (kleine Modelle
     // tun das oft nicht). Seine Antwort geht unverändert in den Chat; scheitert er, antwortet das Modell wie gewohnt.
-    if (toolsOn && readSettings().newsShortcut !== false && isNewsQuestion(lastUser)) {
+    // Auch Folgefragen zu einer eben gezeigten Nachrichtenliste („fasse alles zusammen“) gehen an ihn.
+    const lastReply = [...history].reverse().find((m) => m.role === 'assistant')?.content;
+    const newsQuery = toolsOn && readSettings().newsShortcut !== false
+      ? (isNewsQuestion(lastUser) ? lastUser : newsFollowUp(lastUser, lastReply))
+      : null;
+    if (newsQuery) {
       setPhase(job, 'tools');
       emit(job, { type: 'tool', names: 'ask_news_agent' });
       try {
-        const answer = (await runSpecialistAgent('news', lastUser)).answer.trim();
+        const answer = (await runSpecialistAgent('news', newsQuery)).answer.trim();
         if (answer) {
           first = false;
           setPhase(job, 'answering');
