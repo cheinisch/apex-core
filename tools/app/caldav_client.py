@@ -235,8 +235,8 @@ def _task_row(todo: Any, cal_name: str, tz: str) -> dict[str, Any]:
     }
 
 
-def list_tasks(cfg: dict[str, Any], include_done: bool, tz: str, list_id: str | None = None) -> list[dict[str, Any]]:
-    """Offene (oder alle) Aufgaben der zum Lesen freigegebenen Listen; mit `list_id` nur diese eine Liste."""
+def list_tasks(cfg: dict[str, Any], include_done: bool, tz: str, list_id: str | None = None, exclude_ids: list[str] | None = None) -> list[dict[str, Any]]:
+    """Offene (oder alle) Aufgaben der zum Lesen freigegebenen Listen; mit `list_id` nur diese eine Liste, sonst ohne die Listen in `exclude_ids`."""
     client = _client(cfg)
     out: list[dict[str, Any]] = []
     try:
@@ -245,6 +245,8 @@ def list_tasks(cfg: dict[str, Any], include_done: bool, tz: str, list_id: str | 
             cals = [c for c in cals if cal_id(c) == list_id]
             if not cals:
                 raise CalDAVError("Die gewählte Aufgabenliste ist nicht (mehr) zum Lesen freigegeben.")
+        elif exclude_ids:
+            cals = [c for c in cals if cal_id(c) not in exclude_ids]
         for cal in cals:
             name = _cal_name(cal)
             for todo in cal.todos(include_completed=include_done):

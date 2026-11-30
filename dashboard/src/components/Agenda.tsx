@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AgendaData, AgendaEvent, NextcloudCalendar, Task } from '../lib/types';
 import { api } from '../lib/api';
 import { formatDue } from '../lib/dueFormat';
+import { useSettings } from '../lib/settings';
 
 interface Row {
   key: string;
@@ -57,6 +58,14 @@ export function Agenda({ tasks, agenda, list, all, onList, onAll, onChanged }: P
     api.nextcloudCalendars().then((c) => setLists(c.tasks.filter((l) => l.read)), () => setLists([]));
   }, [configured]);
 
+  // Auswahl nur bei mehr als einer eingeblendeten Liste; sonst ist eine Priorisierung sinnlos und wird zurückgesetzt.
+  const hidden = useSettings().agendaHidden ?? [];
+  const visible = lists.filter((l) => !hidden.includes(l.id));
+  const showPicker = visible.length > 1;
+  useEffect(() => {
+    if (configured && lists.length > 0 && !showPicker && list) onList('');
+  }, [configured, lists.length, showPicker, list]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -103,11 +112,11 @@ export function Agenda({ tasks, agenda, list, all, onList, onAll, onChanged }: P
         <span className="label">Agenda · Heute</span>
         <span className="label">{rows.length} offen</span>
       </div>
-      {lists.length > 0 && (
+      {showPicker && (
         <div className="add">
           <select className="model-select" value={list} onChange={(e) => onList(e.target.value)} aria-label="Priorisierte Aufgabenliste">
             <option value="">Alle Listen</option>
-            {lists.map((l) => (
+            {visible.map((l) => (
               <option key={l.id} value={l.id}>{l.name}</option>
             ))}
           </select>
