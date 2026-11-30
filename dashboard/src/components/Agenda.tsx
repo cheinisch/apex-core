@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AgendaEvent, Task } from '../lib/types';
+import type { AgendaData, AgendaEvent, Task } from '../lib/types';
 import { api } from '../lib/api';
 import { formatDue } from '../lib/dueFormat';
 
@@ -35,12 +35,12 @@ export function parseQuickTask(text: string, now: Date = new Date()): { title: s
 
 interface Props {
   tasks: Task[] | null;
-  events: AgendaEvent[] | null;
+  agenda: AgendaData | null;
   onChanged: () => void;
 }
 
-/** Agenda: heutige Nextcloud-Termine (noch nicht vorbei) und alle offenen Planer-Aufgaben, nach Fälligkeit sortiert (ohne Termin zuletzt). */
-export function Agenda({ tasks, events, onChanged }: Props) {
+/** Agenda: heutige Nextcloud-Termine (noch nicht vorbei), alle offenen Nextcloud-Aufgaben und alle offenen Planer-Aufgaben, nach Fälligkeit sortiert (ohne Termin zuletzt). */
+export function Agenda({ tasks, agenda, onChanged }: Props) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -48,7 +48,7 @@ export function Agenda({ tasks, events, onChanged }: Props) {
   const now = new Date();
 
   const rows: Row[] = [];
-  for (const e of events ?? []) {
+  for (const e of agenda?.events ?? []) {
     const end = new Date(e.end ?? e.start).getTime();
     if (!e.allDay && end < now.getTime()) continue;
     rows.push({ key: `e:${e.uid}:${e.start}`, at: e.allDay ? 0 : new Date(e.start).getTime(), time: eventTime(e), title: e.title, sub: e.location ?? undefined });
@@ -57,6 +57,11 @@ export function Agenda({ tasks, events, onChanged }: Props) {
     if (t.done) continue;
     const at = t.due ? new Date(t.due).getTime() : null;
     rows.push({ key: `t:${t.id}`, at, time: formatDue(t.due) ?? '—', title: t.title });
+  }
+  for (const t of agenda?.tasks ?? []) {
+    if (t.done) continue;
+    const at = t.due ? new Date(t.due).getTime() : null;
+    rows.push({ key: `n:${t.uid}`, at, time: formatDue(t.due) ?? '—', title: t.title, sub: t.calendar });
   }
   rows.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
 

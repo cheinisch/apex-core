@@ -34,8 +34,7 @@ export default function App() {
   const [taskTick, setTaskTick] = useState(0);
   const loadTasks = useCallback(() => api.tasks(), [taskTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const tasks = usePoll(loadTasks, 30000);
-  const loadAgenda = useCallback(async () => (await api.agenda()).events, []);
-  const events = usePoll(loadAgenda, 60000);
+  const agenda = usePoll(api.agenda, 60000);
   const activity = usePoll(api.activity, 5000);
   const system = usePoll(api.system, 5000);
 
@@ -91,7 +90,7 @@ export default function App() {
     <div className="app">
       <NavBar view={view} onChange={go} />
       {view === 'dashboard' && (
-        <Overview state={state} setState={setState} agents={agents} tasks={tasks} events={events} onAgendaChanged={() => setTaskTick((n) => n + 1)} system={system} weather={weather} warnings={warnings} onOpenSettings={() => go('settings')} />
+        <Overview state={state} setState={setState} agents={agents} tasks={tasks} agenda={agenda} onAgendaChanged={() => setTaskTick((n) => n + 1)} system={system} weather={weather} warnings={warnings} onOpenSettings={() => go('settings')} />
       )}
       {view === 'chat' && <ChatPage onState={setState} onOpenSettings={() => go('settings')} />}
       {view === 'agents' && <Agents agents={agents} activity={activity} />}

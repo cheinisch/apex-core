@@ -153,3 +153,19 @@ export async function listNextcloudEvents(cfg: NextcloudConfig, start: string, e
   const r = await callTools<{ events: AgendaEvent[] }>('/caldav/events', { cfg, tz, start, end });
   return r.events;
 }
+
+/** Offene Aufgabe (VTODO) aus den zum Lesen freigegebenen Nextcloud-Aufgabenlisten. */
+export interface AgendaTask {
+  uid: string;
+  title: string;
+  due: string | null;
+  dueText: string | null;
+  done: boolean;
+  calendar: string;
+}
+
+/** Offene Aufgaben aus allen zum Lesen freigegebenen Aufgabenlisten (nach Fälligkeit, ohne Termin zuletzt). */
+export async function listNextcloudTasks(cfg: NextcloudConfig, tz: string): Promise<AgendaTask[]> {
+  const r = await callTools<{ tasks: AgendaTask[] }>('/caldav/tasks', { cfg, tz, include_done: false });
+  return r.tasks;
+}

@@ -140,9 +140,22 @@ export interface AgendaEvent {
   calendar: string;
 }
 
+/** Offene Nextcloud-Aufgabe (VTODO); `due` ist ein ISO-Zeitpunkt oder null. */
+export interface AgendaTask {
+  uid: string;
+  title: string;
+  due: string | null;
+  dueText: string | null;
+  done: boolean;
+  calendar: string;
+}
+
 export interface AgendaData {
   configured: boolean;
   events: AgendaEvent[];
+  tasks: AgendaTask[];
+  eventsError?: string;
+  tasksError?: string;
 }
 
 export interface Memory {

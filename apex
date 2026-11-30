@@ -393,17 +393,10 @@ def _local_time(iso: str | None, with_date: bool = True) -> str:
     return f"{days[d.weekday()]} {d:%d.%m. %H:%M}" if with_date else f"{d:%H:%M}"
 
 
-def cmd_tasks(args):
-    """Aufgaben aus dem Planer (dieselbe Route wie das Dashboard): offene zuerst, dann nach Fälligkeit."""
-    try:
-        tasks = api_get("/tasks")
-    except RuntimeError as e:
-        print(f"Fehler: {e}", file=sys.stderr)
-        sys.exit(1)
-    shown = [t for t in tasks if args.alle or not t["done"]]
-    if not shown:
-        print("Keine offenen Aufgaben." if not args.alle else "Keine Aufgaben.")
-        return
+def _print_planner_tasks(alle: bool) -> int:
+    """Aufgaben aus dem Planer (`GET /tasks`); gibt die Zahl der gezeigten Aufgaben zurück."""
+    tasks = api_get("/tasks")
+    shown = [t for t in tasks if alle or not t["done"]]
     now = datetime.now().astimezone()
     for t in shown:
         mark = "x" if t["done"] else " "
@@ -416,30 +409,74 @@ def cmd_tasks(args):
                 pass
         origin = "  [Agent]" if t.get("source") == "agent" else ""
         print(f"[{mark}] {_local_time(t.get('due')):<16} {t['title']}{late}{origin}   {t['id']}")
-    print(f"\n{sum(1 for t in shown if not t['done'])} offen" + (f", {sum(1 for t in shown if t['done'])} erledigt" if args.alle else ""))
+    return len(shown)
+
+
+def _print_nextcloud_tasks(agenda: dict) -> int:
+    """Offene Nextcloud-Aufgaben (VTODO) aus `GET /agenda`; gibt die Zahl der gezeigten Aufgaben zurück."""
+    now = datetime.now().astimezone()
+    tasks = agenda.get("tasks") or []
+    for t in tasks:
+        late = ""
+        if t.get("due"):
+            try:
+                if datetime.fromisoformat(t["due"].replace("Z", "+00:00")) < now:
+                    late = "  (überfällig)"
+            except ValueError:
+                pass
+        print(f"[ ] {_local_time(t.get('due')):<16} {t['title']}{late}  [{t['calendar']}]")
+    return len(tasks)
+
+
+def cmd_tasks(args):
+    """Offene Aufgaben: Planer (wie im Dashboard) und Nextcloud (VTODO, nur freigegebene Listen)."""
+    try:
+        print("Planer:")
+        n = _print_planner_tasks(args.alle)
+        if n == 0:
+            print("  keine" if args.alle else "  keine offenen Aufgaben")
+        agenda = api_get("/agenda")
+    except RuntimeError as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+    print("\nNextcloud:")
+    if not agenda["configured"]:
+        print("  nicht verbunden")
+    elif agenda.get("tasksError"):
+        print(f"  nicht verfügbar ({agenda['tasksError']})")
+    elif not _print_nextcloud_tasks(agenda):
+        print("  keine offenen Aufgaben")
 
 
 def cmd_agenda(_args):
-    """Was die Agenda-Kachel zeigt: heutige Nextcloud-Termine und alle offenen Aufgaben."""
+    """Was die Agenda-Kachel zeigt: heutige Nextcloud-Termine, offene Nextcloud-Aufgaben und offene Planer-Aufgaben."""
     try:
         agenda = api_get("/agenda")
+        planner_tasks = api_get("/tasks")
     except RuntimeError as e:
-        agenda = None
-        print(f"Termine: nicht verfügbar ({e})")
-    if agenda is not None:
-        if not agenda["configured"]:
-            print("Termine: Nextcloud nicht verbunden")
-        elif not agenda["events"]:
-            print("Termine heute: keine")
-        else:
-            print("Termine heute:")
-            for e in agenda["events"]:
-                when = "ganztägig" if e["allDay"] else _local_time(e["start"], with_date=False)
-                where = f"  ({e['location']})" if e.get("location") else ""
-                print(f"  {when:<10} {e['title']}{where}  [{e['calendar']}]")
-    print()
-    print("Aufgaben:")
-    cmd_tasks(argparse.Namespace(alle=False))
+        print(f"Fehler: {e}", file=sys.stderr)
+        sys.exit(1)
+    if not agenda["configured"]:
+        print("Nextcloud: nicht verbunden")
+    elif agenda.get("eventsError"):
+        print(f"Termine: nicht verfügbar ({agenda['eventsError']})")
+    elif not agenda["events"]:
+        print("Termine heute: keine")
+    else:
+        print("Termine heute:")
+        for e in agenda["events"]:
+            when = "ganztägig" if e["allDay"] else _local_time(e["start"], with_date=False)
+            where = f"  ({e['location']})" if e.get("location") else ""
+            print(f"  {when:<10} {e['title']}{where}  [{e['calendar']}]")
+    print("\nAufgaben:")
+    if agenda["configured"] and agenda.get("tasksError"):
+        print(f"  Nextcloud nicht verfügbar ({agenda['tasksError']})")
+    count = _print_nextcloud_tasks(agenda)
+    open_planner = [t for t in planner_tasks if not t["done"]]
+    if open_planner:
+        count += _print_planner_tasks(False)
+    if not count:
+        print("  keine offenen Aufgaben")
 
 
 # --- CLI -----------------------------------------------------------------------------
