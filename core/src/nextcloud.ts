@@ -169,3 +169,13 @@ export async function listNextcloudTasks(cfg: NextcloudConfig, tz: string, listI
   const r = await callTools<{ tasks: AgendaTask[] }>('/caldav/tasks', { cfg, tz, include_done: false, ...(listId ? { list_id: listId } : excludeIds.length ? { exclude_ids: excludeIds } : {}) });
   return r.tasks;
 }
+
+/** Markiert eine Nextcloud-Aufgabe als erledigt (nur in Listen mit Schreibfreigabe). */
+export async function completeNextcloudTask(cfg: NextcloudConfig, uid: string, tz: string): Promise<void> {
+  await callTools('/caldav/tasks/complete', { cfg, tz, uid });
+}
+
+/** Löscht eine Nextcloud-Aufgabe (nur in Listen mit Schreibfreigabe). */
+export async function deleteNextcloudTask(cfg: NextcloudConfig, uid: string): Promise<void> {
+  await callTools('/caldav/tasks/delete', { cfg, tz: 'UTC', uid });
+}

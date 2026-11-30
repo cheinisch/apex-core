@@ -10,6 +10,8 @@ interface Row {
   time: string;
   title: string;
   sub?: string;
+  /** Erledigen/Löschen; Termine haben keine Aktionen. */
+  act?: { done: () => Promise<void>; del: () => Promise<void> };
 }
 
 function eventTime(e: AgendaEvent): string {
@@ -69,6 +71,8 @@ export function Agenda({ tasks, agenda, list, all, onList, onAll, onChanged }: P
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [gone, setGone] = useState<Set<string>>(new Set()); // sofort ausgeblendet, bis die Liste neu geladen ist
+  const [confirm, setConfirm] = useState<string | null>(null); // Zeile, deren Löschen bestätigt werden muss
 
   const now = new Date();
 
@@ -81,14 +85,40 @@ export function Agenda({ tasks, agenda, list, all, onList, onAll, onChanged }: P
   for (const t of tasks ?? []) {
     if (t.done) continue;
     const at = t.due ? new Date(t.due).getTime() : null;
-    rows.push({ key: `t:${t.id}`, at, time: formatDue(t.due) ?? '—', title: t.title });
+    rows.push({
+      key: `t:${t.id}`, at, time: formatDue(t.due) ?? '—', title: t.title,
+      act: { done: () => api.updateTask(t.id, { done: true }), del: () => api.deleteTask(t.id) },
+    });
   }
   for (const t of agenda?.tasks ?? []) {
     if (t.done) continue;
     const at = t.due ? new Date(t.due).getTime() : null;
-    rows.push({ key: `n:${t.uid}`, at, time: formatDue(t.due) ?? '—', title: t.title, sub: t.calendar });
+    rows.push({
+      key: `n:${t.uid}`, at, time: formatDue(t.due) ?? '—', title: t.title, sub: t.calendar,
+      act: { done: () => api.completeAgendaTask(t.uid), del: () => api.deleteAgendaTask(t.uid) },
+    });
   }
   rows.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
+  const shown = rows.filter((r) => !gone.has(r.key));
+
+  async function run(r: Row, kind: 'done' | 'del') {
+    if (!r.act) return;
+    if (kind === 'del' && confirm !== r.key) {
+      setConfirm(r.key);
+      setTimeout(() => setConfirm((c) => (c === r.key ? null : c)), 3000);
+      return;
+    }
+    setConfirm(null);
+    setError('');
+    setGone((g) => new Set(g).add(r.key));
+    try {
+      await r.act[kind]();
+      onChanged();
+    } catch (err) {
+      setGone((g) => { const n = new Set(g); n.delete(r.key); return n; });
+      setError((err as Error).message || 'Aktion fehlgeschlagen.');
+    }
+  }
 
   async function add() {
     const parsed = parseQuickTask(text);
@@ -110,7 +140,7 @@ export function Agenda({ tasks, agenda, list, all, onList, onAll, onChanged }: P
     <div className="br">
       <div className="ahead">
         <span className="label">Agenda · Heute</span>
-        <span className="label">{rows.length} offen</span>
+        <span className="label">{shown.length} offen</span>
       </div>
       {showPicker && (
         <div className="add">
@@ -124,14 +154,22 @@ export function Agenda({ tasks, agenda, list, all, onList, onAll, onChanged }: P
         </div>
       )}
       {agenda?.tasksError && <div className="sub">{agenda.tasksError}</div>}
-      {rows.length === 0 && <div className="item">Heute ist nichts offen</div>}
-      {rows.map((r) => (
+      {shown.length === 0 && <div className="item">Heute ist nichts offen</div>}
+      {shown.map((r) => (
         <div className="item" key={r.key}>
           <span className="time">{r.time}</span>
-          <div>
+          <div className="item-body">
             {r.title}
             {r.sub && <div className="sub">{r.sub}</div>}
           </div>
+          {r.act && (
+            <div className="item-actions">
+              <button type="button" title="Als erledigt markieren" aria-label="Als erledigt markieren" onClick={() => void run(r, 'done')}>✓</button>
+              <button type="button" className={confirm === r.key ? 'sure' : ''} title="Löschen" aria-label="Löschen" onClick={() => void run(r, 'del')}>
+                {confirm === r.key ? 'Löschen?' : '✕'}
+              </button>
+            </div>
+          )}
         </div>
       ))}
       <form className="add" onSubmit={(e) => { e.preventDefault(); void add(); }}>

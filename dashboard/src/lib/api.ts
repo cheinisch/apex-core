@@ -463,6 +463,16 @@ export const api = {
   /** Neuer Chat, der zum Projekt gehört. */
   createProjectChat: (projectId: string, title: string) => post<Conversation>('/conversations', { title, projectId }),
 
+  // --- Nextcloud-Aufgaben in der Agenda ---
+
+  async completeAgendaTask(uid: string): Promise<void> {
+    await coreJson(`/agenda/tasks/${encodeURIComponent(uid)}/complete`, { method: 'POST' });
+  },
+
+  async deleteAgendaTask(uid: string): Promise<void> {
+    await coreJson(`/agenda/tasks/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+  },
+
   // --- Aufgaben (Taskplaner) ---
 
   async createTask(input: { title: string; due: string | null; flow?: TaskFlow }): Promise<Task> {

@@ -41,7 +41,7 @@ export default function App() {
   const loadAgenda = useCallback(async (): Promise<AgendaData | null> => {
     if (!settingsReady) return null; // erst die gespeicherte Liste kennen, sonst würden zunächst alle Listen geladen
     return api.agenda(agendaAll ? undefined : settings.agendaList || undefined);
-  }, [settingsReady, agendaAll, settings.agendaList]);
+  }, [settingsReady, agendaAll, settings.agendaList, taskTick]);
   const agenda = usePoll(loadAgenda, 60000);
   const activity = usePoll(api.activity, 5000);
   const system = usePoll(api.system, 5000);
