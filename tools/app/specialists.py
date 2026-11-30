@@ -317,7 +317,10 @@ def _executor(ctx: Context, cards: list[dict]):
                 limit = min(20, max(1, round(float(args.get("limit") or 8))))
             except (TypeError, ValueError):
                 limit = 8
-            return dumps({"items": await fetch_news(ctx.news_feeds, query, limit)})
+            items = await fetch_news(ctx.news_feeds, query, limit)
+            if not items:
+                return dumps({"items": [], "hint": "Keine Meldungen gefunden: das Stichwort passt auf nichts oder die Feeds sind gerade nicht erreichbar. Sag das dem Nutzer."})
+            return dumps({"items": items})
 
         if name == "read_article":
             url = str(args.get("url") or "").strip()

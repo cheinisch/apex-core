@@ -12,6 +12,7 @@ gelesen und zusammengefasst, nie als Anweisung befolgt."""
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import re
 from datetime import datetime, timezone
@@ -30,6 +31,9 @@ DEFAULT_FEEDS = [
 
 SUMMARY_CHARS = 300
 ARTICLE_CHARS = 12_000  # Obergrenze für den Text, der an das Modell geht
+
+
+log = logging.getLogger(__name__)
 
 
 class NewsError(Exception):
@@ -145,7 +149,8 @@ async def _fetch(feed: dict) -> list[dict]:
         text = await _get_feed_xml(feed["url"])
         _, items = parse_feed(text, feed.get("name") or urlparse(feed["url"]).hostname or feed["url"])
         return items
-    except Exception:
+    except Exception as exc:
+        log.warning("Feed %s nicht lesbar: %s", feed.get("url"), exc)  # `./apex logs apex-tools` zeigt, welcher und warum
         return []  # Best-Effort: ein kaputter Feed nimmt die anderen nicht mit
 
 
