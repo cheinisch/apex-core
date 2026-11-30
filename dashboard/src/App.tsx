@@ -14,8 +14,8 @@ import { ProfilePage } from './views/Profile';
 import { api } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import { usePresence } from './lib/presence';
-import { useSettings } from './lib/settings';
-import type { AuthStatus, CoreState, Warnings, Weather } from './lib/types';
+import { useSettings, useSettingsHydrated, saveSettings } from './lib/settings';
+import type { AgendaData, AuthStatus, CoreState, Warnings, Weather } from './lib/types';
 
 const VIEWS: View[] = ['dashboard', 'chat', 'agents', 'tasks', 'mail', 'memory', 'system', 'profile', 'settings'];
 const fromPath = (): View => {
@@ -34,7 +34,15 @@ export default function App() {
   const [taskTick, setTaskTick] = useState(0);
   const loadTasks = useCallback(() => api.tasks(), [taskTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const tasks = usePoll(loadTasks, 30000);
-  const agenda = usePoll(api.agenda, 60000);
+  // Priorisierte Liste: erst nur deren Aufgaben laden, die übrigen Listen auf Wunsch („Weitere laden“).
+  const settingsReady = useSettingsHydrated();
+  const [agendaAll, setAgendaAll] = useState(false);
+  useEffect(() => setAgendaAll(false), [settings.agendaList]);
+  const loadAgenda = useCallback(async (): Promise<AgendaData | null> => {
+    if (!settingsReady) return null; // erst die gespeicherte Liste kennen, sonst würden zunächst alle Listen geladen
+    return api.agenda(agendaAll ? undefined : settings.agendaList || undefined);
+  }, [settingsReady, agendaAll, settings.agendaList]);
+  const agenda = usePoll(loadAgenda, 60000);
   const activity = usePoll(api.activity, 5000);
   const system = usePoll(api.system, 5000);
 
@@ -90,7 +98,7 @@ export default function App() {
     <div className="app">
       <NavBar view={view} onChange={go} />
       {view === 'dashboard' && (
-        <Overview state={state} setState={setState} agents={agents} tasks={tasks} agenda={agenda} onAgendaChanged={() => setTaskTick((n) => n + 1)} system={system} weather={weather} warnings={warnings} onOpenSettings={() => go('settings')} />
+        <Overview state={state} setState={setState} agents={agents} tasks={tasks} agenda={agenda} agendaList={settings.agendaList} agendaAll={agendaAll} onAgendaList={(id) => void saveSettings({ agendaList: id })} onAgendaAll={() => setAgendaAll(true)} onAgendaChanged={() => setTaskTick((n) => n + 1)} system={system} weather={weather} warnings={warnings} onOpenSettings={() => go('settings')} />
       )}
       {view === 'chat' && <ChatPage onState={setState} onOpenSettings={() => go('settings')} />}
       {view === 'agents' && <Agents agents={agents} activity={activity} />}

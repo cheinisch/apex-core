@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import type { AgendaData, AgendaEvent, Task } from '../lib/types';
+import { useEffect, useState } from 'react';
+import type { AgendaData, AgendaEvent, NextcloudCalendar, Task } from '../lib/types';
 import { api } from '../lib/api';
 import { formatDue } from '../lib/dueFormat';
 
@@ -36,11 +36,27 @@ export function parseQuickTask(text: string, now: Date = new Date()): { title: s
 interface Props {
   tasks: Task[] | null;
   agenda: AgendaData | null;
+  /** Priorisierte Nextcloud-Aufgabenliste (Kennung), leer = alle Listen. */
+  list: string;
+  /** Alle Listen geladen, obwohl eine priorisiert ist. */
+  all: boolean;
+  onList: (id: string) => void;
+  onAll: () => void;
   onChanged: () => void;
 }
 
-/** Agenda: heutige Nextcloud-Termine (noch nicht vorbei), alle offenen Nextcloud-Aufgaben und alle offenen Planer-Aufgaben, nach Fälligkeit sortiert (ohne Termin zuletzt). */
-export function Agenda({ tasks, agenda, onChanged }: Props) {
+/**
+ * Agenda: heutige Nextcloud-Termine (noch nicht vorbei), offene Nextcloud-Aufgaben und alle offenen Planer-Aufgaben, nach Fälligkeit sortiert
+ * (ohne Termin zuletzt). Ist eine Liste priorisiert, kommen die Nextcloud-Aufgaben zunächst nur aus ihr; „Weitere laden“ holt die übrigen Listen.
+ */
+export function Agenda({ tasks, agenda, list, all, onList, onAll, onChanged }: Props) {
+  const [lists, setLists] = useState<NextcloudCalendar[]>([]);
+  const configured = agenda?.configured === true;
+  useEffect(() => {
+    if (!configured) return;
+    api.nextcloudCalendars().then((c) => setLists(c.tasks.filter((l) => l.read)), () => setLists([]));
+  }, [configured]);
+
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -87,6 +103,18 @@ export function Agenda({ tasks, agenda, onChanged }: Props) {
         <span className="label">Agenda · Heute</span>
         <span className="label">{rows.length} offen</span>
       </div>
+      {lists.length > 0 && (
+        <div className="add">
+          <select className="model-select" value={list} onChange={(e) => onList(e.target.value)} aria-label="Priorisierte Aufgabenliste">
+            <option value="">Alle Listen</option>
+            {lists.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          {list && !all && <button type="button" className="model-select" onClick={onAll}>Weitere laden</button>}
+        </div>
+      )}
+      {agenda?.tasksError && <div className="sub">{agenda.tasksError}</div>}
       {rows.length === 0 && <div className="item">Heute ist nichts offen</div>}
       {rows.map((r) => (
         <div className="item" key={r.key}>

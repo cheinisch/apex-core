@@ -14,15 +14,16 @@ function dayIso(tz: string, offset: number): string {
 /**
  * `{configured, events, tasks, eventsError?, tasksError?}`. Termine und Aufgaben werden getrennt gelesen: scheitert eines
  * (z. B. keine Freigabe zum Lesen), steht der Grund im jeweiligen `…Error`, das andere kommt trotzdem.
- * Ohne Nextcloud-Verbindung ist alles leer.
+ * Ohne Nextcloud-Verbindung ist alles leer. Mit `?list=<Listen-Kennung>` kommen die Aufgaben nur aus dieser Liste.
  */
-agendaRouter.get('/agenda', async (_req, res) => {
+agendaRouter.get('/agenda', async (req, res) => {
   const cfg = nextcloudConfig();
   if (!cfg) return res.json({ configured: false, events: [], tasks: [] });
   const tz = appTimezone();
+  const list = typeof req.query.list === 'string' && req.query.list.trim() ? req.query.list.trim() : undefined;
   const [events, tasks] = await Promise.allSettled([
     listNextcloudEvents(cfg, `${dayIso(tz, 0)}T00:00:00`, `${dayIso(tz, 1)}T00:00:00`, tz),
-    listNextcloudTasks(cfg, tz),
+    listNextcloudTasks(cfg, tz, list),
   ]);
   const reason = (r: PromiseRejectedResult) => (r.reason instanceof Error ? r.reason.message : String(r.reason));
   res.json({

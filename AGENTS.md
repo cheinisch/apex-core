@@ -11,7 +11,7 @@ Anleitung für KI-Agenten (Claude Code, Codex, Copilot u. a.), die in diesem Rep
 
 ```
 dashboard/            React + Vite + TypeScript Web-Oberfläche
-  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus alle offenen Nextcloud-Aufgaben (VTODO) und Planer-Aufgaben (nach Fälligkeit, ohne Termin zuletzt), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an
+  src/components/     wiederverwendbare UI-Bausteine (Orb, NavBar, Chat-Widget, Agenda …); Agenda = Kachel unten rechts: heutige Nextcloud-Termine plus alle offenen Nextcloud-Aufgaben (VTODO) und Planer-Aufgaben (nach Fälligkeit, ohne Termin zuletzt), Eingabezeile „18:00 Einkaufen“ legt eine Planer-Aufgabe an; Auswahl „Priorisierte Liste“ (`settings.agendaList`) lädt zunächst nur die Nextcloud-Aufgaben dieser Liste, „Weitere laden“ die übrigen
   src/views/          jede Route ihre eigene Datei (Overview, Chat, Agents, Tasks, Memory, System, Settings)
   src/lib/api.ts      einzige Stelle für Aufrufe an den Core (/api/*), mit Demo-Fallback
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
@@ -226,7 +226,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/telegram`                      | `{token, chatId}` → `TelegramStatus`; prüft den Token bei Telegram (`getMe`), 400 bei ungültiger Eingabe, 502 wenn Telegram scheitert |
 | POST    | `/telegram/test`                 | Testnachricht an den gespeicherten Chat → `{ok}`; 400/502 wie oben |
 | DELETE  | `/telegram`                      | `204`; entfernt Token und Chat-ID |
-| GET     | `/agenda`                        | `{configured, events, tasks, eventsError?, tasksError?}`: heutige Termine (`AgendaEvent`: `uid`, `title`, `start`, `end`, `allDay`, `location`, `calendar`) und offene Aufgaben (`AgendaTask`: `uid`, `title`, `due`, `dueText`, `done`, `calendar`) aus den zum Lesen freigegebenen Nextcloud-Kalendern bzw. Aufgabenlisten; beides getrennt gelesen, ein Fehler (z. B. keine Freigabe) steht im jeweiligen `…Error`, das andere kommt trotzdem; ohne Verbindung `configured: false` und leer |
+| GET     | `/agenda?list=`                  | `{configured, events, tasks, eventsError?, tasksError?}` (mit `list` = Kennung einer Nextcloud-Aufgabenliste kommen die Aufgaben nur aus dieser Liste; nicht freigegeben → `tasksError`): heutige Termine (`AgendaEvent`: `uid`, `title`, `start`, `end`, `allDay`, `location`, `calendar`) und offene Aufgaben (`AgendaTask`: `uid`, `title`, `due`, `dueText`, `done`, `calendar`) aus den zum Lesen freigegebenen Nextcloud-Kalendern bzw. Aufgabenlisten; beides getrennt gelesen, ein Fehler (z. B. keine Freigabe) steht im jeweiligen `…Error`, das andere kommt trotzdem; ohne Verbindung `configured: false` und leer |
 | GET     | `/tasks`                         | `Task[]`; offene zuerst, dann nach Fälligkeit |
 | POST    | `/tasks`                         | `{title, due?, flow?}` (`due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
 | PATCH   | `/tasks/:id`                     | `{title?, due?, done?, flow?}` → `Task`, 404 wenn unbekannt, 400 bei ungültigem Ablauf |
