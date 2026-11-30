@@ -33,6 +33,22 @@ export function Notifications() {
   const canAsk = 'Notification' in window && Notification.permission === 'default';
   const allow = () => void Notification.requestPermission().then(() => setTick((t) => t + 1));
 
+  // Berechtigung beim ersten Klick oder Tastendruck anfragen (Browser verlangen dafür eine Nutzeraktion).
+  useEffect(() => {
+    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    const ask = () => {
+      removeEventListener('pointerdown', ask);
+      removeEventListener('keydown', ask);
+      void Notification.requestPermission().then(() => setTick((t) => t + 1));
+    };
+    addEventListener('pointerdown', ask);
+    addEventListener('keydown', ask);
+    return () => {
+      removeEventListener('pointerdown', ask);
+      removeEventListener('keydown', ask);
+    };
+  }, []);
+
   const items = data?.items ?? [];
   const unread = data?.unread ?? 0;
 

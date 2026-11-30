@@ -5,7 +5,7 @@ import { dropPresence, reportPresence } from '../presence.js';
 export const presenceRouter = Router();
 
 /**
- * `{clientId, conversationId?, gone?}` → `204`. `conversationId` = Gespräch, das im Browser gerade sichtbar ist
+ * `{clientId, conversationId?, gone?}` → `204`. `conversationId` = Gespräch, das im Browser geöffnet ist
  * (leer, wenn keins); `gone: true` meldet den Browser ab. 400 bei fehlender oder ungültiger Kennung.
  */
 presenceRouter.post('/presence', (req, res) => {

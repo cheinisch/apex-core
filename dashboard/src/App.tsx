@@ -75,7 +75,7 @@ export default function App() {
     return () => removeEventListener('apex:auth-required', lost);
   }, []);
 
-  usePresence(auth === 'ok', view);
+  usePresence(auth === 'ok');
 
   const go = (v: View) => {
     if (location.pathname !== `/${v}`) history.pushState(null, '', `/${v}`);

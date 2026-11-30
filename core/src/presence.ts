@@ -9,7 +9,7 @@ const FRESH_MS = 90_000;
 
 interface Client {
   seen: number;
-  /** Gespräch, das in diesem Browser sichtbar ist (Tab im Vordergrund, Chat oder Übersicht offen); sonst `null`. */
+  /** Gespräch, das in diesem Browser geöffnet ist (auch bei Tab im Hintergrund); sonst `null`. */
   conversationId: string | null;
 }
 

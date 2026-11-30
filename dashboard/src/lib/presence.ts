@@ -5,19 +5,18 @@ import { activeConversationId, onConversationChange } from './useChat';
 /*
  * Anwesenheit: Solange das Dashboard offen ist, meldet es dem Core regelmäßig, welches Gespräch gerade sichtbar ist.
  * Der Core meldet fertige Chat-Antworten nur dort, wo sie niemand sieht (siehe core/src/chatNotify.ts).
- * „Sichtbar“ heißt: Tab im Vordergrund und Übersicht oder Chat offen.
+ * „Offen“ heißt: Das Gespräch ist im Dashboard geöffnet – egal, ob der Tab im Vordergrund ist oder eine andere Seite
+ * gezeigt wird. Für ein offenes Gespräch gibt es keine Meldung.
  */
 const CLIENT_ID = crypto.randomUUID();
 const EVERY_MS = 20_000;
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api';
 
-export function usePresence(active: boolean, view: string) {
+export function usePresence(active: boolean) {
   useEffect(() => {
     if (!active) return;
-    const watching = view === 'dashboard' || view === 'chat';
     const send = () => {
-      const visible = document.visibilityState === 'visible' && watching;
-      void api.presence(CLIENT_ID, visible ? activeConversationId() : null).catch(() => undefined);
+      void api.presence(CLIENT_ID, activeConversationId()).catch(() => undefined);
     };
     send();
     const timer = setInterval(send, EVERY_MS);
@@ -32,5 +31,5 @@ export function usePresence(active: boolean, view: string) {
       document.removeEventListener('visibilitychange', send);
       removeEventListener('pagehide', bye);
     };
-  }, [active, view]);
+  }, [active]);
 }

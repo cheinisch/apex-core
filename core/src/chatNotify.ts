@@ -5,7 +5,7 @@ import { webOpen, webViewing } from './presence.js';
 /**
  * Meldung zu einer fertigen Chat-Antwort, damit sie nicht unbemerkt bleibt:
  *  - Ist ein Browser offen: Meldung in der Web-Oberfläche, aber nur, wenn dort nicht gerade genau dieses Gespräch
- *    sichtbar ist.
+ *    geöffnet ist.
  *  - Ist kein Browser offen: Meldung an die App (Liste und Push). Folgt die App der Antwort gerade selbst
  *    (offener Stream), entfällt sie.
  */
