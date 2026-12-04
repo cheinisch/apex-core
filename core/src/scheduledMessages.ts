@@ -120,7 +120,9 @@ async function execute(row: { conversation_id: string; body: string }): Promise<
     }
     if (!result.answer.trim()) throw new Error('Das Modell hat nichts geantwortet');
     text = result.answer.trim();
-    cards.push(...(result.cards?.weather ?? []).map(weatherBlock));
+    // Fragen mehrere Arbeiter denselben Ort ab, reicht eine Karte.
+    const places = new Map((result.cards?.weather ?? []).map((c) => [c.place, c]));
+    cards.push(...[...places.values()].map(weatherBlock));
     if (result.cards?.stocks.length) cards.push(stockBlock(result.cards.stocks));
   } catch (e) {
     title = 'Geplanter Auftrag fehlgeschlagen';

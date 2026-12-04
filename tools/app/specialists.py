@@ -23,6 +23,7 @@ from .stocks import StockNotFound, build_card_item, fetch_history, fetch_quote
 from .warnings import fetch_warnings
 from .weather import fetch_forecast
 
+MAX_WEATHER_CARDS = 6  # Wetterkarten je Agentenlauf, eine je Ort
 AGENT_IDS = ("weather", "astro", "warnings", "stocks", "news")
 
 
@@ -313,7 +314,7 @@ def _executor(ctx: Context, cards: list[dict], weather: list[dict]):
                 except (TypeError, ValueError):
                     days = 2
                 f = await fetch_forecast(lat, lon, days, ctx.timezone)
-                if len(weather) < 2 and not any(c["place"] == place for c in weather):
+                if len(weather) < MAX_WEATHER_CARDS and not any(c["place"] == place for c in weather):
                     hours = [{k: h[k] for k in ("time", "tempC", "summary", "precipMm")} for h in f["hours"][:12]]
                     weather.append({"place": place, "current": f["current"], "hours": hours, "days": f["days"]})
                 return dumps({"ort": place, "aktuell": f["current"], "tage": f["days"]})
