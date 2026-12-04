@@ -199,6 +199,20 @@ export function useChat(onState?: (s: CoreState) => void) {
   const [text, setText] = useState('');
   useDictatedText(setText);
 
+  // Nachrichten, die ohne laufende Antwort ins offene Gespräch kommen (geplante Aufträge und Nachrichten),
+  // erscheinen so von selbst. Nur bei neuen Antworten übernehmen, damit lokale Fehlerzeilen stehen bleiben.
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      const id = conversationId;
+      if (!id || liveText !== null || document.hidden) return;
+      const before = stored;
+      const past = await api.messages(id).catch(() => []);
+      if (conversationId !== id || liveText !== null || stored !== before) return;
+      if (past.some((m) => m.role === 'assistant' && !before.some((s) => s.id === m.id))) setStored(past);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Beim Einhängen: ist das Gespräch schon angehängt, nichts tun. Sonst öffnet sich ein leerer Chat,
   // außer die Adresse nennt ein Gespräch (/chat/<id>, z. B. Lesezeichen). Die gemerkte ID wird nicht mehr
   // wiederhergestellt; die ID entsteht erst mit der ersten Nachricht.
