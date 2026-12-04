@@ -33,6 +33,7 @@ from .agent_loop import AgentError, dumps, now_context, parse_args
 from .caldav_client import list_events
 from .caldav_client import list_tasks as caldav_tasks
 from .mail_client import list_messages
+from .news_digest import news_digest
 from .ops_agent import digest as projects_digest
 from .specialists import Context, run_specialist
 from .ollama_options import OPTIONS
@@ -126,7 +127,8 @@ async def _planner(_task: str) -> str:
     open_tasks = [
         {"title": t["title"], "due": t["due"], "origin": t.get("source", "manual")}
         for t in await asyncio.to_thread(planner.list_tasks)
-        if not t["done"]
+        # Das Briefing soll sich nicht selbst als offene Aufgabe aufzählen
+        if not t["done"] and t.get("action") != "briefing"
     ]
     return dumps({"offene_aufgaben": open_tasks[:20], "gesamt_offen": len(open_tasks)})
 
@@ -297,15 +299,35 @@ async def _supervise(
                     jobs.append((name, task or worker.default_task))
             if not jobs:
                 raise AgentError("Kein Arbeiter verfügbar")
-            results = await asyncio.gather(*(_run_worker(n, t, workers[n]) for n, t in jobs))
+            # Nachrichten mit Standardauftrag stellt der Code selbst zusammen und hängt sie hinten an
+            digest = ("news", SPECIALISTS["news"][1]) in jobs
+            if digest:
+                jobs.remove(("news", SPECIALISTS["news"][1]))
+            tasks = [_run_worker(n, t, workers[n]) for n, t in jobs]
+            if digest:
+                writer = Worker("", lambda _task: news_digest(client, ctx))
+                tasks.append(_run_worker("news", SPECIALISTS["news"][1], writer))
+            results = list(await asyncio.gather(*tasks))
             steps.extend(_step(r) for r in results)
+            news = ""
+            if digest:
+                last = results[-1]
+                if last["ok"]:
+                    news = results.pop()["text"]
+                if not results:
+                    return {"answer": news, "model": ctx.model, "steps": steps, "skipped": skipped}
             sections = "\n\n".join(f"## {r['agent']}\n{_result_for_model(r)}" for r in results)
             messages = [
-                {"role": "system", "content": _system(ctx, style, profile, planning=False)},
+                {
+                    "role": "system",
+                    "content": _system(ctx, style, profile, planning=False)
+                    + ("\nDie Nachrichten werden danach automatisch angehängt: Schreibe nichts über Nachrichten." if news else ""),
+                },
                 {"role": "user", "content": f"Ziel: {goal}\n\nErgebnisse:\n\n{sections}"},
             ]
             msg = await _chat(client, ctx, messages, None)
-            return {"answer": (msg.get("content") or "").strip(), "model": ctx.model, "steps": steps, "skipped": skipped}
+            answer = "\n\n".join(p for p in ((msg.get("content") or "").strip(), news) if p)
+            return {"answer": answer, "model": ctx.model, "steps": steps, "skipped": skipped}
 
         tools = [_tool(workers)]
         messages = [
