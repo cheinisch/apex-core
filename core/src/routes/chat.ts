@@ -19,7 +19,7 @@ import { beginRun } from '../agentStatus.js';
 import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
 import { OPS_TOOL, runOpsTool } from '../agents/ops.js';
 import { PRICE_TOOL, runPriceTool } from '../agents/price.js';
-import { COMM_TOOL, runCommTool } from '../agents/comm.js';
+import { COMM_TOOL, runCommTool, type Delivered } from '../agents/comm.js';
 import { saveLongCode } from '../files.js';
 import { autoMemoryEnabled, reviewExchange } from '../memoryAgent.js';
 import { getProject } from '../projectStore.js';
@@ -179,6 +179,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   let full = '';
   let error: string | undefined;
   const sources: { title: string; url: string }[] = [];
+  const sentMessages: Delivered[] = []; // aus diesem Chat verschickte Meldungen, werden an die Antwort gehängt
   const codeAnswers: string[] = []; // Code aus dem Programmier-Agenten, wird direkt an die Antwort gehängt
   const stockItems: StockCardItem[] = []; // Aktienkarten, als Codeblock `stock` an die Antwort gehängt
   const weatherCards: WeatherCardData[] = []; // Wetterkarten, als Codeblock `weather` an die Antwort gehängt
@@ -301,7 +302,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
             (await runSupervisorTool(call.function.name, call.function.arguments)) ??
             (await runOpsTool(call.function.name, call.function.arguments)) ??
             (await runPriceTool(call.function.name, call.function.arguments)) ??
-            (await runCommTool(call.function.name, call.function.arguments)) ??
+            (await runCommTool(call.function.name, call.function.arguments, job.convId, sentMessages)) ??
             (await runTool(call.function.name, call.function.arguments));
         }
         toolResults.push({ role: 'tool', content });
@@ -322,6 +323,13 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       setPhase(job, thinkNow ? 'thinking' : 'sending');
     }
     if (!resolved) error = 'Zu viele Werkzeugaufrufe in Folge – abgebrochen.';
+    // Verschickte Meldungen stehen auch dann im Chat, wenn danach etwas schiefging.
+    for (const m of sentMessages) {
+      const part = `\n\n📨 **${m.title}**\n\n${m.text}`;
+      full += part;
+      job.text += part;
+      emit(job, { type: 'token', text: part });
+    }
     if (resolved) {
       for (const card of weatherCards) {
         const part = `\n\n${weatherBlock(card)}`;
@@ -384,7 +392,9 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   }
 
   // Antwort melden, wo sie niemand sieht (Browser oder App); nicht bei Fehler oder Abbruch.
-  if (full && !error && !job.controller.signal.aborted) {
+  // Ging aus diesem Chat schon eine Meldung ans Handy, keine zweite hinterher.
+  const pushed = sentMessages.some((m) => (m.push?.sent ?? 0) > 0);
+  if (full && !error && !pushed && !job.controller.signal.aborted) {
     void notifyChatReply(job.convId, full, job.appWatchers.size > 0).catch((e) => console.warn(`Chat-Meldung fehlgeschlagen: ${(e as Error).message}`));
   }
 

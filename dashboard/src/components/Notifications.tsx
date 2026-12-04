@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { usePoll } from '../lib/usePoll';
 
+/** Öffnet das Gespräch zur Meldung; App und Chat reagieren auf `popstate`. */
+function openChat(conversationId: string) {
+  history.pushState(null, '', `/chat/${conversationId}`);
+  dispatchEvent(new PopStateEvent('popstate'));
+}
+
 /** Glocke in der Navigation: ungelesene Meldungen der Kommunikation (Kanal „web“), aufklappbar. */
 export function Notifications() {
   const [open, setOpen] = useState(false);
@@ -26,7 +32,16 @@ export function Notifications() {
   useEffect(() => {
     if (!data) return;
     if (seen.current && 'Notification' in window && Notification.permission === 'granted' && document.visibilityState === 'hidden') {
-      for (const n of data.items) if (!n.read && !seen.current.has(n.id)) new Notification(n.title, { body: n.text, tag: n.id });
+      for (const n of data.items) {
+        if (n.read || seen.current.has(n.id)) continue;
+        const hint = new Notification(n.title, { body: n.text, tag: n.id });
+        hint.onclick = () => {
+          window.focus();
+          hint.close();
+          void api.notificationRead(n.id);
+          if (n.conversationId) openChat(n.conversationId);
+        };
+      }
     }
     seen.current = new Set(data.items.map((n) => n.id));
   }, [data]);
@@ -90,7 +105,16 @@ export function Notifications() {
             <ul>
               {items.map((n) => (
                 <li key={n.id} className={`${n.read ? '' : 'unread'} ${n.priority === 'high' ? 'high' : ''}`}>
-                  <button type="button" onClick={() => !n.read && read(n.id)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!n.read) read(n.id);
+                      if (n.conversationId) {
+                        setOpen(false);
+                        openChat(n.conversationId);
+                      }
+                    }}
+                  >
                     <b>{n.title}</b>
                     <span className="notif-text">{n.text}</span>
                     <time className="muted mono">{new Date(n.createdAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</time>

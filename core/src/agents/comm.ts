@@ -23,6 +23,7 @@ interface Proposed {
 
 export interface Delivered {
   title: string;
+  text: string;
   channels: string[];
   telegram: string | null;
   fallback: boolean;
@@ -52,7 +53,7 @@ function report(d: Delivered): string {
   return parts.join(' ');
 }
 
-export async function runCommAgent(request: string): Promise<CommResult> {
+export async function runCommAgent(request: string, conversationId?: string): Promise<CommResult> {
   const done = beginRun('comm', request);
   try {
     const recent = listNotifications({ limit: 20 }).items.map((n) => ({
@@ -79,10 +80,11 @@ export async function runCommAgent(request: string): Promise<CommResult> {
           priority: cleanPriority(a.priority),
           channels: cleanChannels(a.channels) ?? undefined,
           kind: 'agent',
+          conversationId,
         });
-        delivered.push({ title: r.title, channels: r.channels, telegram: r.telegram, fallback: r.fallback, error: r.error, push: r.push });
+        delivered.push({ title: r.title, text: r.text, channels: r.channels, telegram: r.telegram, fallback: r.fallback, error: r.error, push: r.push });
       } catch (e) {
-        delivered.push({ title: String(a.title ?? ''), channels: [], telegram: null, fallback: false, error: (e as Error).message, push: null });
+        delivered.push({ title: String(a.title ?? ''), text: String(a.text ?? ''), channels: [], telegram: null, fallback: false, error: (e as Error).message, push: null });
       }
     }
     done();
@@ -111,12 +113,15 @@ export const COMM_TOOL: ToolDef = {
   },
 };
 
-export async function runCommTool(name: string, args: Record<string, unknown>): Promise<string | undefined> {
+/** `sent` sammelt die zugestellten Meldungen, damit der Chat sie selbst anzeigen kann. */
+export async function runCommTool(name: string, args: Record<string, unknown>, conversationId: string, sent: Delivered[]): Promise<string | undefined> {
   if (name !== 'ask_comm_agent') return undefined;
   const request = String(args.request ?? '').trim();
   if (!request) return JSON.stringify({ error: 'kein Auftrag angegeben' });
   try {
-    return JSON.stringify(await runCommAgent(request));
+    const result = await runCommAgent(request, conversationId);
+    sent.push(...result.delivered.filter((d) => d.channels.length > 0));
+    return JSON.stringify(result);
   } catch (e) {
     return JSON.stringify({ error: (e as Error).message });
   }

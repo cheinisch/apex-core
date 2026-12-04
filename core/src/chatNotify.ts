@@ -18,5 +18,5 @@ export async function notifyChatReply(conversationId: string, answer: string, ap
   const title = `Antwort: ${row?.title?.trim() || assistantName()}`;
   // Codeblöcke (auch Wetter- und Aktienkarten) gehören nicht in eine Kurzmeldung.
   const text = answer.replace(/```[\s\S]*?```/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Neue Antwort';
-  await deliver({ title, text, channels: [open ? 'web' : 'app'], kind: 'chat' });
+  await deliver({ title, text, channels: [open ? 'web' : 'app'], kind: 'chat', conversationId });
 }

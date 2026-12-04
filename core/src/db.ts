@@ -170,6 +170,11 @@ if (!(db.prepare('PRAGMA table_info(conversations)').all() as { name: string }[]
   db.exec('ALTER TABLE conversations ADD COLUMN project_id TEXT');
 }
 
+// Migration: Meldungen merken sich ihr Gespräch, damit ein Klick dorthin führt.
+if (!(db.prepare('PRAGMA table_info(notifications)').all() as { name: string }[]).some((c) => c.name === 'conversation_id')) {
+  db.exec('ALTER TABLE notifications ADD COLUMN conversation_id TEXT');
+}
+
 // Migration: Ablauf (Bausteine und Verbindungen) als JSON-Spalte, für bestehende Datenbanken nachgerüstet.
 if (!(db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).some((c) => c.name === 'flow')) {
   db.exec(`ALTER TABLE tasks ADD COLUMN flow TEXT NOT NULL DEFAULT '{"nodes":[],"edges":[]}'`);

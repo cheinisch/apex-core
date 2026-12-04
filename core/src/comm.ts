@@ -42,6 +42,8 @@ export interface Notification {
   telegram: 'sent' | 'failed' | 'skipped' | null;
   error: string | null;
   read: boolean;
+  /** Gespräch, aus dem bzw. zu dem die Meldung stammt; ein Klick öffnet es. */
+  conversationId: string | null;
 }
 
 interface Row {
@@ -55,6 +57,7 @@ interface Row {
   telegram: string | null;
   error: string | null;
   read_at: string | null;
+  conversation_id: string | null;
 }
 
 function toNotification(r: Row): Notification {
@@ -76,6 +79,7 @@ function toNotification(r: Row): Notification {
     telegram: r.telegram === 'sent' || r.telegram === 'failed' || r.telegram === 'skipped' ? r.telegram : null,
     error: r.error,
     read: r.read_at !== null,
+    conversationId: r.conversation_id,
   };
 }
 
@@ -104,6 +108,7 @@ export interface DeliverInput {
   priority?: Priority;
   channels?: Channel[];
   kind?: string;
+  conversationId?: string;
 }
 
 export interface DeliverResult extends Notification {
@@ -158,11 +163,12 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
 
   const id = randomUUID();
   const createdAt = new Date().toISOString();
+  const conversationId = input.conversationId ?? null;
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO notifications (id, created_at, kind, priority, title, body, channels, telegram, error)
-       VALUES (@id, @createdAt, @kind, @priority, @title, @body, @channels, @telegram, @error)`,
-    ).run({ id, createdAt, kind: (input.kind ?? 'message').slice(0, 40), priority, title, body: text, channels: JSON.stringify(channels), telegram, error });
+      `INSERT INTO notifications (id, created_at, kind, priority, title, body, channels, telegram, error, conversation_id)
+       VALUES (@id, @createdAt, @kind, @priority, @title, @body, @channels, @telegram, @error, @conversationId)`,
+    ).run({ id, createdAt, kind: (input.kind ?? 'message').slice(0, 40), priority, title, body: text, channels: JSON.stringify(channels), telegram, error, conversationId });
     db.prepare(
       'DELETE FROM notifications WHERE id NOT IN (SELECT id FROM notifications ORDER BY created_at DESC LIMIT ?)',
     ).run(KEEP);
@@ -171,7 +177,7 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
   let push: PushResult | null = null;
   if (channels.includes('app') && priority !== 'low') {
     try {
-      push = await sendPush({ title, body: text.slice(0, 500), priority: 'high', data: { id, kind: input.kind ?? 'message', priority } });
+      push = await sendPush({ title, body: text.slice(0, 500), priority: 'high', data: { id, kind: input.kind ?? 'message', priority, ...(conversationId ? { conversationId } : {}) } });
     } catch (e) {
       push = { sent: 0, failed: 0, skipped: null, error: (e as Error).message.slice(0, 300) };
     }
@@ -179,7 +185,7 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
     if (problem) console.warn(`Push: ${push.sent} zugestellt, ${push.failed} fehlgeschlagen (${problem})`);
   }
 
-  return { id, createdAt, kind: input.kind ?? 'message', priority, title, text, channels, telegram, error, read: false, fallback, push };
+  return { id, createdAt, kind: input.kind ?? 'message', priority, title, text, channels, telegram, error, read: false, conversationId, fallback, push };
 }
 
 /** Meldungen, neueste zuerst. `channel` zeigt nur Meldungen, die für diesen Kanal bestimmt waren. */

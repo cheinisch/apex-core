@@ -491,6 +491,8 @@ export interface Notification {
   telegram: 'sent' | 'failed' | 'skipped' | null;
   error: string | null;
   read: boolean;
+  /** Gespräch zur Meldung; ein Klick öffnet es. */
+  conversationId?: string | null;
 }
 
 export interface NotificationList {
