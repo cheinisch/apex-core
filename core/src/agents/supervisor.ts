@@ -44,9 +44,11 @@ export const BRIEFING_AGENTS = ['warnings', 'calendar', 'planner', 'projects', '
 export const BRIEFING_GOAL = 'Morning Briefing für heute';
 
 export const BRIEFING_STYLE = [
-  'Schreibe ein Morning Briefing: eine Begrüßung mit Wochentag und Datum in einem Satz, dann kurze Abschnitte in dieser Reihenfolge:',
+  'Schreibe ein Morning Briefing als gut lesbaren Fließtext in ganzen Sätzen, wie vorgelesen: keine Aufzählungen, keine Stichpunkte, keine Zwischenüberschriften.',
+  'Beginne mit einer Begrüßung mit Wochentag und Datum. Danach kurze Absätze in dieser Reihenfolge:',
   'Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Projekte (nur Auffälliges: überfällig, bald fällig, stockend), Post (nur Absender und Betreff, höchstens fünf), Wetter, Himmel (nur Bemerkenswertes: Nordlicht-Alarm, besondere Mondlage, Raketenstarts), Nachrichten.',
-  'Lass Abschnitte ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln, höchstens etwa 200 Wörter.',
+  'Bei den Nachrichten bekommt jede Meldung einen eigenen kleinen Absatz mit zwei bis drei Sätzen zum Inhalt und der Quelle, nicht nur die Überschrift. Kürze diese Zusammenfassungen nicht weg.',
+  'Lass Themen ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln; ohne die Nachrichten höchstens etwa 200 Wörter.',
 ].join(' ');
 
 /** Läuft ein Ziel durch den Supervisor und meldet den Lauf für die Agenten-Ansicht an. */

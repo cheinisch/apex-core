@@ -86,7 +86,8 @@ SPECIALISTS: dict[str, tuple[str, str]] = {
     "stocks": ("Aktienkurse. Im Auftrag die Symbole nennen (z. B. AAPL, SAP.DE).", ""),
     "news": (
         "Aktuelle Nachrichten aus den eingerichteten RSS-Feeds, optional zu einem Stichwort.",
-        "Die fünf wichtigsten aktuellen Meldungen.",
+        "Fasse die fünf wichtigsten aktuellen Meldungen zusammen: erst get_news, dann alle fünf Links in einem Aufruf mit "
+        "read_articles öffnen und zu jeder Meldung zwei bis drei Sätze schreiben.",
     ),
 }
 
