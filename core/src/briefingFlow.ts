@@ -1,17 +1,21 @@
+import type { Channel } from './comm.js';
 import type { TaskFlow } from './types.js';
 
 /*
  * Liest aus dem Ablauf einer Aufgabe, woraus das Briefing besteht: Jeder Baustein „Agent fragen“, der in
- * „Briefing schreiben“ führt, ist eine Quelle (Reihenfolge von oben nach unten). Hängt hinter „Briefing schreiben“
- * ein „Telegram senden“, geht das Briefing auch dorthin.
+ * „Briefing schreiben“ führt, ist eine Quelle (Reihenfolge von oben nach unten). Die Bausteine „An Android-App senden“,
+ * „An Web-App senden“ und „Telegram senden“ dahinter bestimmen, wohin es gemeldet wird (ohne einen: Web und App).
  */
 
 export interface BriefingPlan {
   jobs: { agent: string; task: string }[];
   /** Zusatzwunsch zur Form des Textes. */
   wish: string;
-  telegram: boolean;
+  /** Kanäle aus den Sende-Bausteinen; leer = keiner verbunden. */
+  channels: Channel[];
 }
+
+const SEND_BLOCKS: Record<string, Channel> = { 'action.app': 'app', 'action.web': 'web', 'action.telegram': 'telegram' };
 
 /** `null`, wenn der Ablauf keinen Baustein „Briefing schreiben“ hat (dann gilt das Standard-Briefing). */
 export function briefingPlan(flow: TaskFlow | undefined): BriefingPlan | null {
@@ -46,6 +50,6 @@ export function briefingPlan(flow: TaskFlow | undefined): BriefingPlan | null {
       .sort((a, b) => a.y - b.y || a.x - b.x)
       .map((n) => ({ agent: text(n.config.agent) || 'weather', task: text(n.config.question).slice(0, 1000) })),
     wish: text(write.config.text).slice(0, 300),
-    telegram: nodes.some((n) => n.type === 'action.telegram' && after.has(n.id)),
+    channels: [...new Set(nodes.filter((n) => after.has(n.id)).flatMap((n) => SEND_BLOCKS[n.type] ?? []))],
   };
 }

@@ -110,6 +110,8 @@ export interface DeliverInput {
   channels?: Channel[];
   kind?: string;
   conversationId?: string;
+  /** Genau diese Kanäle (vom Nutzer im Ablauf gewählt), ohne die automatische Ergänzung um Web und App. */
+  exact?: boolean;
 }
 
 export interface DeliverResult extends Notification {
@@ -139,7 +141,7 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
   // Niedrige Priorität stört nicht: nur die Liste, kein Telegram.
   if (priority === 'low') channels = channels.filter((c) => c !== 'telegram');
   if (channels.length === 0) channels = ['web'];
-  if (ALWAYS_PHONE_AND_BROWSER.has(input.kind ?? '')) channels = [...new Set<Channel>([...channels, 'web', 'app'])];
+  if (!input.exact && ALWAYS_PHONE_AND_BROWSER.has(input.kind ?? '')) channels = [...new Set<Channel>([...channels, 'web', 'app'])];
 
   let telegram: Notification['telegram'] = null;
   let error: string | null = null;

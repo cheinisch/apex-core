@@ -44,6 +44,8 @@ export const BLOCKS: BlockDef[] = [
   { type: 'trigger.manual', group: 'trigger', name: 'Manuell', hint: 'Per Knopf starten', fields: [] },
   { type: 'condition.weekday', group: 'condition', name: 'Wochentage', hint: 'Ja/Nein-Verzweigung', fields: [{ key: 'days', label: 'Tage', kind: 'days' }] },
   { type: 'action.briefing', group: 'action', name: 'Briefing schreiben', hint: 'Fasst die verbundenen Bausteine zusammen', fields: [{ key: 'text', label: 'Zusatzwunsch', kind: 'text' }] },
+  { type: 'action.app', group: 'action', name: 'An Android-App senden', hint: 'Meldung mit Push aufs Smartphone', fields: [] },
+  { type: 'action.web', group: 'action', name: 'An Web-App senden', hint: 'Meldung in der Glocke der Weboberfläche', fields: [] },
   { type: 'action.telegram', group: 'action', name: 'Telegram senden', hint: 'Nachricht an den Bot-Chat', fields: [{ key: 'text', label: 'Nachricht', kind: 'text' }] },
   {
     type: 'action.agent',
@@ -72,15 +74,21 @@ export function defaultConfig(type: string): Record<string, unknown> {
   }
 }
 
-/** Vorlage für das Morgen-Briefing: alle Quellen führen in „Briefing schreiben“, Reihenfolge von oben nach unten. */
+/** Vorlage für das Morgen-Briefing: alle Quellen führen in „Briefing schreiben“, Reihenfolge von oben nach unten; danach an Web- und Android-App. */
 export function briefingTemplate(): TaskFlow {
   const sources = ['warnings', 'calendar', 'planner', 'projects', 'mail', 'weather', 'astro', 'news'];
   return {
     nodes: [
       ...sources.map((agent, i) => ({ id: `b-${agent}`, type: 'action.agent', x: 24, y: 16 + i * 74, config: { agent, question: '' } })),
       { id: 'b-write', type: 'action.briefing', x: 340, y: 275, config: { text: '' } },
+      { id: 'b-web', type: 'action.web', x: 560, y: 230, config: {} },
+      { id: 'b-app', type: 'action.app', x: 560, y: 320, config: {} },
     ],
-    edges: sources.map((agent) => ({ s: `b-${agent}`, t: 'b-write', h: 'default' as const })),
+    edges: [
+      ...sources.map((agent) => ({ s: `b-${agent}`, t: 'b-write', h: 'default' as const })),
+      { s: 'b-write', t: 'b-web', h: 'default' },
+      { s: 'b-write', t: 'b-app', h: 'default' },
+    ],
   };
 }
 
