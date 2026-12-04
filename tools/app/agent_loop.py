@@ -21,14 +21,18 @@ class AgentError(Exception):
     pass
 
 
+WEEKDAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+
+
 def now_context(tz_name: str) -> str:
     """Aktuelles Datum und Uhrzeit, damit relative Angaben wie „morgen“ stimmen."""
     try:
         tz = ZoneInfo(tz_name)
     except ZoneInfoNotFoundError:
         tz, tz_name = dt_timezone.utc, "UTC"
-    now = datetime.now(tz).strftime("%Y-%m-%d %H:%M")
-    return f"Jetzt ist es {now} (Zeitzone {tz_name})."
+    now = datetime.now(tz)
+    # Den Wochentag mitgeben: Kleine Modelle rechnen ihn aus dem Datum falsch aus.
+    return f"Jetzt ist es {WEEKDAYS[now.weekday()]}, {now:%Y-%m-%d %H:%M} (Zeitzone {tz_name})."
 
 
 def dumps(obj) -> str:

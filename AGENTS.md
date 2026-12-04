@@ -62,7 +62,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/newsStore.ts    Nachrichten-Feeds in SQLite (Tabelle `news_feeds`: Name, Adresse, aktiv); beim allerersten Start zwei Vorgaben (Tagesschau, heise), danach gehört die Liste dem Nutzer; `activeFeeds()` geht pro Anfrage an den Tools-Dienst
   src/routes/news.ts  Routen `/news/feeds*` (Feeds verwalten, Adresse wird vor dem Speichern im Tools-Dienst geprüft), `/news` und `/news/article` (ohne Modell)
   src/routes/prices.ts Routen `/prices*` (Liste, Suche, Detail mit Verlauf, direkt beobachten, ändern, jetzt prüfen, löschen) und `/agents/price`
-  src/briefing.ts     Tägliches Morgen-Briefing (Zeitplan, eigener Chat je Tag, Meldung)
+  src/briefing.ts     Morgen-Briefing als Aktion einer Aufgabe (eigener Chat je Lauf, Meldung)
   src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
   src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
   src/routes/comm.ts  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
@@ -232,8 +232,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/agenda/tasks/:uid/complete`    | `204`; erledigt eine Nextcloud-Aufgabe (nur Listen mit Schreibfreigabe); 400 ohne Verbindung, 502 mit Grund |
 | DELETE  | `/agenda/tasks/:uid`             | `204`; löscht eine Nextcloud-Aufgabe (nur Listen mit Schreibfreigabe); 400 ohne Verbindung, 502 mit Grund |
 | GET     | `/tasks`                         | `Task[]`; offene zuerst, dann nach Fälligkeit |
-| POST    | `/tasks`                         | `{title, details?, due?, flow?}` (`details` Freitext, höchstens 5 000 Zeichen; `due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
-| PATCH   | `/tasks/:id`                     | `{title?, details?, due?, done?, flow?}` → `Task` (ein neuer Termin setzt die Meldemarkierung zurück), 404 wenn unbekannt, 400 bei ungültigem Ablauf |
+| POST    | `/tasks`                         | `{title, details?, due?, flow?, repeat?, action?}` (`repeat` Wiederholung, `action` `remind`/`briefing`, beide brauchen `due`; `details` Freitext, höchstens 5 000 Zeichen; `due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
+| PATCH   | `/tasks/:id`                     | `{title?, details?, due?, done?, flow?, repeat?, action?}` → `Task` (ein neuer Termin setzt die Meldemarkierung zurück), 404 wenn unbekannt, 400 bei ungültigem Ablauf |
 | DELETE  | `/tasks/:id`                     | `204`                                  |
 | GET     | `/scheduled-messages`            | `ScheduledMessage[]` `{id, conversationId, text, due, kind}` (`kind` `text`/`task`): noch nicht gesendete Nachrichten und noch nicht ausgeführte Aufträge aus dem Chat, früheste zuerst |
 | DELETE  | `/scheduled-messages/:id`        | `204`; verwirft eine geplante Nachricht, 404 wenn unbekannt oder schon gesendet |
@@ -387,7 +387,9 @@ Der Orchestrator im Chat ruft Fachagenten nur auf ausdrückliche Frage auf, höc
 - Zugangsdaten und „Wissen über mich“ (nur wenn `settings.useProfile` an ist) gehen pro Anfrage vom Core an den Tools-Dienst und werden dort nicht gespeichert; das Modell sieht die Zugangsdaten nie.
 - Modell: `settings.agentModels.supervisor`, sonst das Chat-Modell. Im Chat nutzt der Orchestrator ihn über das Werkzeug `ask_supervisor`.
 
-**Morgen-Briefing** (`core/src/briefing.ts`): Ist `settings.briefingEnabled` an, startet der Core täglich um `settings.briefingTime` (`HH:MM` in `settings.timezone`) das Briefing, legt dafür einen eigenen Chat „Morgen-Briefing …“ mit Wetterkarte an und meldet es an Web und App (nicht Telegram). Verpasste Läufe holt er bis 2 Stunden später nach; eine geänderte Uhrzeit löst am selben Tag einen weiteren Lauf aus.
+**Morgen-Briefing** (`core/src/briefing.ts`): Kein eigener Zeitplan, sondern eine Planer-Aufgabe mit `action: "briefing"` (meist mit `repeat`). Zum Termin legt der Core einen eigenen Chat „<Aufgabentitel> …“ mit Wetterkarte an und meldet ihn an Web und App (nicht Telegram). Verpasste Läufe holt er bis 2 Stunden später nach.
+
+**Wiederholung** (`tools/app/planner.py`): `repeat` = `{freq: daily|weekly|monthly|yearly, interval: 1–99, days?: 1=Mo…7=So (nur weekly)}`, `null` = einmalig; braucht einen Termin. Nach der Meldung setzt `core/src/scheduler.ts` die Aufgabe per `POST /planner/tasks/:id/advance` `{timezone}` auf den nächsten Termin (gleiche Ortszeit; Monatstag 31 wird in kurzen Monaten gekürzt). `done` beendet die Reihe. Wochentage verschiebt das Dashboard beim Speichern auf den ersten passenden Tag.
 
 ## OPS und Comm
 

@@ -5,15 +5,17 @@ entsprechen der früheren Core-Logik. Herkunft: `manual` (Dashboard) oder `agent
 
 from __future__ import annotations
 
+import calendar
 import json
 import logging
 import math
 import os
 import re
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import yaml
 from fastapi import APIRouter, Body, HTTPException
@@ -32,6 +34,9 @@ EMPTY_FLOW: dict[str, list] = {"nodes": [], "edges": []}
 
 
 MAX_DETAILS = 5000
+FREQS = ("daily", "weekly", "monthly", "yearly")
+ACTIONS = ("remind", "briefing")
+MAX_INTERVAL = 99
 
 
 def tasks_dir() -> Path:
@@ -124,6 +129,53 @@ def clean_details(value: Any) -> str:
     return value.strip()[:MAX_DETAILS] if isinstance(value, str) else ""
 
 
+def validate_repeat(value: Any) -> dict | None:
+    """`{freq, interval, days?, anchor?}`; `days` 1=Montag … 7=Sonntag (nur wöchentlich). Wirft ValueError."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or value.get("freq") not in FREQS:
+        raise ValueError("Wiederholung ist ungültig")
+    interval = value.get("interval", 1)
+    if type(interval) is not int or not 1 <= interval <= MAX_INTERVAL:
+        raise ValueError("Abstand der Wiederholung ist ungültig")
+    out: dict = {"freq": value["freq"], "interval": interval}
+    if value["freq"] == "weekly":
+        days = value.get("days")
+        if not isinstance(days, list) or not days or any(type(d) is not int or not 1 <= d <= 7 for d in days):
+            raise ValueError("Für die wöchentliche Wiederholung fehlen die Wochentage")
+        out["days"] = sorted(set(days))
+    anchor = value.get("anchor")
+    if type(anchor) is int and 1 <= anchor <= 31:
+        out["anchor"] = anchor
+    return out
+
+
+def _step(local: datetime, repeat: dict) -> datetime:
+    """Der nächste Termin nach `local` (Ortszeit ohne Zeitzone, die Uhrzeit bleibt)."""
+    freq, interval = repeat["freq"], repeat["interval"]
+    if freq == "daily":
+        return local + timedelta(days=interval)
+    if freq == "weekly":
+        later = [d for d in repeat["days"] if d > local.isoweekday()]
+        if later:
+            return local + timedelta(days=later[0] - local.isoweekday())
+        return local + timedelta(days=7 * interval - local.isoweekday() + repeat["days"][0])
+    months = local.year * 12 + local.month - 1 + interval * (12 if freq == "yearly" else 1)
+    year, month = divmod(months, 12)
+    day = min(repeat.get("anchor", local.day), calendar.monthrange(year, month + 1)[1])
+    return local.replace(year=year, month=month + 1, day=day)
+
+
+def next_due(due: str, repeat: dict, tz: ZoneInfo, now: datetime) -> str:
+    """Erster Termin der Reihe nach `now`; gerechnet in Ortszeit, damit die Uhrzeit die Zeitumstellung übersteht."""
+    local = datetime.fromisoformat(due).astimezone(tz).replace(tzinfo=None)
+    while True:
+        local = _step(local, repeat)
+        moment = local.replace(tzinfo=tz).astimezone(timezone.utc)
+        if moment > now:
+            return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def normalize(data: Any) -> dict:
     """Macht aus rohen Daten (YAML oder Anfrage) eine gültige Aufgabe. Wirft ValueError bei Fehlern."""
     if not isinstance(data, dict):
@@ -145,6 +197,11 @@ def normalize(data: Any) -> dict:
     if source not in SOURCES:
         source = "manual"
     flow = validate_flow(data.get("flow"))
+    try:
+        repeat = validate_repeat(data.get("repeat"))
+    except ValueError:
+        repeat = None
+    action = data.get("action") if data.get("action") in ACTIONS else "remind"
     return {
         "id": task_id,
         "title": title.strip(),
@@ -153,6 +210,8 @@ def normalize(data: Any) -> dict:
         "done": done,
         "flow": flow if flow is not None else {"nodes": [], "edges": []},
         "source": source,
+        "repeat": repeat if due else None,
+        "action": action,
         "notifiedAt": str(data.get("notifiedAt")) if data.get("notifiedAt") else None,
         "createdAt": str(data.get("createdAt") or ""),
         "updatedAt": str(data.get("updatedAt") or ""),
@@ -199,7 +258,8 @@ def write_task(task: dict) -> None:
     os.replace(tmp, path)
 
 
-def create_task(title: str, due: str | None, flow: dict | None, source: str = "manual", details: str = "") -> dict:
+def create_task(title: str, due: str | None, flow: dict | None, source: str = "manual", details: str = "",
+                repeat: dict | None = None, action: str = "remind") -> dict:
     now = now_iso()
     task = {
         "id": str(uuid.uuid4()),
@@ -209,6 +269,9 @@ def create_task(title: str, due: str | None, flow: dict | None, source: str = "m
         "done": False,
         "flow": flow if flow is not None else {"nodes": [], "edges": []},
         "source": source if source in SOURCES else "manual",
+        "repeat": repeat,
+        "action": action,
+        "notifiedAt": None,
         "createdAt": now,
         "updatedAt": now,
     }
@@ -218,6 +281,22 @@ def create_task(title: str, due: str | None, flow: dict | None, source: str = "m
 
 def _bad(detail: str) -> HTTPException:
     return HTTPException(status_code=400, detail=detail)
+
+
+def _schedule(body: dict, repeat: dict | None, action: str, due: str | None) -> tuple[dict | None, str]:
+    """Wiederholung und Aktion aus der Anfrage, sonst die bisherigen Werte."""
+    if "repeat" in body:
+        try:
+            repeat = validate_repeat(body["repeat"])
+        except ValueError as exc:
+            raise _bad(str(exc)) from exc
+    if "action" in body:
+        action = body["action"]
+        if action not in ACTIONS:
+            raise _bad("action ist ungültig")
+    if (repeat or action == "briefing") and not due:
+        raise _bad("Dafür braucht die Aufgabe einen Termin")
+    return repeat, action
 
 
 @router.get("/tasks")
@@ -237,7 +316,9 @@ def planner_create(body: dict = Body(default_factory=dict)) -> dict:
     flow = {"nodes": [], "edges": []} if flow_raw is None else validate_flow(flow_raw)
     if flow is None:
         raise _bad("flow ist ungültig")
-    return create_task(title, due, flow, source=str(body.get("source", "manual")), details=body.get("details", ""))
+    repeat, action = _schedule(body, None, "remind", due)
+    return create_task(title, due, flow, source=str(body.get("source", "manual")), details=body.get("details", ""),
+                       repeat=repeat, action=action)
 
 
 @router.patch("/tasks/{task_id}")
@@ -257,6 +338,11 @@ def planner_update(task_id: str, body: dict = Body(default_factory=dict)) -> dic
             raise _bad("flow ist ungültig")
     title = body.get("title")
     done = body.get("done")
+    # Ohne Termin gibt es keine Wiederholung; ein neuer Termin setzt auch den Monatstag neu
+    old_repeat = existing["repeat"] if due else None
+    if old_repeat and due != existing["due"]:
+        old_repeat = {k: v for k, v in old_repeat.items() if k != "anchor"}
+    repeat, action = _schedule(body, old_repeat, existing["action"], due)
     updated = {
         **existing,
         "title": title.strip() if isinstance(title, str) and title.strip() else existing["title"],
@@ -264,6 +350,8 @@ def planner_update(task_id: str, body: dict = Body(default_factory=dict)) -> dic
         "due": due,
         "done": done if isinstance(done, bool) else existing["done"],
         "flow": flow,
+        "repeat": repeat,
+        "action": action,
         # Neuer Termin: die Fälligkeit wird wieder gemeldet
         "notifiedAt": existing["notifiedAt"] if due == existing["due"] else None,
         "updatedAt": now_iso(),
@@ -281,6 +369,27 @@ def planner_mark_notified(task_id: str) -> dict:
     if existing["notifiedAt"]:
         return existing
     updated = {**existing, "notifiedAt": now_iso(), "updatedAt": now_iso()}
+    write_task(updated)
+    return updated
+
+
+@router.post("/tasks/{task_id}/advance")
+def planner_advance(task_id: str, body: dict = Body(default_factory=dict)) -> dict:
+    """Setzt eine wiederkehrende Aufgabe auf den nächsten Termin in der Zukunft."""
+    existing = get_task(task_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Aufgabe nicht gefunden")
+    repeat = existing["repeat"]
+    if not repeat or not existing["due"]:
+        raise _bad("Aufgabe wiederholt sich nicht")
+    try:
+        tz = ZoneInfo(str(body.get("timezone") or "Europe/Berlin"))
+    except Exception as exc:
+        raise _bad("timezone ist ungültig") from exc
+    if repeat["freq"] in ("monthly", "yearly") and "anchor" not in repeat:
+        repeat = {**repeat, "anchor": datetime.fromisoformat(existing["due"]).astimezone(tz).day}
+    due = next_due(existing["due"], repeat, tz, datetime.now(timezone.utc))
+    updated = {**existing, "repeat": repeat, "due": due, "notifiedAt": None, "updatedAt": now_iso()}
     write_task(updated)
     return updated
 

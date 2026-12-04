@@ -70,6 +70,16 @@ export interface ScheduledMessage {
   kind: 'text' | 'task';
 }
 
+export type TaskAction = 'remind' | 'briefing';
+
+export interface TaskRepeat {
+  freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  /** Alle n Tage, Wochen, Monate bzw. Jahre. */
+  interval: number;
+  /** Nur wöchentlich: 1 = Montag … 7 = Sonntag. */
+  days?: number[];
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -78,6 +88,10 @@ export interface Task {
   due: string | null;
   done: boolean;
   flow: TaskFlow;
+  /** Wiederholung; `null`/fehlt = einmalig. */
+  repeat?: TaskRepeat | null;
+  /** Was zum Termin passiert: erinnern (Vorgabe) oder das Morgen-Briefing erstellen. */
+  action?: TaskAction;
   createdAt: string;
   updatedAt: string;
 }

@@ -475,7 +475,7 @@ export const api = {
 
   // --- Aufgaben (Taskplaner) ---
 
-  async createTask(input: { title: string; details?: string; due: string | null; flow?: TaskFlow }): Promise<Task> {
+  async createTask(input: { title: string; details?: string; due: string | null; flow?: TaskFlow; repeat?: Task['repeat']; action?: Task['action'] }): Promise<Task> {
     const saved = await post<Task>('/tasks', input);
     if (saved) return saved;
     const now = new Date().toISOString();
@@ -484,7 +484,7 @@ export const api = {
     return t;
   },
 
-  async updateTask(id: string, patchBody: Partial<Pick<Task, 'title' | 'details' | 'due' | 'done' | 'flow'>>): Promise<void> {
+  async updateTask(id: string, patchBody: Partial<Pick<Task, 'title' | 'details' | 'due' | 'done' | 'flow' | 'repeat' | 'action'>>): Promise<void> {
     const saved = await patch<Task>(`/tasks/${id}`, patchBody);
     if (saved) return;
     const t = mock.tasks.find((x) => x.id === id);

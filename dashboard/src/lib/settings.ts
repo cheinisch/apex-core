@@ -45,10 +45,6 @@ export interface Settings {
   timezone: string;
   /** Wo fällige Aufgaben angezeigt werden: Telegram, Web-Oberfläche oder beides. */
   taskNotify: 'telegram' | 'web' | 'both';
-  /** Tägliches Morgen-Briefing an/aus. */
-  briefingEnabled: boolean;
-  /** Uhrzeit des Briefings, "HH:MM" in `timezone`. */
-  briefingTime: string;
   /** Routen-Anbieter: OSRM oder Valhalla. */
   routingProvider: 'osrm' | 'valhalla';
   /** Adresse des Routen-Anbieters; leer = öffentlicher Demo-Server (nur OSRM, nur Auto). */
@@ -103,8 +99,6 @@ const DEFAULTS: Settings = {
   useProfile: true,
   timezone: 'Europe/Berlin',
   taskNotify: 'telegram',
-  briefingEnabled: false,
-  briefingTime: '07:00',
   routingProvider: 'osrm',
   routingUrl: '',
   routingProfile: 'driving',
