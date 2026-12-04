@@ -64,6 +64,8 @@ export interface ScheduledMessage {
   conversationId: string;
   text: string;
   due: string;
+  /** `text`: Wortlaut wird gesendet. `task`: Auftrag wird ausgeführt, das Ergebnis gesendet. */
+  kind: 'text' | 'task';
 }
 
 export interface Task {

@@ -15,7 +15,7 @@ export function ScheduledMessages() {
   }, [reload]);
 
   async function remove(m: ScheduledMessage) {
-    if (!window.confirm(`Geplante Nachricht „${m.text}“ löschen?`)) return;
+    if (!window.confirm(`Geplanten Eintrag „${m.text}“ löschen?`)) return;
     await api.deleteScheduledMessage(m.id);
     await reload();
   }
@@ -23,12 +23,12 @@ export function ScheduledMessages() {
   if (!items.length) return null;
   return (
     <div style={{ marginTop: 32 }}>
-      <div className="label">Geplante Nachrichten</div>
+      <div className="label">Geplant</div>
       {items.map((m) => (
         <div className="row-card" key={m.id}>
           <span className="task-open">
             <span className="title">{m.text}</span>
-            <span className="sub">{formatDue(m.due)}</span>
+            <span className="sub">{m.kind === 'task' ? 'Auftrag' : 'Nachricht'} · {formatDue(m.due)}</span>
           </span>
           <button type="button" className="link" onClick={() => void remove(m)}>Löschen</button>
         </div>

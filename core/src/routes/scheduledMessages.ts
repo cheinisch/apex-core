@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 
-/** Geplante Nachrichten aus dem Chat (siehe `scheduledMessages.ts`): ansehen und vor dem Versand löschen. */
+/** Geplante Nachrichten und Aufträge aus dem Chat (siehe `scheduledMessages.ts`): ansehen und vorher löschen. */
 export const scheduledMessagesRouter = Router();
 
 scheduledMessagesRouter.get('/scheduled-messages', (_req, res) => {
   res.json(
     db
-      .prepare('SELECT id, conversation_id AS conversationId, body AS text, due_at AS due FROM scheduled_messages ORDER BY due_at')
+      .prepare('SELECT id, conversation_id AS conversationId, body AS text, due_at AS due, kind FROM scheduled_messages ORDER BY due_at')
       .all(),
   );
 });

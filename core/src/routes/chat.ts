@@ -27,7 +27,7 @@ import { getProject } from '../projectStore.js';
 import { listMemories } from '../memoryStore.js';
 import { searchMemories } from '../memory/search.js';
 import { readProfile } from '../profileStore.js';
-import { SCHEDULE_TOOL, isDelayedSend, scheduleMessage } from '../scheduledMessages.js';
+import { SCHEDULE_TASK_TOOL, SCHEDULE_TOOL, isDelayedSend, isDelayedWork, scheduleMessage } from '../scheduledMessages.js';
 import { notifyChatReply } from '../chatNotify.js';
 
 /*
@@ -249,7 +249,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
         result = await chatStream(base, {
           model,
           messages: convo,
-          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL, OPS_TOOL, PRICE_TOOL, COMM_TOOL, SCHEDULE_TOOL] : undefined,
+          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL, OPS_TOOL, PRICE_TOOL, COMM_TOOL, SCHEDULE_TOOL, SCHEDULE_TASK_TOOL] : undefined,
           think: thinkNow ? effort : false,
           signal,
           onThinking: (t) => {
@@ -293,7 +293,11 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       const toolResults: ChatMessage[] = [];
       for (const call of result.toolCalls) {
         let content: string;
-        if (call.function.name === 'schedule_message') {
+        if (call.function.name === 'schedule_task') {
+          content = scheduleMessage(call.function.arguments, job.convId, 'task');
+        } else if (['schedule_message', 'create_planner_task'].includes(call.function.name) && isDelayedWork(lastUser)) {
+          content = JSON.stringify({ error: 'Dafür muss später etwas nachgesehen werden: nutze schedule_task.' });
+        } else if (call.function.name === 'schedule_message') {
           content = scheduleMessage(call.function.arguments, job.convId);
         } else if (['ask_comm_agent', 'create_planner_task'].includes(call.function.name) && isDelayedSend(lastUser)) {
           // Sonst käme die Nachricht sofort bzw. nur als „Aufgabe fällig“ an.

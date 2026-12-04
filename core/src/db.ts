@@ -89,7 +89,8 @@ db.exec(`
     id              TEXT PRIMARY KEY,
     conversation_id TEXT NOT NULL,
     body            TEXT NOT NULL,
-    due_at          TEXT NOT NULL
+    due_at          TEXT NOT NULL,
+    kind            TEXT NOT NULL DEFAULT 'text' -- 'text' = Wortlaut senden, 'task' = Auftrag ausführen
   );
 
   -- Geräte-Tokens der Android-App für Push (FCM), siehe push.ts. session_id = Sitzung, mit der sich das Gerät angemeldet hat.
@@ -181,6 +182,11 @@ if (!(db.prepare('PRAGMA table_info(conversations)').all() as { name: string }[]
 // Migration: Meldungen merken sich ihr Gespräch, damit ein Klick dorthin führt.
 if (!(db.prepare('PRAGMA table_info(notifications)').all() as { name: string }[]).some((c) => c.name === 'conversation_id')) {
   db.exec('ALTER TABLE notifications ADD COLUMN conversation_id TEXT');
+}
+
+// Migration: Neben festen Texten gibt es geplante Aufträge.
+if (!(db.prepare('PRAGMA table_info(scheduled_messages)').all() as { name: string }[]).some((c) => c.name === 'kind')) {
+  db.exec("ALTER TABLE scheduled_messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'");
 }
 
 // Migration: Ablauf (Bausteine und Verbindungen) als JSON-Spalte, für bestehende Datenbanken nachgerüstet.
