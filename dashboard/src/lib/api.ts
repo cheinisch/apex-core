@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, Task, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed } from './types';
+import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, ScheduledMessage, Task, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -491,6 +491,11 @@ export const api = {
     if (t) Object.assign(t, patchBody, { updatedAt: new Date().toISOString() });
   },
 
+  scheduledMessages: () => get<ScheduledMessage[]>('/scheduled-messages', () => []),
+  /** 404 heißt: schon gesendet oder gelöscht; die Liste wird danach ohnehin neu geladen. */
+  async deleteScheduledMessage(id: string): Promise<void> {
+    await fetch(`${BASE}/scheduled-messages/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+  },
   async deleteTask(id: string): Promise<void> {
     if (!FORCE_MOCK) {
       try {

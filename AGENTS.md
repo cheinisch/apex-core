@@ -73,7 +73,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
   src/routes/sky.ts   Routen `/astronomy`, `/astronomy/moon` (Mondabstände) und `/launches`, reichen an `tools/` durch
-  src/routes/         Express-Router je Resource (messages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts, aurora.ts, sky.ts)
+  src/routes/         Express-Router je Resource (messages.ts, scheduledMessages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts, aurora.ts, sky.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
   Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
 tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/Warnungen über DWD, Geocoding über Nominatim, Bevölkerungsschutz-Warnungen über NINA/BBK)
@@ -234,6 +234,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/tasks`                         | `{title, details?, due?, flow?}` (`details` Freitext, höchstens 5 000 Zeichen; `due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
 | PATCH   | `/tasks/:id`                     | `{title?, details?, due?, done?, flow?}` → `Task` (ein neuer Termin setzt die Meldemarkierung zurück), 404 wenn unbekannt, 400 bei ungültigem Ablauf |
 | DELETE  | `/tasks/:id`                     | `204`                                  |
+| GET     | `/scheduled-messages`            | `ScheduledMessage[]` `{id, conversationId, text, due}`: noch nicht gesendete Nachrichten aus dem Chat, früheste zuerst |
+| DELETE  | `/scheduled-messages/:id`        | `204`; verwirft eine geplante Nachricht, 404 wenn unbekannt oder schon gesendet |
 | GET     | `/projects`                      | `Project[]` mit `progress` (aus den Aufgaben berechnet) |
 | POST    | `/projects`                      | `{name, description?, status?}` → `Project`, 201; 400 bei ungültigen Feldern |
 | GET     | `/projects/:id`                  | `Project` mit `description` und `tasks`, 404 wenn unbekannt |
@@ -396,7 +398,7 @@ Beide Agenten laufen in Python (`tools/`), der Core liefert Daten und führt aus
 - `app`: dieselbe Liste, von der Android-App mit `GET /notifications?channel=app` abgerufen (Bearer-Token wie beim Chat). Ist Push eingerichtet (`push.ts`), geht die Meldung zusätzlich als Push (FCM) aufs Gerät, **nicht bei niedriger Priorität**; `deliver()` wartet auf den Push und gibt das Ergebnis (`push`) zurück; die Liste bleibt maßgeblich. Der Comm-Agent baut seine Bestätigung aus diesem Ergebnis, nicht aus der Modellantwort; ruft das Modell bei „schick/sende“ `send_message` nicht erfolgreich auf, gibt es einen zweiten Versuch, sonst „nichts gesendet“. „Handy/Smartphone“ heißt immer Kanal `app` und nie Priorität `low`. Werkzeugaufrufe stehen im Core-Log (`[comm]`). Ohne Push sieht die App eine Meldung erst beim nächsten Abruf. Als verbunden gilt sie, wenn eine Sitzung mit `client: "app"` existiert.
 - Fertige Chat-Antworten meldet `chatNotify.ts` (`kind: chat`): Ist ein Browser offen, kommt die Meldung nur in die Web-Liste und nur, wenn das Gespräch dort nicht geöffnet ist (zusätzlich als Hinweis des Browsers, wenn der Tab im Hintergrund ist und der Nutzer das erlaubt hat). Ist kein Browser offen, geht sie an die App, außer die App folgt der Antwort gerade selbst.
 - Meldungen aus einem Chat und zu Chat-Antworten tragen `conversationId` (Liste und Push-`data`); ein Klick öffnet das Gespräch (Web und App). Aus dem Chat verschickte Meldungen hängt `routes/chat.ts` an die Antwort (📨); gelang dabei der Push, entfällt die zusätzliche Antwort-Meldung.
-- Zeitversetzte Nachrichten („in 5 Minuten“): Chat-Werkzeug `schedule_message` (`core/src/scheduledMessages.ts`, Tabelle `scheduled_messages`, Prüfung alle 10 s) sendet genau den Text an Web und App und schreibt ihn ins Gespräch. Bei solchen Aufträgen lehnt der Core `ask_comm_agent` und `create_planner_task` ab.
+- Zeitversetzte Nachrichten („in 5 Minuten“): Chat-Werkzeug `schedule_message` (`core/src/scheduledMessages.ts`, Tabelle `scheduled_messages`, Prüfung alle 10 s) sendet genau den Text an Web und App und schreibt ihn ins Gespräch. Ansehen und löschen: `/scheduled-messages` (Web unter `/tasks`, App unter „Aufgaben“). Bei solchen Aufträgen lehnt der Core `ask_comm_agent` und `create_planner_task` ab.
 - Jede Zustellung steht in der Tabelle `notifications` (die letzten 200). „Gelesen“ gilt für alle Kanäle zugleich.
 - Regeln im Core, nicht im Modell: Priorität `low` geht nie an Telegram; ist Telegram nicht verbunden oder schlägt der Versand fehl und die Meldung wäre sonst nirgends sichtbar, geht sie zusätzlich in die Web-Liste (`fallback`).
 - **Von sich aus gesendet = immer Browser und Smartphone**: Meldungen der Arten `agent` (Comm-Agent), `task` (fällige Aufgaben), `price`, `briefing` und `mail` (wichtige Mails, `mailWatch.ts`) gehen unabhängig von der Kanalwahl immer auch an `web` und `app` (`ALWAYS_PHONE_AND_BROWSER` in `comm.ts`); Telegram bleibt Sache der Auswahl. Niedrige Priorität löst auch dort keinen Push aus.

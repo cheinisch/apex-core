@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlowEditor } from '../components/FlowEditor';
+import { ScheduledMessages } from '../components/ScheduledMessages';
 import { api } from '../lib/api';
 import { formatDue, toLocalInput } from '../lib/dueFormat';
 import type { Task, TaskFlow } from '../lib/types';
@@ -126,6 +127,7 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
               </div>
             ))}
           </div>
+          <ScheduledMessages />
         </section>
 
         <section>

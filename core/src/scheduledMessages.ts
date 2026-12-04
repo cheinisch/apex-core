@@ -27,7 +27,11 @@ export const SCHEDULE_TOOL: ToolDef = {
     parameters: {
       type: 'object',
       properties: {
-        text: { type: 'string', description: 'Genau der Text, der ankommen soll, z. B. "Hallo"' },
+        text: {
+          type: 'string',
+          description:
+            'Nur der Wortlaut der Nachricht, ohne Empfänger, Gerät oder Zeitangabe. „Schick in 5 Minuten ein Hallo an die Android App“ → "Hallo"',
+        },
         inMinutes: { type: 'number', description: 'Bei relativen Angaben: Minuten ab jetzt' },
         at: { type: 'string', description: 'Bei Uhrzeiten: ISO-Zeitpunkt mit Zeitzone. Weglassen, wenn inMinutes gesetzt ist.' },
       },

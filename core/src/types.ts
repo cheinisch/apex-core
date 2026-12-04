@@ -58,6 +58,14 @@ export interface TaskFlow {
 }
 
 /** Aufgabe (Vertrag wie dashboard/src/lib/types.ts). `due` ist ein ISO-Zeitpunkt oder null. */
+/** Vorgemerkte Nachricht aus dem Chat (`GET /scheduled-messages`). */
+export interface ScheduledMessage {
+  id: string;
+  conversationId: string;
+  text: string;
+  due: string;
+}
+
 export interface Task {
   id: string;
   title: string;
