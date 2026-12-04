@@ -84,6 +84,14 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at);
 
+  -- Zeitversetzte Nachrichten aus dem Chat, siehe scheduledMessages.ts.
+  CREATE TABLE IF NOT EXISTS scheduled_messages (
+    id              TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    body            TEXT NOT NULL,
+    due_at          TEXT NOT NULL
+  );
+
   -- Geräte-Tokens der Android-App für Push (FCM), siehe push.ts. session_id = Sitzung, mit der sich das Gerät angemeldet hat.
   CREATE TABLE IF NOT EXISTS push_tokens (
     token      TEXT PRIMARY KEY,

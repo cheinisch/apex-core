@@ -37,6 +37,7 @@ import { bootstrapAccountFromEnv, requireAuth } from './auth.js';
 import { ensureFileDirs } from './files.js';
 import { startWatch } from './ollamaWatch.js';
 import { startScheduler } from './scheduler.js';
+import { startScheduledMessages } from './scheduledMessages.js';
 import { seedDefaultFeeds } from './newsStore.js';
 import { startTelegramInbox } from './telegramInbox.js';
 import { startMailWatch } from './mailWatch.js';
@@ -93,6 +94,7 @@ app.listen(port, () => {
   ensureFileDirs();
   startWatch();
   startScheduler();
+  startScheduledMessages();
   startTelegramInbox();
   startMailWatch();
   startSystemSampler();

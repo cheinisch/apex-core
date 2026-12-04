@@ -27,6 +27,7 @@ import { getProject } from '../projectStore.js';
 import { listMemories } from '../memoryStore.js';
 import { searchMemories } from '../memory/search.js';
 import { readProfile } from '../profileStore.js';
+import { SCHEDULE_TOOL, isDelayedSend, scheduleMessage } from '../scheduledMessages.js';
 import { notifyChatReply } from '../chatNotify.js';
 
 /*
@@ -181,6 +182,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
   const { signal } = job.controller;
   let full = '';
   let error: string | undefined;
+  let lastUser = '';
   const sources: { title: string; url: string }[] = [];
   const sentMessages: Delivered[] = []; // aus diesem Chat verschickte Meldungen, werden an die Antwort gehängt
   const codeAnswers: string[] = []; // Code aus dem Programmier-Agenten, wird direkt an die Antwort gehängt
@@ -189,7 +191,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
 
   try {
     const history = historyFor(job.convId);
-    const lastUser = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
+    lastUser = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
     let convo: ChatMessage[] = [
       { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt.replace(/\bApex\b/g, () => assistantName()), profileBlock(), await contextBlock(job.convId, lastUser)].filter(Boolean).join('\n\n') },
       ...history,
@@ -247,7 +249,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
         result = await chatStream(base, {
           model,
           messages: convo,
-          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL, OPS_TOOL, PRICE_TOOL, COMM_TOOL] : undefined,
+          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL, OPS_TOOL, PRICE_TOOL, COMM_TOOL, SCHEDULE_TOOL] : undefined,
           think: thinkNow ? effort : false,
           signal,
           onThinking: (t) => {
@@ -291,7 +293,12 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       const toolResults: ChatMessage[] = [];
       for (const call of result.toolCalls) {
         let content: string;
-        if (call.function.name === 'write_code') {
+        if (call.function.name === 'schedule_message') {
+          content = scheduleMessage(call.function.arguments, job.convId);
+        } else if (['ask_comm_agent', 'create_planner_task'].includes(call.function.name) && isDelayedSend(lastUser)) {
+          // Sonst käme die Nachricht sofort bzw. nur als „Aufgabe fällig“ an.
+          content = JSON.stringify({ error: 'Das ist eine Nachricht für später: nutze schedule_message.' });
+        } else if (call.function.name === 'write_code') {
           const r = await writeCode(call.function.arguments);
           content = r.forModel;
           if (r.markdown) codeAnswers.push(r.markdown);
