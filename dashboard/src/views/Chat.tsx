@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useChat } from '../lib/useChat';
+import { assistantName } from '../lib/settings';
 import { Markdown, type CodeBlockData } from '../lib/markdown';
 import { CodeAside } from '../components/CodeAside';
 import { ChatControls } from '../components/ChatControls';
@@ -178,7 +179,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
   const inputBox = (
     <div className="chat-box">
       <form className="chat-box-form" onSubmit={submit}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Frag Apex … oder /neu" disabled={busy} autoFocus />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Frag ${assistantName(settings)} … oder /neu`} disabled={busy} autoFocus />
         <DictateButton />
         {busy ? (
           <button type="button" onClick={stop} aria-label="Stoppen">■</button>
@@ -207,7 +208,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
       </header>
       <div className={`chat-shell${sidebarOpen ? '' : ' chat-shell--closed'}`}>
         <aside className="chat-sidebar">
-          <div className="chat-sidebar-brand">Apex</div>
+          <div className="chat-sidebar-brand">{assistantName(settings)}</div>
           <label className="chat-search">
             <span aria-hidden="true">⌕</span>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Suchen" aria-label="Gespräche suchen" />
@@ -251,7 +252,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
               <div className="chat-log" ref={listRef}>
                 {log.map((m) => (
                   <div key={m.id} className={`msg ${m.from === 'apex' ? 'bot' : m.from === 'error' ? 'err' : ''}`}>
-                    <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : 'Apex'} · {time(m.at)}</div>
+                    <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : assistantName(settings)} · {time(m.at)}</div>
                     <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} onOpenCode={setOpenCode} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
                   </div>
                 ))}

@@ -28,6 +28,7 @@ export function Settings() {
   const hydrated = useSettingsHydrated();
   const [url, setUrl] = useState(s.ollamaUrl);
   const [prompt, setPrompt] = useState(s.systemPrompt);
+  const [name, setName] = useState(s.assistantName);
   const [embedModel, setEmbedModel] = useState(s.embedModel);
   const [embedUrl, setEmbedUrl] = useState(s.embedUrl);
   const [embedTest, setEmbedTest] = useState<{ kind: 'ok' | 'error' | 'busy'; text: string } | null>(null);
@@ -67,6 +68,7 @@ export function Settings() {
     if (!hydrated) return;
     setUrl(s.ollamaUrl);
     setPrompt(s.systemPrompt);
+    setName(s.assistantName);
     setEmbedModel(s.embedModel);
     setEmbedUrl(s.embedUrl);
     setVaneHost(s.vaneHost);
@@ -317,6 +319,20 @@ export function Settings() {
             {embedTest && <div className={`status small ${embedTest.kind}`}><span className={`dot ${embedTest.kind === 'ok' ? 'ok' : embedTest.kind === 'error' ? 'err' : 'warn'}`} />{embedTest.text}</div>}
           </div>
           <div className="hint">Mit einem Embedding-Modell findet die Suche auch Erinnerungen mit anderen Worten. Es darf auf einem anderen Ollama laufen als das Chat-Modell. Gespeichert beim Verlassen des Feldes.</div>
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="assistant-name">Name des Assistenten</label>
+          <input
+            id="assistant-name"
+            type="text"
+            maxLength={40}
+            placeholder="Apex"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => saveSettings({ assistantName: name.trim() })}
+          />
+          <div className="hint">So heißt der Assistent im Chat (Web und CLI), z. B. Jarvis. Leer = Apex. Gespeichert beim Verlassen des Feldes.</div>
         </div>
 
         <div className="field">

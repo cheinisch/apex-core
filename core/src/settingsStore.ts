@@ -20,3 +20,9 @@ export function writeSettings(data: Record<string, unknown>): void {
      ON CONFLICT(id) DO UPDATE SET data = @data, updated_at = @updated_at`,
   ).run({ data: JSON.stringify(data), updated_at: new Date().toISOString() });
 }
+
+/** Name des Assistenten aus den Einstellungen; leer = „Apex“. */
+export function assistantName(): string {
+  const v = readSettings().assistantName;
+  return (typeof v === 'string' && v.replace(/\s+/g, ' ').trim().slice(0, 40)) || 'Apex';
+}

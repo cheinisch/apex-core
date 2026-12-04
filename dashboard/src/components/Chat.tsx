@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useChat } from '../lib/useChat';
+import { assistantName } from '../lib/settings';
 import { Markdown, type CodeBlockData } from '../lib/markdown';
 import { CodeAside } from './CodeAside';
 import { ChatControls } from './ChatControls';
@@ -28,14 +29,14 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
         {log.length === 0 && <div className="msg"><div className="txt muted">Noch nichts gefragt.</div></div>}
         {log.map((m) => (
           <div key={m.id} className={`msg ${m.from === 'apex' ? 'bot' : m.from === 'error' ? 'err' : ''}`}>
-            <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : 'Apex'} · {time(m.at)}</div>
+            <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : assistantName(settings)} · {time(m.at)}</div>
             {m.thinking && <div className="thinking" aria-live="off"><span className="typing"><i /><i /><i /></span> Denkt nach …<div className="thinking-text">{m.thinking}</div></div>}
             <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} onOpenCode={setOpenCode} /> : m.text) : m.thinking ? null : <span className="typing"><i /><i /><i /></span>}</div>
           </div>
         ))}
       </div>
       <form className="input" onSubmit={submit}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Frag Apex … oder /neu" disabled={busy} />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Frag ${assistantName(settings)} … oder /neu`} disabled={busy} />
         <DictateButton />
         {busy ? (
           <button type="button" onClick={stop} aria-label="Stoppen">■</button>

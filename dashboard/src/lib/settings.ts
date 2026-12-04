@@ -71,9 +71,12 @@ export interface Settings {
   agendaList: string;
   /** Nextcloud-Aufgabenlisten (Kennungen), die in der Agenda nicht erscheinen. */
   agendaHidden: string[];
+  /** Eigener Name des Assistenten; leer = „Apex“. */
+  assistantName: string;
 }
 
 const DEFAULTS: Settings = {
+  assistantName: '',
   ollamaUrl: '',
   model: '',
   availableModels: [],
@@ -172,3 +175,6 @@ export function useSettingsHydrated(): boolean {
     settingsHydrated,
   );
 }
+
+/** Anzeigename des Assistenten. */
+export const assistantName = (s: Settings): string => s.assistantName?.trim() || 'Apex';

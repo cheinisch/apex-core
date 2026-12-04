@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db.js';
-import { readSettings } from '../settingsStore.js';
+import { assistantName, readSettings } from '../settingsStore.js';
 import {
   capabilities,
   chatStream,
@@ -108,6 +108,7 @@ function historyFor(convId: string): ChatMessage[] {
 /** Feste Regeln des Cores, stehen immer vor dem Systemprompt des Nutzers. */
 function chatRules(toolsOn: boolean): string {
   return [
+    `Du heißt ${assistantName()}.`,
     'Antworte immer auf Deutsch.',
     toolsOn
       ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Auf Begrüßungen und allgemeine Fragen antwortest du direkt, ohne Werkzeug; nur wenn der Nutzer ausdrücklich einen Gruß oder eine Verabschiedung verlangt, nutze get_salutation. ' +
@@ -186,7 +187,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
     const history = historyFor(job.convId);
     const lastUser = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
     let convo: ChatMessage[] = [
-      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt, profileBlock(), await contextBlock(job.convId, lastUser)].filter(Boolean).join('\n\n') },
+      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt.replace(/\bApex\b/g, () => assistantName()), profileBlock(), await contextBlock(job.convId, lastUser)].filter(Boolean).join('\n\n') },
       ...history,
     ];
     let first = true;

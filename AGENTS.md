@@ -512,6 +512,7 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
 
 ## Konventionen
 
+- Der Name des Assistenten ist einstellbar (`settings.assistantName`, leer = Apex). Im Chat nie fest „Apex“ schreiben, sondern `assistantName()` nutzen (Core: `settingsStore.ts`, Dashboard: `lib/settings.ts`). „Apex“ im System-Prompt ersetzt der Core beim Chat durch diesen Namen.
 - UI-Texte auf **Deutsch**, Code und Bezeichner auf Englisch.
 - Keine UI-Bibliotheken; Styles liegen zentral in `src/styles/app.css` mit CSS-Variablen.
 - Design: dunkel, ruhig, Cyan `#4fd6ff` mit Violett-Akzent `#a46bff`. Lieber weglassen als überladen.

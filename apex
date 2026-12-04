@@ -168,15 +168,25 @@ def stream_chat(conv_id: str, on_event) -> None:
                 name, data = "message", ""
 
 
+ASSISTANT = "Apex"  # wird beim Chat-Start aus den Einstellungen gelesen
+
+
+def assistant_name() -> str:
+    try:
+        return str(api_get("/settings").get("assistantName") or "").strip() or "Apex"
+    except RuntimeError:
+        return "Apex"
+
+
 def on_chat_event(name: str, data: dict) -> None:
     if name in ("snapshot", "token"):
         print(data.get("text", ""), end="", flush=True)
     elif name == "tool":
         print(f"\n  🔧 {data.get('names', '')}")
-        print("Apex> ", end="", flush=True)
+        print(f"{ASSISTANT}> ", end="", flush=True)
     elif name == "notice":
         print(f"\n  ℹ {data.get('message', '')}")
-        print("Apex> ", end="", flush=True)
+        print(f"{ASSISTANT}> ", end="", flush=True)
     elif name == "error":
         print(f"\nFehler: {data.get('message', '')}", file=sys.stderr)
     elif name == "done":
@@ -184,6 +194,8 @@ def on_chat_event(name: str, data: dict) -> None:
 
 
 def cmd_chat(args):
+    global ASSISTANT
+    ASSISTANT = assistant_name()
     body = {}
     model = args.model or DEFAULT_MODEL  # ohne Angabe: Modell aus den Einstellungen des Cores
     if model:
@@ -196,7 +208,7 @@ def cmd_chat(args):
         print(f"Fehler: {e}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"Apex-Chat über den Core{' · ohne Werkzeuge' if args.no_tools else ''} – Strg+C zum Beenden.")
+    print(f"{ASSISTANT}-Chat über den Core{' · ohne Werkzeuge' if args.no_tools else ''} – Strg+C zum Beenden.")
     try:
         while True:
             try:
@@ -211,7 +223,7 @@ def cmd_chat(args):
             except RuntimeError as e:
                 print(f"Fehler: {e}", file=sys.stderr)
                 continue
-            print("Apex> ", end="", flush=True)
+            print(f"{ASSISTANT}> ", end="", flush=True)
             try:
                 stream_chat(conv_id, on_chat_event)
             except KeyboardInterrupt:
