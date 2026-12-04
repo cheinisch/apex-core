@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { listSessions } from './auth.js';
 import { db } from './db.js';
-import { sendPush } from './push.js';
+import { sendPush, type PushResult } from './push.js';
 import { sendTelegram, telegramConfig } from './telegram.js';
 
 /**
@@ -109,6 +109,8 @@ export interface DeliverInput {
 export interface DeliverResult extends Notification {
   /** Wahr, wenn die Meldung in die Web-Liste umgeleitet wurde, weil Telegram sie nicht zustellen konnte. */
   fallback: boolean;
+  /** Ergebnis des Push ans Smartphone; `null`, wenn keiner versucht wurde. */
+  push: PushResult | null;
 }
 
 export function cleanPriority(value: unknown): Priority {
@@ -166,15 +168,18 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
     ).run(KEEP);
   })();
 
+  let push: PushResult | null = null;
   if (channels.includes('app') && priority !== 'low') {
-    void sendPush({ title, body: text.slice(0, 500), priority: 'high', data: { id, kind: input.kind ?? 'message', priority } })
-      .then((r) => {
-        if (r.error) console.warn(`Push: ${r.failed} von ${r.sent + r.failed} nicht zugestellt (${r.error})`);
-      })
-      .catch((e) => console.warn(`Push fehlgeschlagen: ${(e as Error).message}`));
+    try {
+      push = await sendPush({ title, body: text.slice(0, 500), priority: 'high', data: { id, kind: input.kind ?? 'message', priority } });
+    } catch (e) {
+      push = { sent: 0, failed: 0, skipped: null, error: (e as Error).message.slice(0, 300) };
+    }
+    const problem = push.skipped ?? push.error;
+    if (problem) console.warn(`Push: ${push.sent} zugestellt, ${push.failed} fehlgeschlagen (${problem})`);
   }
 
-  return { id, createdAt, kind: input.kind ?? 'message', priority, title, text, channels, telegram, error, read: false, fallback };
+  return { id, createdAt, kind: input.kind ?? 'message', priority, title, text, channels, telegram, error, read: false, fallback, push };
 }
 
 /** Meldungen, neueste zuerst. `channel` zeigt nur Meldungen, die für diesen Kanal bestimmt waren. */
