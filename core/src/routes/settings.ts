@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { readSettings, writeSettings } from '../settingsStore.js';
+import { assistantName, readSettings, writeSettings } from '../settingsStore.js';
 import { ensureLoaded } from '../ollamaWatch.js';
 
 export const settingsRouter = Router();
@@ -10,6 +10,11 @@ export const settingsRouter = Router();
  */
 settingsRouter.get('/settings', (_req, res) => {
   res.json(readSettings());
+});
+
+/** Wirksamer Name des Assistenten (nie leer), für Clients wie die Android-App. */
+settingsRouter.get('/assistant', (_req, res) => {
+  res.json({ name: assistantName() });
 });
 
 settingsRouter.patch('/settings', (req, res) => {

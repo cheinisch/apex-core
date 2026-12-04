@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { listSessions } from './auth.js';
 import { db } from './db.js';
 import { sendPush, type PushResult } from './push.js';
+import { assistantName } from './settingsStore.js';
 import { sendTelegram, telegramConfig } from './telegram.js';
 
 /**
@@ -177,7 +178,10 @@ export async function deliver(input: DeliverInput): Promise<DeliverResult> {
   let push: PushResult | null = null;
   if (channels.includes('app') && priority !== 'low') {
     try {
-      push = await sendPush({ title, body: text.slice(0, 500), priority: 'high', data: { id, kind: input.kind ?? 'message', priority, ...(conversationId ? { conversationId } : {}) } });
+      // Am Handy soll erkennbar sein, wer sich meldet.
+      const name = assistantName();
+      const pushTitle = title.startsWith(name) ? title : `${name}: ${title}`;
+      push = await sendPush({ title: pushTitle, body: text.slice(0, 500), priority: 'high', data: { id, kind: input.kind ?? 'message', priority, ...(conversationId ? { conversationId } : {}) } });
     } catch (e) {
       push = { sent: 0, failed: 0, skipped: null, error: (e as Error).message.slice(0, 300) };
     }

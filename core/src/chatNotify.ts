@@ -15,7 +15,8 @@ export async function notifyChatReply(conversationId: string, answer: string, ap
   if (open ? webViewing(conversationId) : appWatching) return;
 
   const row = db.prepare('SELECT title FROM conversations WHERE id = ?').get(conversationId) as { title: string } | undefined;
-  const title = `Antwort: ${row?.title?.trim() || assistantName()}`;
+  const topic = row?.title?.trim();
+  const title = topic ? `${assistantName()}: ${topic}` : assistantName();
   // Codeblöcke (auch Wetter- und Aktienkarten) gehören nicht in eine Kurzmeldung.
   const text = answer.replace(/```[\s\S]*?```/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Neue Antwort';
   await deliver({ title, text, channels: [open ? 'web' : 'app'], kind: 'chat', conversationId });

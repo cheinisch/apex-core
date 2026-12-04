@@ -1,3 +1,4 @@
+import { assistantName } from '../settingsStore.js';
 import { Router } from 'express';
 import { listSessions, tokenFrom } from '../auth.js';
 import { clearPush, parseServiceAccount, pushStatus, registerDevice, savePush, sendPush, unregisterDevice } from '../push.js';
@@ -34,7 +35,7 @@ pushRouter.post('/push/test', async (_req, res) => {
   const status = pushStatus();
   if (!status.configured) return res.status(400).json({ error: 'Push ist nicht eingerichtet' });
   if (status.devices === 0) return res.status(400).json({ error: 'Noch kein Gerät angemeldet. In der App anmelden und Benachrichtigungen erlauben.' });
-  const r = await sendPush({ title: 'Apex', body: 'Push funktioniert ✓', data: { kind: 'test' } });
+  const r = await sendPush({ title: assistantName(), body: 'Push funktioniert ✓', data: { kind: 'test' } });
   if (r.sent === 0) return res.status(502).json({ error: r.error ?? 'Nicht zugestellt' });
   res.json(r);
 });

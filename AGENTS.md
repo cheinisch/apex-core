@@ -171,6 +171,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/astronomy?lat=&lon=`           | `Astronomy` (Mond, Sonne und Dunkelheit der nächsten 24 h, Planeten, Milchstraße, Meteorströme; offline berechnet); ohne Parameter Heimatstandort aus den Einstellungen; 400 ohne Standort, 404 wenn `settings.astronomyEnabled` aus |
 | GET     | `/astronomy/moon?lat=&lon=&target=&days=` | Mondabstände (offline berechnet): `distance` (Entfernung Erde–Mond, Perigäum, Apogäum, Supermond), `phases` (nächste Mondphasen) und `separations` (Winkelabstand zu Planeten, Sternen, Sonne: jetzt und nächste größte Annäherung); `target` ein Ziel (sonst alle Planeten und Sterne), `days` 1 bis 60 (Standard 30); Heimatstandort ohne lat/lon; 400 ohne Standort oder bei unbekanntem Ziel, 404 wenn `settings.astronomyEnabled` aus |
 | GET     | `/launches?limit=`               | `Launches` (anstehende Raketenstarts, Launch Library 2, 20 Minuten zwischengespeichert, `stale` bei Ausfall); Anzahl aus `settings.launchesLimit`; 404 wenn `settings.launchesEnabled` aus, 502 ohne erreichbare Quelle |
+| GET     | `/assistant`                     | `{name}`: wirksamer Name des Assistenten (leer eingestellt = „Apex“); steht auch vor jedem Push-Titel |
 | GET     | `/settings`                      | gespeicherte Einstellungen (freies JSON-Objekt, Form gehört dem Dashboard) |
 | PATCH   | `/settings`                      | Teil-Update → gemergtes, gespeichertes Objekt |
 | GET     | `/ollama/status`                 | `{configured, reachable, model, available, loaded, loading, phase}` |

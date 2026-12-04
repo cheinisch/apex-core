@@ -1,3 +1,4 @@
+import { assistantName } from '../settingsStore.js';
 import { Router } from 'express';
 import { checkTelegramInput, clearTelegram, saveTelegram, sendTelegram, telegramConfig, verifyBot } from '../telegram.js';
 
@@ -30,7 +31,7 @@ telegramRouter.post('/telegram', async (req, res) => {
 /** Testnachricht an den gespeicherten Chat. */
 telegramRouter.post('/telegram/test', async (_req, res) => {
   try {
-    await sendTelegram('Apex ist verbunden ✓');
+    await sendTelegram(`${assistantName()} ist verbunden ✓`);
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: (e as Error).message });
