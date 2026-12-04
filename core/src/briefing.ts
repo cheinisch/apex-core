@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { BRIEFING_AGENTS, BRIEFING_GOAL, BRIEFING_STYLE, runSupervisor } from './agents/supervisor.js';
+import { BRIEFING_AGENTS, BRIEFING_GOAL, BRIEFING_STYLE, flowBriefingStyle, runSupervisor } from './agents/supervisor.js';
+import { briefingPlan } from './briefingFlow.js';
 import { weatherBlock } from './cards.js';
 import { deliver } from './comm.js';
 import { db } from './db.js';
 import { appTimezone } from './timezone.js';
+import type { TaskFlow } from './types.js';
 
 /*
  * Morgen-Briefing, ausgelöst von einer Aufgabe mit `action: briefing` (siehe scheduler.ts).
@@ -11,7 +13,7 @@ import { appTimezone } from './timezone.js';
  */
 
 /** Legt den Chat des Tages an, schreibt die Antwort hinein und meldet sie. */
-async function publish(name: string, text: string, chat: string, ok: boolean): Promise<void> {
+async function publish(name: string, text: string, chat: string, ok: boolean, telegram: boolean): Promise<void> {
   const day = new Intl.DateTimeFormat('de-DE', { timeZone: appTimezone(), weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date());
   const id = randomUUID();
   const at = new Date().toISOString();
@@ -21,21 +23,27 @@ async function publish(name: string, text: string, chat: string, ok: boolean): P
     title: ok ? name : `${name} fehlgeschlagen`,
     text: text.slice(0, 3500),
     kind: 'briefing',
-    channels: ['web', 'app'],
+    channels: telegram ? ['web', 'app', 'telegram'] : ['web', 'app'],
     conversationId: id,
   });
 }
 
 /** Erstellt das Briefing; `name` ist der Titel der Aufgabe und damit von Chat und Meldung. */
-export async function runBriefing(name: string): Promise<void> {
+export async function runBriefing(name: string, flow?: TaskFlow): Promise<void> {
+  const plan = briefingPlan(flow);
+  const telegram = plan?.telegram ?? false;
   try {
-    const result = await runSupervisor(BRIEFING_GOAL, { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE });
+    if (plan && !plan.jobs.length) throw new Error('Mit „Briefing schreiben“ ist kein Baustein „Agent fragen“ verbunden');
+    const result = await runSupervisor(
+      BRIEFING_GOAL,
+      plan ? { jobs: plan.jobs, style: flowBriefingStyle(plan.wish) } : { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE },
+    );
     const text = result.answer.trim();
     if (!text) throw new Error('Das Modell hat nichts geantwortet');
     const places = new Map((result.cards?.weather ?? []).map((c) => [c.place, c]));
-    await publish(name, text, [text, ...[...places.values()].map(weatherBlock)].join('\n\n'), true);
+    await publish(name, text, [text, ...[...places.values()].map(weatherBlock)].join('\n\n'), true, telegram);
   } catch (e) {
     const reason = `Das Briefing konnte nicht erstellt werden: ${(e as Error).message.slice(0, 300)}`;
-    await publish(name, reason, reason, false);
+    await publish(name, reason, reason, false, telegram);
   }
 }

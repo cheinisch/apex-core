@@ -4,12 +4,13 @@
  * die Meldung mit `POST /planner/tasks/:id/notified` festgehalten.
  *
  * Aufgaben mit `action: briefing` erstellen statt der Meldung das Morgen-Briefing. Wiederkehrende Aufgaben (`repeat`)
- * rücken danach auf den nächsten Termin. Der Ablauf (`flow`) wird noch nicht ausgeführt.
+ * rücken danach auf den nächsten Termin. Ausgeführt wird der Ablauf (`flow`) nur beim Briefing (briefingFlow.ts).
  */
 import { runBriefing } from './briefing.js';
 import { deliver, type Channel } from './comm.js';
 import { runDuePrices } from './priceWatch.js';
 import { readSettings } from './settingsStore.js';
+import type { TaskFlow } from './types.js';
 import { appTimezone } from './timezone.js';
 import { telegramConfig } from './telegram.js';
 import { toolsGet, toolsPost } from './tools.js';
@@ -31,6 +32,7 @@ interface PlannerTask {
   source: 'manual' | 'agent';
   repeat?: object | null;
   action?: 'remind' | 'briefing';
+  flow?: TaskFlow;
 }
 
 /** So lange nach dem Termin wird ein verpasstes Briefing (Core war aus) noch nachgeholt. */
@@ -66,7 +68,7 @@ export async function runDueTasks(now = Date.now()): Promise<number> {
       // Zuerst weiterrücken: Das Briefing dauert Minuten, darf weder doppelt laufen noch andere Meldungen aufhalten
       await finish();
       if (now - Date.parse(task.due ?? '') <= BRIEFING_CATCH_UP_MS) {
-        void runBriefing(task.title).catch((err) => console.warn(`Briefing fehlgeschlagen: ${(err as Error).message}`));
+        void runBriefing(task.title, task.flow).catch((err) => console.warn(`Briefing fehlgeschlagen: ${(err as Error).message}`));
         sent += 1;
       }
       continue;

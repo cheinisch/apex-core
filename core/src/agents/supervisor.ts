@@ -43,16 +43,25 @@ export const BRIEFING_AGENTS = ['warnings', 'calendar', 'planner', 'projects', '
 
 export const BRIEFING_GOAL = 'Morning Briefing für heute';
 
-export const BRIEFING_STYLE = [
-  'Schreibe ein Morning Briefing als gut lesbaren Fließtext in ganzen Sätzen, wie vorgelesen: keine Aufzählungen, keine Stichpunkte, keine Zwischenüberschriften.',
-  'Beginne mit einer Begrüßung mit Wochentag und Datum. Danach kurze Absätze in dieser Reihenfolge:',
-  'Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Projekte (nur Auffälliges: überfällig, bald fällig, stockend), Post (nur Absender und Betreff, höchstens fünf), Wetter, Himmel (nur Bemerkenswertes: Nordlicht-Alarm, besondere Mondlage, Raketenstarts), Nachrichten.',
-  'Bei den Nachrichten bekommt jede Meldung einen eigenen kleinen Absatz mit zwei bis drei Sätzen zum Inhalt und der Quelle, nicht nur die Überschrift. Kürze diese Zusammenfassungen nicht weg.',
-  'Lass Themen ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln; ohne die Nachrichten höchstens etwa 200 Wörter.',
-].join(' ');
+/** Form des Briefings; `order` beschreibt, welche Themen in welcher Reihenfolge kommen. */
+const briefingStyle = (order: string) =>
+  [
+    'Schreibe ein Morning Briefing als gut lesbaren Fließtext in ganzen Sätzen, wie vorgelesen: keine Aufzählungen, keine Stichpunkte, keine Zwischenüberschriften.',
+    `Beginne mit einer Begrüßung mit Wochentag und Datum. Danach kurze Absätze ${order}.`,
+    'Bei den Nachrichten bekommt jede Meldung einen eigenen kleinen Absatz mit zwei bis drei Sätzen zum Inhalt und der Quelle, nicht nur die Überschrift. Kürze diese Zusammenfassungen nicht weg.',
+    'Lass Themen ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln; ohne die Nachrichten höchstens etwa 200 Wörter.',
+  ].join(' ');
+
+export const BRIEFING_STYLE = briefingStyle(
+  'in dieser Reihenfolge: Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Projekte (nur Auffälliges: überfällig, bald fällig, stockend), Post (nur Absender und Betreff, höchstens fünf), Wetter, Himmel (nur Bemerkenswertes: Nordlicht-Alarm, besondere Mondlage, Raketenstarts), Nachrichten',
+);
+
+/** Für ein Briefing aus Bausteinen: Reihenfolge der Ergebnisse, dazu der Wunsch aus „Briefing schreiben“. */
+export const flowBriefingStyle = (wish: string) =>
+  briefingStyle('in der Reihenfolge der Ergebnisse') + (wish ? ` Zusätzlicher Wunsch: ${wish}` : '');
 
 /** Läuft ein Ziel durch den Supervisor und meldet den Lauf für die Agenten-Ansicht an. */
-export async function runSupervisor(goal: string, opts: { agents?: string[]; style?: string } = {}): Promise<SupervisorResult> {
+export async function runSupervisor(goal: string, opts: { agents?: string[]; jobs?: { agent: string; task: string }[]; style?: string } = {}): Promise<SupervisorResult> {
   const done = beginRun('supervisor', goal);
   try {
     const s = readSettings();
@@ -69,6 +78,7 @@ export async function runSupervisor(goal: string, opts: { agents?: string[]; sty
         ...newsBody(),
         goal,
         agents: opts.agents,
+        jobs: opts.jobs,
         style: opts.style,
         profile: profile || undefined,
         nextcloud: nextcloud ?? undefined,

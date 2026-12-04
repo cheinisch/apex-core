@@ -285,15 +285,16 @@ async def _supervise(
     async with httpx.AsyncClient(timeout=httpx.Timeout(150.0)) as client:
         if agents is not None:
             # Festgelegt: alle gleichzeitig mit Standardauftrag, danach nur zusammenfassen.
+            # Ein Eintrag ist ein Name oder (Name, Auftrag); gleiche Einträge laufen nur einmal.
             jobs: list[tuple[str, str]] = []
-            for name in dict.fromkeys(agents):  # Reihenfolge behalten, doppelte Namen einmal
+            for name, task in dict.fromkeys((a, "") if isinstance(a, str) else (a[0], a[1].strip()) for a in agents):
                 worker = workers.get(name)
                 if worker is None:
                     skipped.append({"agent": name, "reason": "nicht verfügbar (unbekannt oder nicht verbunden)"})
-                elif not worker.default_task:
+                elif not (task or worker.default_task):
                     skipped.append({"agent": name, "reason": "braucht einen konkreten Auftrag"})
                 else:
-                    jobs.append((name, worker.default_task))
+                    jobs.append((name, task or worker.default_task))
             if not jobs:
                 raise AgentError("Kein Arbeiter verfügbar")
             results = await asyncio.gather(*(_run_worker(n, t, workers[n]) for n, t in jobs))

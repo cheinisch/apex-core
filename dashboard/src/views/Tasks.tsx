@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlowEditor } from '../components/FlowEditor';
 import { ScheduledMessages } from '../components/ScheduledMessages';
 import { api } from '../lib/api';
+import { briefingTemplate } from '../lib/flowBlocks';
 import { formatDue, toLocalInput } from '../lib/dueFormat';
 import type { Task, TaskAction, TaskFlow, TaskRepeat } from '../lib/types';
 import { useSettings } from '../lib/settings';
@@ -278,7 +279,10 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
                   id="task-action"
                   className="task-select"
                   value={draft.action}
-                  onChange={(e) => setDraft((d) => ({ ...d, action: e.target.value as TaskAction }))}
+                  onChange={(e) => {
+                    const action = e.target.value as TaskAction;
+                    setDraft((d) => ({ ...d, action, flow: action === 'briefing' && !d.flow.nodes.length ? briefingTemplate() : d.flow }));
+                  }}
                 >
                   <option value="remind">Erinnern</option>
                   <option value="briefing">Morgen-Briefing erstellen</option>
@@ -306,6 +310,11 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
 
       {(isNew || current) && (
         <div className="flow-wrap">
+          {draft.action === 'briefing' && !draft.flow.nodes.length && (
+            <button type="button" className="link" onClick={() => setDraft((d) => ({ ...d, flow: briefingTemplate() }))}>
+              Briefing-Bausteine einfügen
+            </button>
+          )}
           <FlowEditor flow={draft.flow} onChange={(flow) => setDraft((d) => ({ ...d, flow }))} />
         </div>
       )}

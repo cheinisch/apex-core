@@ -5,7 +5,7 @@ import {
   type FieldDef,
 } from '../lib/flowBlocks';
 
-const H = 360;
+const MIN_H = 360;
 const NW = 176;
 const NH = 60;
 
@@ -28,6 +28,7 @@ function summary(n: FlowNode): string {
       return days.map((d) => WEEKDAYS.find((w) => w[0] === d)?.[1] ?? d).join(' ');
     }
     case 'action.agent': return AGENT_OPTIONS.find((a) => a[0] === n.config.agent)?.[1] ?? '';
+    case 'action.briefing': return String(n.config.text ?? '').slice(0, 30);
     case 'action.telegram': return String(n.config.text ?? '').slice(0, 30);
     default: return '';
   }
@@ -35,7 +36,7 @@ function summary(n: FlowNode): string {
 
 /**
  * Ablauf-Editor: Bausteine auf einer Fläche verschieben und mit Ein- und Ausgängen verbinden.
- * Die Ausführung ist noch nicht angebunden – der Ablauf wird nur gespeichert.
+ * Ausgeführt wird bisher nur das Briefing, sonst wird der Ablauf nur gespeichert.
  */
 export function FlowEditor({ flow, onChange }: Props) {
   const [sel, setSel] = useState<string | null>(null);
@@ -45,6 +46,8 @@ export function FlowEditor({ flow, onChange }: Props) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
 
+  // Die Fläche wächst mit, damit auch viele Bausteine untereinander passen
+  const H = Math.max(MIN_H, ...flow.nodes.map((n) => n.y + NH + 24));
   const byId = new Map(flow.nodes.map((n) => [n.id, n]));
   const selNode = sel ? byId.get(sel) ?? null : null;
   const selBlock = selNode ? blockOf(selNode.type) : undefined;
@@ -173,7 +176,11 @@ export function FlowEditor({ flow, onChange }: Props) {
     <div className="flow">
       <div className="flow-head">
         <div className="label">Ablauf</div>
-        <span className="sub">Wird gespeichert, noch nicht ausgeführt.</span>
+        <span className="sub">
+          {flow.nodes.some((n) => n.type === 'action.briefing')
+            ? 'Briefing: Verbundene „Agent fragen“ sind die Quellen. Ausgeführt zum Termin bei „Morgen-Briefing erstellen“.'
+            : 'Wird gespeichert, noch nicht ausgeführt.'}
+        </span>
       </div>
 
       <div className="flow-bar">

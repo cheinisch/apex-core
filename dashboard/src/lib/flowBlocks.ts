@@ -1,6 +1,6 @@
-import type { FlowEdge } from './types';
+import type { FlowEdge, TaskFlow } from './types';
 
-/** Bausteine des Ablauf-Editors. Die Ausführung folgt in einem späteren Schritt; hier wird nur gebaut und gespeichert. */
+/** Bausteine des Ablauf-Editors. Ausgeführt wird bisher nur das Briefing (`core/src/briefingFlow.ts`). */
 export type Group = 'trigger' | 'condition' | 'action';
 
 export interface FieldDef {
@@ -36,12 +36,14 @@ export const WEEKDAYS: Array<[string, string]> = [
 
 export const AGENT_OPTIONS: Array<[string, string]> = [
   ['weather', 'Wetter'], ['astro', 'Astronomie & Weltraum'], ['warnings', 'Warnungen'], ['stocks', 'Aktien'], ['news', 'Nachrichten'],
+  ['calendar', 'Termine (Nextcloud)'], ['planner', 'Aufgaben'], ['projects', 'Projekte'], ['mail', 'Post'],
 ];
 
 export const BLOCKS: BlockDef[] = [
   { type: 'trigger.schedule', group: 'trigger', name: 'Zeitplan', hint: 'Zu einer Uhrzeit', fields: [{ key: 'time', label: 'Uhrzeit', kind: 'time' }] },
   { type: 'trigger.manual', group: 'trigger', name: 'Manuell', hint: 'Per Knopf starten', fields: [] },
   { type: 'condition.weekday', group: 'condition', name: 'Wochentage', hint: 'Ja/Nein-Verzweigung', fields: [{ key: 'days', label: 'Tage', kind: 'days' }] },
+  { type: 'action.briefing', group: 'action', name: 'Briefing schreiben', hint: 'Fasst die verbundenen Bausteine zusammen', fields: [{ key: 'text', label: 'Zusatzwunsch', kind: 'text' }] },
   { type: 'action.telegram', group: 'action', name: 'Telegram senden', hint: 'Nachricht an den Bot-Chat', fields: [{ key: 'text', label: 'Nachricht', kind: 'text' }] },
   {
     type: 'action.agent',
@@ -50,7 +52,7 @@ export const BLOCKS: BlockDef[] = [
     hint: 'Antwort eines Fachagenten',
     fields: [
       { key: 'agent', label: 'Agent', kind: 'agent' },
-      { key: 'question', label: 'Frage', kind: 'text' },
+      { key: 'question', label: 'Frage (leer = Standard)', kind: 'text' },
     ],
   },
 ];
@@ -68,6 +70,18 @@ export function defaultConfig(type: string): Record<string, unknown> {
     case 'action.agent': return { agent: 'weather', question: '' };
     default: return {};
   }
+}
+
+/** Vorlage für das Morgen-Briefing: alle Quellen führen in „Briefing schreiben“, Reihenfolge von oben nach unten. */
+export function briefingTemplate(): TaskFlow {
+  const sources = ['warnings', 'calendar', 'planner', 'projects', 'mail', 'weather', 'astro', 'news'];
+  return {
+    nodes: [
+      ...sources.map((agent, i) => ({ id: `b-${agent}`, type: 'action.agent', x: 24, y: 16 + i * 74, config: { agent, question: '' } })),
+      { id: 'b-write', type: 'action.briefing', x: 340, y: 275, config: { text: '' } },
+    ],
+    edges: sources.map((agent) => ({ s: `b-${agent}`, t: 'b-write', h: 'default' as const })),
+  };
 }
 
 /** Gibt es von `from` aus einen Weg nach `to`? Dient dazu, Kreise zu verhindern. */

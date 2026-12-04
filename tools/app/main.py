@@ -695,10 +695,17 @@ async def agent_comm(body: CommIn) -> dict:
         raise HTTPException(status_code=502, detail=f"Comm-Agent fehlgeschlagen: {exc}") from exc
 
 
+class SupervisorJob(BaseModel):
+    agent: str = Field(min_length=1, max_length=40)
+    task: str = Field(default="", max_length=1000)  # leer: Standardauftrag des Arbeiters
+
+
 class SupervisorIn(AgentContextIn):
     goal: str = Field(min_length=2, max_length=2000)
     # Gesetzt: genau diese Arbeiter laufen gleichzeitig mit Standardauftrag (kein Planen). Fehlt: das Modell plant selbst.
     agents: list[str] | None = Field(default=None, max_length=10)
+    # Wie `agents`, aber mit eigenem Auftrag je Arbeiter (Briefing aus Ablauf-Bausteinen); hat Vorrang
+    jobs: list[SupervisorJob] | None = Field(default=None, max_length=12)
     style: str | None = Field(default=None, max_length=1500)  # Hinweise zur Form der Antwort
     profile: str | None = Field(default=None, max_length=6000)  # „Wissen über mich“, falls freigegeben
     # Datenquellen mit Zugangsdaten; fehlt eine, steht der Arbeiter nicht zur Verfügung
@@ -720,7 +727,7 @@ async def agent_supervisor(body: SupervisorIn) -> dict:
             body.goal,
             _agent_context(body),
             sources,
-            agents=body.agents,
+            agents=[(j.agent, j.task) for j in body.jobs] if body.jobs else body.agents,
             style=body.style,
             profile=body.profile,
         )

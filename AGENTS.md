@@ -261,7 +261,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 
 Alle Routen des Dashboards sind implementiert; ohne erreichbaren Core zeigt es Demo-Daten (`dashboard/src/lib/mock.ts`).
 
-Aufgaben-Ablauf (`flow`): `{nodes: [{id, type, x, y, config}], edges: [{s, t, h}]}`, `h` = `default` oder `true`/`false` (Ja/Nein bei Bedingungen). Der Core prüft Ids, Verbindungen und Größe (max. 50 Bausteine, 100 Verbindungen) und lehnt Ungültiges mit 400 ab. Ausgeführt wird der Ablauf noch nicht.
+Aufgaben-Ablauf (`flow`): `{nodes: [{id, type, x, y, config}], edges: [{s, t, h}]}`, `h` = `default` oder `true`/`false` (Ja/Nein bei Bedingungen). Der Core prüft Ids, Verbindungen und Größe (max. 50 Bausteine, 100 Verbindungen) und lehnt Ungültiges mit 400 ab. Ausgeführt wird bisher nur das Briefing (siehe „Morgen-Briefing“).
 
 Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
 Änderungen am Vertrag beide gemeinsam anpassen.
@@ -388,6 +388,8 @@ Der Orchestrator im Chat ruft Fachagenten nur auf ausdrückliche Frage auf, höc
 - Modell: `settings.agentModels.supervisor`, sonst das Chat-Modell. Im Chat nutzt der Orchestrator ihn über das Werkzeug `ask_supervisor`.
 
 **Morgen-Briefing** (`core/src/briefing.ts`): Kein eigener Zeitplan, sondern eine Planer-Aufgabe mit `action: "briefing"` (meist mit `repeat`). Zum Termin legt der Core einen eigenen Chat „<Aufgabentitel> …“ mit Wetterkarte an und meldet ihn an Web und App (nicht Telegram). Verpasste Läufe holt er bis 2 Stunden später nach.
+
+Inhalt aus dem Ablauf (`core/src/briefingFlow.ts`): Alle `action.agent`-Bausteine mit Weg zu `action.briefing` sind die Quellen (Reihenfolge oben → unten, `question` leer = Standardauftrag; an `tools/` als `jobs: [{agent, task}]`). `action.briefing.text` ist ein Zusatzwunsch, ein nachgeschaltetes `action.telegram` sendet auch an Telegram. Ohne `action.briefing` gilt das Standard-Briefing. Andere Abläufe werden noch nicht ausgeführt.
 
 **Wiederholung** (`tools/app/planner.py`): `repeat` = `{freq: daily|weekly|monthly|yearly, interval: 1–99, days?: 1=Mo…7=So (nur weekly)}`, `null` = einmalig; braucht einen Termin. Nach der Meldung setzt `core/src/scheduler.ts` die Aufgabe per `POST /planner/tasks/:id/advance` `{timezone}` auf den nächsten Termin (gleiche Ortszeit; Monatstag 31 wird in kurzen Monaten gekürzt). `done` beendet die Reihe. Wochentage verschiebt das Dashboard beim Speichern auf den ersten passenden Tag.
 
