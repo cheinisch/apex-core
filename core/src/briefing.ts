@@ -37,7 +37,7 @@ export async function runBriefing(name: string, flow?: TaskFlow): Promise<void> 
     if (plan && !plan.jobs.length) throw new Error('Mit „Briefing schreiben“ ist kein Baustein „Agent fragen“ verbunden');
     const result = await runSupervisor(
       BRIEFING_GOAL,
-      plan ? { jobs: plan.jobs, style: flowBriefingStyle(plan.wish) } : { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE },
+      plan ? { jobs: plan.jobs, style: flowBriefingStyle(plan.jobs.map((j) => j.agent), plan.wish) } : { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE },
     );
     const text = result.answer.trim();
     if (!text) throw new Error('Das Modell hat nichts geantwortet');

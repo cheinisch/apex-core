@@ -47,7 +47,8 @@ export const BRIEFING_GOAL = 'Morning Briefing für heute';
 const briefingStyle = (order: string) =>
   [
     'Schreibe ein Morning Briefing als gut lesbaren Fließtext in ganzen Sätzen, wie vorgelesen: keine Aufzählungen, keine Stichpunkte, keine Zwischenüberschriften.',
-    `Beginne mit einer Begrüßung mit Wochentag und Datum. Danach kurze Absätze ${order}.`,
+    'Gliedere in Absätze: Die Begrüßung und jedes Thema stehen in einem eigenen Absatz, zwischen zwei Absätzen steht immer eine Leerzeile. Fasse nie zwei Themen in einem Absatz zusammen.',
+    `Beginne mit einer Begrüßung mit Wochentag und Datum. Danach die Themen ${order}. Diese Reihenfolge ist verbindlich, auch wenn dir etwas anderes wichtiger erscheint.`,
     'Bei den Nachrichten bekommt jede Meldung einen eigenen kleinen Absatz mit zwei bis drei Sätzen zum Inhalt und der Quelle, nicht nur die Überschrift. Kürze diese Zusammenfassungen nicht weg.',
     'Lass Themen ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln; ohne die Nachrichten höchstens etwa 200 Wörter.',
   ].join(' ');
@@ -56,9 +57,15 @@ export const BRIEFING_STYLE = briefingStyle(
   'in dieser Reihenfolge: Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Projekte (nur Auffälliges: überfällig, bald fällig, stockend), Post (nur Absender und Betreff, höchstens fünf), Wetter, Himmel (nur Bemerkenswertes: Nordlicht-Alarm, besondere Mondlage, Raketenstarts), Nachrichten',
 );
 
+const TOPICS: Record<string, string> = {
+  warnings: 'Warnungen', calendar: 'Termine', planner: 'Aufgaben', projects: 'Projekte', mail: 'Post',
+  weather: 'Wetter', astro: 'Himmel', stocks: 'Aktien', news: 'Nachrichten',
+};
+
 /** Für ein Briefing aus Bausteinen: Reihenfolge der Ergebnisse, dazu der Wunsch aus „Briefing schreiben“. */
-export const flowBriefingStyle = (wish: string) =>
-  briefingStyle('in der Reihenfolge der Ergebnisse') + (wish ? ` Zusätzlicher Wunsch: ${wish}` : '');
+export const flowBriefingStyle = (agents: string[], wish: string) =>
+  briefingStyle(`in dieser Reihenfolge: ${[...new Set(agents)].map((a) => TOPICS[a] ?? a).join(', ')}`) +
+  (wish ? ` Zusätzlicher Wunsch: ${wish}` : '');
 
 /** Läuft ein Ziel durch den Supervisor und meldet den Lauf für die Agenten-Ansicht an. */
 export async function runSupervisor(goal: string, opts: { agents?: string[]; jobs?: { agent: string; task: string }[]; style?: string } = {}): Promise<SupervisorResult> {
