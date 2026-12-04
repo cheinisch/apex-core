@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { deliver } from './comm.js';
 import { db } from './db.js';
 import type { ToolDef } from './ollama.js';
+import { stockBlock, weatherBlock } from './cards.js';
 import { runSupervisor } from './agents/supervisor.js';
 import { appTimezone } from './timezone.js';
 
@@ -88,14 +89,14 @@ export function scheduleMessage(args: Record<string, unknown>, conversationId: s
 }
 
 /** Schreibt das Ergebnis ins Gespräch und meldet es an Web und App. */
-async function send(conversationId: string, title: string, text: string): Promise<void> {
+async function send(conversationId: string, title: string, text: string, cards: string[] = []): Promise<void> {
   // Wurde das Gespräch inzwischen gelöscht, geht die Nachricht trotzdem raus, nur ohne Chat.
   const exists = !!db.prepare('SELECT 1 FROM conversations WHERE id = ?').get(conversationId);
   if (exists) {
     db.prepare("INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, 'assistant', ?, ?)").run(
       randomUUID(),
       conversationId,
-      `📨 ${text}`,
+      [`📨 ${text}`, ...cards].join('\n\n'),
       new Date().toISOString(),
     );
   }
@@ -110,6 +111,7 @@ const TASK_STYLE =
 async function execute(row: { conversation_id: string; body: string }): Promise<void> {
   let title = 'Geplanter Auftrag';
   let text: string;
+  const cards: string[] = []; // nur für den Chat, nicht für die Meldung
   try {
     const result = await runSupervisor(row.body, { style: TASK_STYLE });
     // Ohne gelaufene Quelle wäre die Antwort nur geraten.
@@ -118,11 +120,13 @@ async function execute(row: { conversation_id: string; body: string }): Promise<
     }
     if (!result.answer.trim()) throw new Error('Das Modell hat nichts geantwortet');
     text = result.answer.trim();
+    cards.push(...(result.cards?.weather ?? []).map(weatherBlock));
+    if (result.cards?.stocks.length) cards.push(stockBlock(result.cards.stocks));
   } catch (e) {
     title = 'Geplanter Auftrag fehlgeschlagen';
     text = `„${row.body}“ konnte nicht ausgeführt werden: ${(e as Error).message.slice(0, 300)}`;
   }
-  await send(row.conversation_id, title, text);
+  await send(row.conversation_id, title, text, cards);
 }
 
 /**

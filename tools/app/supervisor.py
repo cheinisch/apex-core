@@ -91,9 +91,12 @@ SPECIALISTS: dict[str, tuple[str, str]] = {
 }
 
 
-def _specialist(agent_id: str, ctx: Context) -> Callable[[str], Awaitable[str]]:
+def _specialist(agent_id: str, ctx: Context, cards: dict[str, list]) -> Callable[[str], Awaitable[str]]:
     async def run(task: str) -> str:
-        return (await run_specialist(agent_id, task, ctx))["answer"]
+        out = await run_specialist(agent_id, task, ctx)
+        cards["weather"].extend(out.get("weatherCards", []))
+        cards["stocks"].extend(out.get("cards", []))
+        return out["answer"]
 
     return run
 
@@ -145,8 +148,9 @@ def _projects(snapshot: list[dict[str, Any]], tz_name: str) -> Callable[[str], A
     return run
 
 
-def build_workers(ctx: Context, src: Sources) -> dict[str, Worker]:
-    workers = {name: Worker(desc, _specialist(name, ctx), default) for name, (desc, default) in SPECIALISTS.items()}
+def build_workers(ctx: Context, src: Sources, cards: dict[str, list] | None = None) -> dict[str, Worker]:
+    cards = cards if cards is not None else {"weather": [], "stocks": []}
+    workers = {name: Worker(desc, _specialist(name, ctx, cards), default) for name, (desc, default) in SPECIALISTS.items()}
     if src.nextcloud:
         workers["calendar"] = Worker(
             "Nextcloud: Termine von heute bis übermorgen und offene Aufgaben (Rohdaten, der Auftragstext wird nicht ausgewertet).",
@@ -255,17 +259,25 @@ async def _chat(client: httpx.AsyncClient, ctx: Context, messages: list[dict], t
     return res.json().get("message") or {}
 
 
-async def run_supervisor(
+async def run_supervisor(goal: str, ctx: Context, src: Sources, **options: Any) -> dict[str, Any]:
+    """Führt ein Ziel aus. `cards` enthält die Wetter- und Aktienkarten der gelaufenen Fachagenten."""
+    cards: dict[str, list] = {"weather": [], "stocks": []}
+    out = await _supervise(goal, ctx, src, cards, **options)
+    return {**out, "cards": cards}
+
+
+async def _supervise(
     goal: str,
     ctx: Context,
     src: Sources,
+    cards: dict[str, list],
     *,
     agents: list[str] | None = None,
     style: str | None = None,
     profile: str | None = None,
 ) -> dict[str, Any]:
     """Führt ein Ziel aus. Gibt `answer`, `model`, `steps` (was lief) und `skipped` (was nicht lief und warum) zurück."""
-    workers = build_workers(ctx, src)
+    workers = build_workers(ctx, src, cards)
     steps: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
 

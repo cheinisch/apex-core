@@ -7,6 +7,7 @@ import { readProfile } from '../profileStore.js';
 import { readSettings } from '../settingsStore.js';
 import { toolsPostLong } from '../tools.js';
 import type { ToolDef } from '../ollama.js';
+import type { StockCardItem, WeatherCardData } from '../types.js';
 
 /**
  * Supervisor. Läuft komplett im Tools-Dienst (`tools/app/supervisor.py`); der Core liefert nur Ollama-Adresse, Modell,
@@ -27,6 +28,8 @@ export interface SupervisorResult {
   model: string;
   steps: SupervisorStep[];
   skipped: { agent: string; reason: string }[];
+  /** Karten der Fachagenten; fehlt bei älteren Tools-Diensten. */
+  cards?: { weather: WeatherCardData[]; stocks: StockCardItem[] };
 }
 
 /**

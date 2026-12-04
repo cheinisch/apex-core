@@ -256,7 +256,7 @@ async def _locate(args: dict, ctx: Context) -> tuple[str, float, float] | str:
     return geo["displayName"], geo["lat"], geo["lon"]
 
 
-def _executor(ctx: Context, cards: list[dict]):
+def _executor(ctx: Context, cards: list[dict], weather: list[dict]):
     async def execute(name: str, args: dict) -> str:
         if name == "geocode_address":
             query = str(args.get("query") or "").strip()
@@ -313,6 +313,9 @@ def _executor(ctx: Context, cards: list[dict]):
                 except (TypeError, ValueError):
                     days = 2
                 f = await fetch_forecast(lat, lon, days, ctx.timezone)
+                if len(weather) < 2 and not any(c["place"] == place for c in weather):
+                    hours = [{k: h[k] for k in ("time", "tempC", "summary", "precipMm")} for h in f["hours"][:12]]
+                    weather.append({"place": place, "current": f["current"], "hours": hours, "days": f["days"]})
                 return dumps({"ort": place, "aktuell": f["current"], "tage": f["days"]})
             if name == "check_warnings":
                 return dumps({"place": place, **await fetch_warnings(lat, lon)})
@@ -400,15 +403,18 @@ def _executor(ctx: Context, cards: list[dict]):
 async def run_specialist(agent_id: str, query: str, ctx: Context) -> dict:
     system, tool_names = _specs(ctx)[agent_id]
     cards: list[dict] = []
+    weather: list[dict] = []
     out = await run_agent(
         system=system,
         query=query,
         tools=[TOOLS[n] for n in tool_names],
-        execute=_executor(ctx, cards),
+        execute=_executor(ctx, cards, weather),
         ollama_url=ctx.ollama_url,
         model=ctx.model,
         timezone=ctx.timezone,
     )
     if cards:
         out["cards"] = cards  # Aktienkarten; der Core hängt sie als Codeblock `stock` an die Chat-Antwort
+    if weather:
+        out["weatherCards"] = weather  # für geplante Aufträge (über den Supervisor)
     return out

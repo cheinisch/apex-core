@@ -60,7 +60,8 @@ async def fetch_forecast(lat: float, lon: float, days: int = 2, tz: str = "Europ
     days = max(1, min(days, MAX_FORECAST_DAYS))
     now = datetime.now(zone)
     start = now.date()
-    last = start + timedelta(days=days - 1)
+    # Bright Sky endet bei `last_date` um 00:00 Uhr: für den ganzen letzten Tag braucht es den Folgetag.
+    last = start + timedelta(days=days)
     async with httpx.AsyncClient(timeout=10.0) as client:
         res = await client.get(
             BRIGHTSKY_HOURLY_URL,

@@ -21,6 +21,7 @@ import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
 import { OPS_TOOL, runOpsTool } from '../agents/ops.js';
 import { PRICE_TOOL, runPriceTool } from '../agents/price.js';
 import { COMM_TOOL, runCommTool, type Delivered } from '../agents/comm.js';
+import { stockBlock, weatherBlock } from '../cards.js';
 import { saveLongCode } from '../files.js';
 import { autoMemoryEnabled, reviewExchange } from '../memoryAgent.js';
 import { getProject } from '../projectStore.js';
@@ -78,18 +79,6 @@ const setPhase = (job: Job, phase: Phase) => {
 function notice(job: Job, message: string) {
   job.text += `${job.text ? '\n\n' : ''}ℹ ${message}`;
   emit(job, { type: 'notice', message });
-}
-
-/** Aktienkarte als Codeblock `stock` mit JSON (höchstens 3 Aktien, jede nur einmal). */
-function stockBlock(items: StockCardItem[]): string {
-  const seen = new Set<string>();
-  const unique = items.filter((i) => !seen.has(i.symbol) && seen.add(i.symbol)).slice(0, 3);
-  return '```stock\n' + JSON.stringify({ items: unique }).replace(/`/g, '') + '\n```';
-}
-
-/** Wetterkarte als Codeblock `weather` mit JSON; das Dashboard rendert ihn als Karte. */
-function weatherBlock(card: WeatherCardData): string {
-  return '```weather\n' + JSON.stringify(card).replace(/`/g, '') + '\n```';
 }
 
 function insertMessage(convId: string, role: 'user' | 'assistant' | 'error', content: string, model?: string) {
