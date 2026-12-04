@@ -545,3 +545,10 @@ export interface NewsFeed {
   active: boolean;
   createdAt: string;
 }
+
+/** Gerade laufende Aufgabe (Briefing, geplanter Auftrag). */
+export interface TaskRun {
+  id: string;
+  title: string;
+  startedAt: string;
+}

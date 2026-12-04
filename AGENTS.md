@@ -34,6 +34,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/memory/fts.ts   Volltextsuche mit SQLite FTS5 (BM25, Präfixsuche, deutsche Füllwörter ausgefiltert), immer verfügbar
   src/memory/vector.ts Bedeutungssuche über Embeddings aus Ollama (`/api/embed`, Modell `settings.embedModel`); Vektoren als BLOB in `memory_vectors`, Kosinus-Ähnlichkeit im Speicher
   src/memory/search.ts `searchMemories(query, all, limit, allow?)`: gleicht die Indizes ab, fragt die aktiven Backends und mischt sie per RRF
+  src/taskRuns.ts     Gerade laufende Aufgaben (`trackTask()`) für die Systemanzeige der Übersicht
   src/traceStore.ts   Spuren der Agentenläufe in der Tabelle `traces` (die letzten 2 000); geschrieben von `beginRun()` in `agentStatus.ts`
   src/routes/activity.ts Route `GET /activity` („Was geschah“ im Dashboard)
   src/routes/agenda.ts Route `GET /agenda` (heutige Termine und offene Nextcloud-Aufgaben für die Agenda-Kachel, über `tools/` `/caldav/events` und `/caldav/tasks`; dazu Erledigen/Löschen einer Nextcloud-Aufgabe über `/caldav/tasks/complete` und `/caldav/tasks/delete`)
@@ -235,6 +236,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/tasks`                         | `{title, details?, due?, flow?, repeat?, action?}` (`repeat` Wiederholung, `action` `remind`/`briefing`, beide brauchen `due`; `details` Freitext, höchstens 5 000 Zeichen; `due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
 | PATCH   | `/tasks/:id`                     | `{title?, details?, due?, done?, flow?, repeat?, action?}` → `Task` (ein neuer Termin setzt die Meldemarkierung zurück), 404 wenn unbekannt, 400 bei ungültigem Ablauf |
 | DELETE  | `/tasks/:id`                     | `204`                                  |
+| GET     | `/tasks/running`                 | `TaskRun[]` `{id, title, startedAt}`: gerade laufende Briefings und geplante Aufträge (nur im Speicher) |
 | GET     | `/scheduled-messages`            | `ScheduledMessage[]` `{id, conversationId, text, due, kind}` (`kind` `text`/`task`): noch nicht gesendete Nachrichten und noch nicht ausgeführte Aufträge aus dem Chat, früheste zuerst |
 | DELETE  | `/scheduled-messages/:id`        | `204`; verwirft eine geplante Nachricht, 404 wenn unbekannt oder schon gesendet |
 | GET     | `/projects`                      | `Project[]` mit `progress` (aus den Aufgaben berechnet) |

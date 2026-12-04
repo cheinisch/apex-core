@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Agent, SystemInfo } from '../lib/types';
+import type { Agent, SystemInfo, TaskRun } from '../lib/types';
 
 /** Höchstens so viele laufende Agenten stehen einzeln im Panel, der Rest als „+N weitere“. */
 const MAX_RUNNING = 4;
@@ -33,10 +33,11 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function SystemStrip({ system, agents }: { system: SystemInfo | null; agents: Agent[] | null }) {
+export function SystemStrip({ system, agents, taskRuns }: { system: SystemInfo | null; agents: Agent[] | null; taskRuns: TaskRun[] | null }) {
+  const tasks = taskRuns ?? [];
   const running = agents?.filter((a) => a.status === 'running' && !BACKGROUND.has(a.id)) ?? [];
   const failed = agents?.filter((a) => a.status === 'error' && a.lastRun) ?? [];
-  const now = useNow(running.length > 0 || failed.length > 0);
+  const now = useNow(running.length > 0 || failed.length > 0 || tasks.length > 0);
   const dot = failed.length ? 'err' : running.length ? 'think pulse' : '';
   const summary = `${running.length} aktiv${failed.length ? ` · ${failed.length} Fehler` : ''}`;
   return (
@@ -53,6 +54,10 @@ export function SystemStrip({ system, agents }: { system: SystemInfo | null; age
             <span className={`dot ${s.ok ? 'ok' : 'warn'}`} />
           </div>
         ))}
+        <div className="chip">
+          Tasks <b>{tasks.length} aktiv</b>
+          <span className={`dot ${tasks.length ? 'think pulse' : ''}`} />
+        </div>
       </div>
       {system && (
         <div className="bars">
@@ -60,8 +65,16 @@ export function SystemStrip({ system, agents }: { system: SystemInfo | null; age
           <Bar label="RAM" value={system.ram} />
         </div>
       )}
-      {(running.length > 0 || failed.length > 0) && (
+      {(running.length > 0 || failed.length > 0 || tasks.length > 0) && (
         <div className="chips live">
+          {tasks.map((t) => (
+            <div className="chip run" key={t.id}>
+              <b>Task</b>
+              <span className="run-task">{t.title}</span>
+              <span className="run-time">{elapsed(t.startedAt, now)}</span>
+              <span className="dot think pulse" />
+            </div>
+          ))}
           {running.slice(0, MAX_RUNNING).map((a) => (
             <div className="chip run" key={a.id}>
               <b>{a.name}</b>

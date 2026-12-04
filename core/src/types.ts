@@ -174,3 +174,10 @@ export interface Salutation {
   timezone: string;
   localTime: string;
 }
+
+/** Gerade laufende Aufgabe (Briefing, geplanter Auftrag). */
+export interface TaskRun {
+  id: string;
+  title: string;
+  startedAt: string;
+}

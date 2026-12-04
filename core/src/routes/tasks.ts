@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import { db } from '../db.js';
+import { runningTasks } from '../taskRuns.js';
 
 /*
  * Aufgabenplaner: Die Aufgaben selbst (YAML-Dateien, Prüfung der Abläufe, Sortierung) führt der
@@ -45,6 +46,7 @@ async function handle(res: Response, fn: () => Promise<Forwarded>): Promise<void
   }
 }
 
+tasksRouter.get('/tasks/running', (_req, res) => res.json(runningTasks()));
 tasksRouter.get('/tasks', (_req, res) => handle(res, () => forward('GET', '/tasks')));
 tasksRouter.post('/tasks', (req, res) => handle(res, () => forward('POST', '/tasks', req.body ?? {})));
 tasksRouter.patch('/tasks/:id', (req, res) =>

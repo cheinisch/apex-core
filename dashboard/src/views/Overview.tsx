@@ -3,7 +3,7 @@ import { Chat } from '../components/Chat';
 import { Agenda } from '../components/Agenda';
 import { Clock } from '../components/Clock';
 import { SystemStrip } from '../components/SystemStrip';
-import type { Agent, AgendaData, CoreState, SystemInfo, Task, Warnings, Weather } from '../lib/types';
+import type { Agent, AgendaData, CoreState, SystemInfo, Task, TaskRun, Warnings, Weather } from '../lib/types';
 
 const LABEL: Record<CoreState, string> = {
   standby: 'STANDBY', listening: 'ZUHÖREN', thinking: 'DENKT NACH', acting: 'HANDELT',
@@ -14,6 +14,7 @@ interface Props {
   setState: (s: CoreState) => void;
   agents: Agent[] | null;
   tasks: Task[] | null;
+  taskRuns: TaskRun[] | null;
   agenda: AgendaData | null;
   agendaList: string;
   agendaAll: boolean;
@@ -26,11 +27,11 @@ interface Props {
   onOpenSettings: () => void;
 }
 
-export function Overview({ state, setState, agents, tasks, agenda, agendaList, agendaAll, onAgendaList, onAgendaAll, onAgendaChanged, system, weather, warnings, onOpenSettings }: Props) {
+export function Overview({ state, setState, agents, tasks, taskRuns, agenda, agendaList, agendaAll, onAgendaList, onAgendaAll, onAgendaChanged, system, weather, warnings, onOpenSettings }: Props) {
   return (
     <div className="overview">
       <div className="tl"><Clock weather={weather} warnings={warnings} /></div>
-      <SystemStrip system={system} agents={agents} />
+      <SystemStrip system={system} agents={agents} taskRuns={taskRuns} />
       <div className="center">
         <Orb state={state} />
         <div className="state">

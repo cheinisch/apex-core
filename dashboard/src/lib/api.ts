@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, ScheduledMessage, Task, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed } from './types';
+import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, ScheduledMessage, Task, TaskRun, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -132,6 +132,7 @@ export const api = {
   pushTest: () => coreJson<{ sent: number; failed: number }>('/push/test', { method: 'POST' }),
   pushDisconnect: () => coreJson<unknown>('/push', { method: 'DELETE' }),
   tasks: () => get<Task[]>('/tasks', () => mock.tasks),
+  runningTasks: () => get<TaskRun[]>('/tasks/running', () => []),
   /** Heutige Nextcloud-Termine und offene Nextcloud-Aufgaben; ohne Verbindung, Freigabe oder Core einfach leer. */
   agenda: (list?: string) => get<AgendaData>(list ? `/agenda?list=${encodeURIComponent(list)}` : '/agenda', () => ({ configured: false, events: [], tasks: [] })),
   activity: () => get<ActivityEvent[]>('/activity', () => mock.activity),

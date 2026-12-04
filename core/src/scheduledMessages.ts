@@ -4,6 +4,7 @@ import { db } from './db.js';
 import type { ToolDef } from './ollama.js';
 import { stockBlock, weatherBlock } from './cards.js';
 import { runSupervisor } from './agents/supervisor.js';
+import { trackTask } from './taskRuns.js';
 import { appTimezone } from './timezone.js';
 
 /**
@@ -142,7 +143,7 @@ export async function sendDueMessages(now = Date.now()): Promise<void> {
   const warn = (e: unknown) => console.warn(`Geplante Nachricht fehlgeschlagen: ${(e as Error).message}`);
   for (const row of rows) {
     if (db.prepare('DELETE FROM scheduled_messages WHERE id = ?').run(row.id).changes === 0) continue;
-    if (row.kind === 'task') void execute(row).catch(warn);
+    if (row.kind === 'task') void trackTask(row.body, () => execute(row)).catch(warn);
     else await send(row.conversation_id, 'Nachricht', row.body).catch(warn);
   }
 }
