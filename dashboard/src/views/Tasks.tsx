@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { FlowEditor } from '../components/FlowEditor';
 import { ScheduledMessages } from '../components/ScheduledMessages';
 import { api } from '../lib/api';
@@ -125,12 +125,12 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
   }
 
   return (
-    <div className="page">
+    <div className="page tasks-page">
       <header className="page-head"><div className="label">Aufgaben</div><h1>Offen und erledigt</h1></header>
 
-      <div className="grid">
-        <section>
-          <div className="field-row" style={{ marginTop: 0 }}>
+      <div className="tasks-layout">
+        <section className="tasks-list">
+          <div className="tasks-tools">
             <input aria-label="Aufgaben suchen" placeholder="Aufgaben suchen …" value={query} onChange={(e) => setQuery(e.target.value)} />
             <select aria-label="Status filtern" className="task-select" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
               <option value="all">Alle</option>
@@ -140,12 +140,14 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
             <button type="button" className="btn" onClick={startNew}>+ Neu</button>
           </div>
 
-          <div style={{ marginTop: 20 }}>
+          <div>
             {list && visible.length === 0 && (
               <div className="empty">{list.length ? 'Keine passenden Aufgaben.' : 'Noch keine Aufgaben.'}</div>
             )}
-            {visible.map((t) => (
-              <div className={`row-card ${selected === t.id ? 'selected' : ''}`} key={t.id}>
+            {visible.map((t, i) => (
+              <Fragment key={t.id}>
+                {(i === 0 || visible[i - 1].done !== t.done) && <div className="label tasks-group">{t.done ? 'Erledigt' : 'Offen'}</div>}
+              <div className={`row-card ${selected === t.id ? 'selected' : ''}`}>
                 <button
                   type="button"
                   className={`check ${t.done ? 'done' : ''}`}
@@ -163,16 +165,19 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
                   )}
                 </button>
               </div>
+              </Fragment>
             ))}
           </div>
           <ScheduledMessages />
         </section>
 
-        <section>
+        <section className="tasks-detail">
           {!isNew && !current && <div className="empty">Wähle eine Aufgabe oder lege eine neue an.</div>}
           {(isNew || current) && (
             <div className="task-editor">
-              <div className="label">{isNew ? 'Neue Aufgabe' : 'Aufgabe bearbeiten'}</div>
+              <div className="tasks-head">
+                <div className="tasks-title">
+                  <div className="label">{isNew ? 'Neue Aufgabe' : 'Aufgabe bearbeiten'}</div>
               <input
                 className="task-name"
                 aria-label="Titel der Aufgabe"
@@ -181,6 +186,24 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
                 onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
               />
 
+                </div>
+              <div className="task-actions">
+                <button type="button" className="btn" disabled={saving || !draft.title.trim() || !!missing} onClick={() => void save()}>
+                  {saving ? 'Speichert …' : 'Speichern'}
+                </button>
+                {current && <button type="button" className="link" onClick={() => void remove()}>Löschen</button>}
+              </div>
+              </div>
+              {error && <p className="empty" role="alert" style={{ marginTop: 12 }}>{error}</p>}
+              {current && (
+                <p className="sub" style={{ marginTop: 18 }}>
+                  Angelegt {formatDue(current.createdAt)} · geändert {formatDue(current.updatedAt)}
+                </p>
+              )}
+
+              <div className="tasks-cards">
+                <div className="tasks-card">
+                  <div className="label">Beschreibung</div>
               <textarea
                 className="task-details"
                 aria-label="Details"
@@ -191,6 +214,9 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
                 onChange={(e) => setDraft((d) => ({ ...d, details: e.target.value }))}
               />
 
+                </div>
+                <div className="tasks-card">
+                  <div className="label">Termin</div>
               <div className="task-prop">
                 <span className="task-label">Erledigt</span>
                 <button
@@ -291,24 +317,9 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
               {draft.freq && <p className="sub">„Erledigt“ beendet die Wiederholung.</p>}
               {missing && <p className="sub">{missing}</p>}
 
-              <div className="task-actions">
-                <button type="button" className="btn" disabled={saving || !draft.title.trim() || !!missing} onClick={() => void save()}>
-                  {saving ? 'Speichert …' : 'Speichern'}
-                </button>
-                {current && <button type="button" className="link" onClick={() => void remove()}>Löschen</button>}
+                </div>
               </div>
-              {error && <p className="empty" role="alert" style={{ marginTop: 12 }}>{error}</p>}
-              {current && (
-                <p className="sub" style={{ marginTop: 18 }}>
-                  Angelegt {formatDue(current.createdAt)} · geändert {formatDue(current.updatedAt)}
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-      </div>
 
-      {(isNew || current) && (
         <div className="flow-wrap">
           {draft.action === 'briefing' && !draft.flow.nodes.length && (
             <button type="button" className="link" onClick={() => setDraft((d) => ({ ...d, flow: briefingTemplate() }))}>
@@ -317,7 +328,10 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
           )}
           <FlowEditor flow={draft.flow} onChange={(flow) => setDraft((d) => ({ ...d, flow }))} />
         </div>
-      )}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
