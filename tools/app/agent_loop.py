@@ -10,6 +10,7 @@ from datetime import datetime, timezone as dt_timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
+from .ollama_options import OPTIONS
 
 MAX_ROUNDS = 4
 
@@ -73,7 +74,7 @@ async def run_agent(
         for _ in range(MAX_ROUNDS):
             res = await client.post(
                 f"{ollama_url.rstrip('/')}/api/chat",
-                json={"model": model, "messages": messages, "tools": tools, "stream": False, "think": False},
+                json={"model": model, "messages": messages, "tools": tools, "stream": False, "think": False, "options": OPTIONS},
             )
             res.raise_for_status()
             msg = res.json().get("message") or {}

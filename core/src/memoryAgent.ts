@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { agentModel, beginRun } from './agentStatus.js';
 import { listMemories, writeMemory } from './memoryStore.js';
-import { ollamaUrl } from './ollama.js';
+import { ollamaUrl, NUM_CTX } from './ollama.js';
 import { readSettings } from './settingsStore.js';
 import type { Memory } from './types.js';
 
@@ -73,6 +73,7 @@ async function askModel(base: string, model: string, user: string): Promise<stri
     body: JSON.stringify({
       model,
       stream: false,
+      options: { num_ctx: NUM_CTX },
       think: false,
       format: 'json',
       messages: [

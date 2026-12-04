@@ -50,6 +50,8 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-}
       # Ordner für Dateien aus Chats und Projekten (sichtbar unter ./data/chats, ./data/projects)
       APEX_FILES_DIR: /data
+      # Kontextfenster für Ollama (Token); Core und Tools brauchen denselben Wert
+      APEX_NUM_CTX: ${APEX_NUM_CTX:-16384}
     volumes:
       - apex-data:/data
       - ./data/chats:/data/chats
@@ -70,6 +72,7 @@ services:
       APEX_VANE_URL: ${APEX_VANE_URL:-}
       # Aufgabenplaner: YAML-Datei je Aufgabe (sichtbar unter ./data/tasks)
       APEX_TASKS_DIR: /data/tasks
+      APEX_NUM_CTX: ${APEX_NUM_CTX:-16384}
     volumes:
       - ./data/tasks:/data/tasks
     networks:

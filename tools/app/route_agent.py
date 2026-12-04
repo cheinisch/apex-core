@@ -16,6 +16,7 @@ import httpx
 
 from . import geocoding
 from .routing import NoRoute, fetch_route
+from .ollama_options import OPTIONS
 
 log = logging.getLogger("apex.route_agent")
 
@@ -145,7 +146,7 @@ async def run_route_agent(
         for _ in range(MAX_ROUNDS):
             res = await client.post(
                 f"{ollama_url.rstrip('/')}/api/chat",
-                json={"model": model, "messages": messages, "tools": TOOLS, "stream": False, "think": False},
+                json={"model": model, "messages": messages, "tools": TOOLS, "stream": False, "think": False, "options": OPTIONS},
             )
             res.raise_for_status()
             msg = res.json().get("message") or {}

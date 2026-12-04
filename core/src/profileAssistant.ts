@@ -1,4 +1,4 @@
-import { ollamaUrl, settingsModel } from './ollama.js';
+import { ollamaUrl, settingsModel, NUM_CTX } from './ollama.js';
 import { MAX_PROFILE, readProfile } from './profileStore.js';
 
 /*
@@ -47,6 +47,7 @@ export async function askModel(system: string, turns: AssistTurn[]): Promise<str
     body: JSON.stringify({
       model,
       stream: false,
+      options: { num_ctx: NUM_CTX },
       think: false,
       format: 'json',
       messages: [{ role: 'system', content: system }, ...turns],

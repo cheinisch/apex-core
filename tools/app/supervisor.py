@@ -35,6 +35,7 @@ from .caldav_client import list_tasks as caldav_tasks
 from .mail_client import list_messages
 from .ops_agent import digest as projects_digest
 from .specialists import Context, run_specialist
+from .ollama_options import OPTIONS
 
 MAX_PLAN_ROUNDS = 3  # Runden, in denen das Modell Arbeiter starten darf
 MAX_RUNS = 8  # Arbeiterläufe insgesamt pro Anfrage
@@ -248,6 +249,7 @@ async def _chat(client: httpx.AsyncClient, ctx: Context, messages: list[dict], t
     body: dict[str, Any] = {"model": ctx.model, "messages": messages, "stream": False, "think": False}
     if tools:
         body["tools"] = tools
+    body["options"] = OPTIONS
     res = await client.post(f"{ctx.ollama_url.rstrip('/')}/api/chat", json=body)
     res.raise_for_status()
     return res.json().get("message") or {}

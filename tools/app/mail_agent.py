@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from .mail_client import MailError, list_messages, read_message
+from .ollama_options import OPTIONS
 
 PRIORITY_ORDER = {"hoch": 0, "mittel": 1, "niedrig": 2, "unbekannt": 3}
 SNIPPET_CHARS = 1500
@@ -38,6 +39,7 @@ def classify(client: httpx.Client, ollama_url: str, model: str, mail: dict[str, 
         json={
             "model": model,
             "stream": False,
+            "options": OPTIONS,
             "think": False,
             "format": "json",
             "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": user}],

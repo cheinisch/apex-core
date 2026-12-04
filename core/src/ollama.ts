@@ -29,6 +29,9 @@ export interface ToolDef {
 
 export type Effort = 'low' | 'medium' | 'high';
 
+/** Kontextfenster für alle Modellaufrufe. Überall gleich, sonst lädt Ollama das Modell neu. */
+export const NUM_CTX = Number(process.env.APEX_NUM_CTX) || 16384;
+
 export function ollamaUrl(): string {
   const s = readSettings();
   const fromSettings = typeof s.ollamaUrl === 'string' ? s.ollamaUrl.trim() : '';
@@ -94,7 +97,7 @@ export async function preload(base: string, model: string, keepAlive = '5m'): Pr
   await fetch(`${base}/api/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, keep_alive: keepAlive }),
+    body: JSON.stringify({ model, keep_alive: keepAlive, options: { num_ctx: NUM_CTX } }),
   });
 }
 
@@ -120,6 +123,7 @@ export async function chatStream(base: string, opts: ChatOptions): Promise<{ too
       model: opts.model,
       messages: opts.messages,
       stream: true,
+      options: { num_ctx: NUM_CTX },
       ...(opts.think !== undefined ? { think: opts.think } : {}),
       ...(opts.tools?.length ? { tools: opts.tools } : {}),
     }),
@@ -168,6 +172,7 @@ export async function suggestTitle(base: string, model: string, question: string
       body: JSON.stringify({
         model,
         stream: false,
+      options: { num_ctx: NUM_CTX },
         think: false,
         messages: [
           {

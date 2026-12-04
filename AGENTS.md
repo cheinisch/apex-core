@@ -469,6 +469,9 @@ Einstellungen gesetzt (`settings.ollamaUrl`, gespeichert per `PATCH /settings` i
 gilt die Umgebungsvariable `OLLAMA_URL` des Cores (in `docker-compose.yml` vorbelegt, standardmäßig leer). Der
 Core-Container muss Ollama unter dieser Adresse erreichen können. Auch der Terminal-Chat `./apex chat` läuft über den Core.
 
+Kontextfenster: Core und Tools geben bei jedem Modellaufruf `options.num_ctx` aus `APEX_NUM_CTX` mit (Vorgabe 16384,
+in `docker-compose.yml` für beide Dienste). Neue Aufrufe müssen denselben Wert verwenden, sonst lädt Ollama das Modell neu.
+
 Core (`core/src/`):
 - `ollama.ts` – Client: `/api/tags` (Modelle), `/api/version`, `/api/show` (Fähigkeiten, z. B. `tools`/`vision`/`thinking`),
   `/api/ps` (geladene Modelle), `/api/generate` ohne Prompt mit `keep_alive` (Vorladen), `/api/chat` (NDJSON, Streaming
