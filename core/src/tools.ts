@@ -174,6 +174,10 @@ export const TOOLS: ToolDef[] = [
             type: 'string',
             description: 'Fälligkeit als ISO-Zeitpunkt mit Zeitzone, z. B. "2026-12-01T09:00:00+01:00". Weglassen, wenn es keine Frist gibt.',
           },
+          inMinutes: {
+            type: 'number',
+            description: 'Bei relativen Angaben („in 5 Minuten“, „in 2 Stunden“): Minuten ab jetzt. Dann due weglassen.',
+          },
         },
         required: ['title'],
       },
@@ -439,7 +443,15 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       case 'create_planner_task': {
         const title = String(args.title ?? '').trim();
         if (!title) return JSON.stringify({ error: 'kein Titel angegeben' });
-        const due = typeof args.due === 'string' && args.due.trim() ? args.due.trim() : null;
+        let due = typeof args.due === 'string' && args.due.trim() ? args.due.trim() : null;
+        // Relative Angaben rechnet der Core, nicht das Modell.
+        const inMinutes = Number(args.inMinutes);
+        if (Number.isFinite(inMinutes) && inMinutes > 0 && inMinutes <= 525_600) {
+          due = new Date(Date.now() + inMinutes * 60_000).toISOString();
+        } else if (due && Date.parse(due) < Date.now() - 60_000) {
+          // Sonst meldet der Planer die Aufgabe sofort als fällig.
+          return JSON.stringify({ error: `due liegt in der Vergangenheit; jetzt ist ${new Date().toISOString()}. Korrigiere due oder nutze inMinutes.` });
+        }
         // Die Herkunft legt der Core fest: vom Modell angelegte Aufgaben sind immer `agent`.
         const task = await toolsPost<{ id: string; title: string; due: string | null }>('/planner/tasks', {
           title,

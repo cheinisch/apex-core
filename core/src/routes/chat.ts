@@ -1,3 +1,4 @@
+import { appTimezone } from '../timezone.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db.js';
@@ -109,6 +110,8 @@ function historyFor(convId: string): ChatMessage[] {
 function chatRules(toolsOn: boolean): string {
   return [
     `Du heißt ${assistantName()}.`,
+    // Ohne aktuelle Zeit rät das Modell Fälligkeiten und Wochentage.
+    `Jetzt ist ${new Intl.DateTimeFormat('de-DE', { timeZone: appTimezone(), dateStyle: 'full', timeStyle: 'short' }).format(new Date())} Uhr (Zeitzone ${appTimezone()}).`,
     'Antworte immer auf Deutsch.',
     toolsOn
       ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Auf Begrüßungen und allgemeine Fragen antwortest du direkt, ohne Werkzeug; nur wenn der Nutzer ausdrücklich einen Gruß oder eine Verabschiedung verlangt, nutze get_salutation. ' +
