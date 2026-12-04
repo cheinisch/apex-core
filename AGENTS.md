@@ -231,8 +231,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/agenda/tasks/:uid/complete`    | `204`; erledigt eine Nextcloud-Aufgabe (nur Listen mit Schreibfreigabe); 400 ohne Verbindung, 502 mit Grund |
 | DELETE  | `/agenda/tasks/:uid`             | `204`; löscht eine Nextcloud-Aufgabe (nur Listen mit Schreibfreigabe); 400 ohne Verbindung, 502 mit Grund |
 | GET     | `/tasks`                         | `Task[]`; offene zuerst, dann nach Fälligkeit |
-| POST    | `/tasks`                         | `{title, due?, flow?}` (`due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
-| PATCH   | `/tasks/:id`                     | `{title?, due?, done?, flow?}` → `Task`, 404 wenn unbekannt, 400 bei ungültigem Ablauf |
+| POST    | `/tasks`                         | `{title, details?, due?, flow?}` (`details` Freitext, höchstens 5 000 Zeichen; `due` ISO-Zeitpunkt oder `null`; `flow` = `{nodes, edges}`, Standard leer) → `Task`, 400 ohne Titel, bei ungültigem Datum oder ungültigem Ablauf |
+| PATCH   | `/tasks/:id`                     | `{title?, details?, due?, done?, flow?}` → `Task` (ein neuer Termin setzt die Meldemarkierung zurück), 404 wenn unbekannt, 400 bei ungültigem Ablauf |
 | DELETE  | `/tasks/:id`                     | `204`                                  |
 | GET     | `/projects`                      | `Project[]` mit `progress` (aus den Aufgaben berechnet) |
 | POST    | `/projects`                      | `{name, description?, status?}` → `Project`, 201; 400 bei ungültigen Feldern |

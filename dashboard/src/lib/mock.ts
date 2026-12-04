@@ -24,8 +24,8 @@ today.setHours(19, 30, 0, 0);
 const iso = new Date().toISOString();
 
 export const tasks: Task[] = [
-  { id: 't1', title: 'Feuerwehr', due: today.toISOString(), done: false, flow: { nodes: [], edges: [] }, createdAt: iso, updatedAt: iso },
-  { id: 't2', title: 'Backup des NAS prüfen', due: null, done: true, flow: { nodes: [], edges: [] }, createdAt: iso, updatedAt: iso },
+  { id: 't1', title: 'Feuerwehr', details: '', due: today.toISOString(), done: false, flow: { nodes: [], edges: [] }, createdAt: iso, updatedAt: iso },
+  { id: 't2', title: 'Backup des NAS prüfen', details: '', due: null, done: true, flow: { nodes: [], edges: [] }, createdAt: iso, updatedAt: iso },
 ];
 
 export const projects: Project[] = [

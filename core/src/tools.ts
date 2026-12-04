@@ -169,7 +169,11 @@ export const TOOLS: ToolDef[] = [
       parameters: {
         type: 'object',
         properties: {
-          title: { type: 'string', description: 'Kurzer Titel der Aufgabe, z. B. "Steuerunterlagen einreichen"' },
+          title: {
+            type: 'string',
+            description: 'Kurzer, aussagekräftiger Titel (höchstens 60 Zeichen): was zu tun ist, ohne Zeitangabe und ohne „erinnere mich“, z. B. "Steuerunterlagen einreichen"',
+          },
+          details: { type: 'string', description: 'Alles Weitere zur Aufgabe (Hintergrund, Orte, Namen, Links, Teilschritte). Weglassen, wenn es nichts gibt.' },
           due: {
             type: 'string',
             description: 'Fälligkeit als ISO-Zeitpunkt mit Zeitzone, z. B. "2026-12-01T09:00:00+01:00". Weglassen, wenn es keine Frist gibt.',
@@ -441,8 +445,14 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         });
       }
       case 'create_planner_task': {
-        const title = String(args.title ?? '').trim();
+        let title = String(args.title ?? '').trim();
         if (!title) return JSON.stringify({ error: 'kein Titel angegeben' });
+        let details = String(args.details ?? '').trim();
+        // Überlange Titel kürzen; der volle Wortlaut bleibt in den Details.
+        if (title.length > 80) {
+          details = [title, details].filter(Boolean).join('\n\n');
+          title = `${title.slice(0, 79).trimEnd()}…`;
+        }
         let due = typeof args.due === 'string' && args.due.trim() ? args.due.trim() : null;
         // Relative Angaben rechnet der Core, nicht das Modell.
         const inMinutes = Number(args.inMinutes);
@@ -455,6 +465,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         // Die Herkunft legt der Core fest: vom Modell angelegte Aufgaben sind immer `agent`.
         const task = await toolsPost<{ id: string; title: string; due: string | null }>('/planner/tasks', {
           title,
+          details,
           due,
           source: 'agent',
         });

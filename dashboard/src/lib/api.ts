@@ -475,16 +475,16 @@ export const api = {
 
   // --- Aufgaben (Taskplaner) ---
 
-  async createTask(input: { title: string; due: string | null; flow?: TaskFlow }): Promise<Task> {
+  async createTask(input: { title: string; details?: string; due: string | null; flow?: TaskFlow }): Promise<Task> {
     const saved = await post<Task>('/tasks', input);
     if (saved) return saved;
     const now = new Date().toISOString();
-    const t: Task = { id: crypto.randomUUID(), done: false, flow: { nodes: [], edges: [] }, ...input, createdAt: now, updatedAt: now };
+    const t: Task = { id: crypto.randomUUID(), done: false, details: '', flow: { nodes: [], edges: [] }, ...input, createdAt: now, updatedAt: now };
     mock.tasks.unshift(t);
     return t;
   },
 
-  async updateTask(id: string, patchBody: Partial<Pick<Task, 'title' | 'due' | 'done' | 'flow'>>): Promise<void> {
+  async updateTask(id: string, patchBody: Partial<Pick<Task, 'title' | 'details' | 'due' | 'done' | 'flow'>>): Promise<void> {
     const saved = await patch<Task>(`/tasks/${id}`, patchBody);
     if (saved) return;
     const t = mock.tasks.find((x) => x.id === id);

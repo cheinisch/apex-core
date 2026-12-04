@@ -6,9 +6,9 @@ import type { Task, TaskFlow } from '../lib/types';
 import { useSettings } from '../lib/settings';
 
 type Filter = 'all' | 'open' | 'done';
-interface Draft { title: string; due: string; done: boolean; flow: TaskFlow }
+interface Draft { title: string; details: string; due: string; done: boolean; flow: TaskFlow }
 
-const emptyDraft = (): Draft => ({ title: '', due: '', done: false, flow: { nodes: [], edges: [] } });
+const emptyDraft = (): Draft => ({ title: '', details: '', due: '', done: false, flow: { nodes: [], edges: [] } });
 
 /** Aufgabenliste links, Editor rechts; der Ablauf mit Bausteinen steht darunter. */
 export function Tasks({ tasks }: { tasks: Task[] | null }) {
@@ -42,7 +42,7 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
 
   function open(t: Task) {
     setSelected(t.id);
-    setDraft({ title: t.title, due: toLocalInput(t.due), done: t.done, flow: t.flow ?? { nodes: [], edges: [] } });
+    setDraft({ title: t.title, details: t.details ?? '', due: toLocalInput(t.due), done: t.done, flow: t.flow ?? { nodes: [], edges: [] } });
     setError('');
   }
 
@@ -66,10 +66,10 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
     try {
       const due = draft.due ? new Date(draft.due).toISOString() : null;
       if (isNew) {
-        const created = await api.createTask({ title, due, flow: draft.flow });
+        const created = await api.createTask({ title, details: draft.details, due, flow: draft.flow });
         setSelected(created.id);
       } else if (current) {
-        await api.updateTask(current.id, { title, due, done: draft.done, flow: draft.flow });
+        await api.updateTask(current.id, { title, details: draft.details, due, done: draft.done, flow: draft.flow });
       }
       await reload();
     } catch {
@@ -139,6 +139,16 @@ export function Tasks({ tasks }: { tasks: Task[] | null }) {
                 placeholder="Titel"
                 value={draft.title}
                 onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+              />
+
+              <textarea
+                className="task-details"
+                aria-label="Details"
+                placeholder="Details"
+                rows={5}
+                maxLength={5000}
+                value={draft.details}
+                onChange={(e) => setDraft((d) => ({ ...d, details: e.target.value }))}
               />
 
               <div className="task-prop">

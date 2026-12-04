@@ -31,6 +31,9 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 EMPTY_FLOW: dict[str, list] = {"nodes": [], "edges": []}
 
 
+MAX_DETAILS = 5000
+
+
 def tasks_dir() -> Path:
     return Path(os.environ.get("APEX_TASKS_DIR", "./data/tasks"))
 
@@ -117,6 +120,10 @@ def validate_flow(value: Any) -> dict | None:
     return flow
 
 
+def clean_details(value: Any) -> str:
+    return value.strip()[:MAX_DETAILS] if isinstance(value, str) else ""
+
+
 def normalize(data: Any) -> dict:
     """Macht aus rohen Daten (YAML oder Anfrage) eine gültige Aufgabe. Wirft ValueError bei Fehlern."""
     if not isinstance(data, dict):
@@ -133,6 +140,7 @@ def normalize(data: Any) -> dict:
     done = data.get("done", False)
     if not isinstance(done, bool):
         raise ValueError("ungültiges done")
+    details = data.get("details")
     source = data.get("source", "manual")
     if source not in SOURCES:
         source = "manual"
@@ -140,6 +148,7 @@ def normalize(data: Any) -> dict:
     return {
         "id": task_id,
         "title": title.strip(),
+        "details": clean_details(details),
         "due": due,
         "done": done,
         "flow": flow if flow is not None else {"nodes": [], "edges": []},
@@ -190,11 +199,12 @@ def write_task(task: dict) -> None:
     os.replace(tmp, path)
 
 
-def create_task(title: str, due: str | None, flow: dict | None, source: str = "manual") -> dict:
+def create_task(title: str, due: str | None, flow: dict | None, source: str = "manual", details: str = "") -> dict:
     now = now_iso()
     task = {
         "id": str(uuid.uuid4()),
         "title": title.strip(),
+        "details": clean_details(details),
         "due": due,
         "done": False,
         "flow": flow if flow is not None else {"nodes": [], "edges": []},
@@ -227,7 +237,7 @@ def planner_create(body: dict = Body(default_factory=dict)) -> dict:
     flow = {"nodes": [], "edges": []} if flow_raw is None else validate_flow(flow_raw)
     if flow is None:
         raise _bad("flow ist ungültig")
-    return create_task(title, due, flow, source=str(body.get("source", "manual")))
+    return create_task(title, due, flow, source=str(body.get("source", "manual")), details=body.get("details", ""))
 
 
 @router.patch("/tasks/{task_id}")
@@ -250,9 +260,12 @@ def planner_update(task_id: str, body: dict = Body(default_factory=dict)) -> dic
     updated = {
         **existing,
         "title": title.strip() if isinstance(title, str) and title.strip() else existing["title"],
+        "details": clean_details(body["details"]) if "details" in body else existing["details"],
         "due": due,
         "done": done if isinstance(done, bool) else existing["done"],
         "flow": flow,
+        # Neuer Termin: die Fälligkeit wird wieder gemeldet
+        "notifiedAt": existing["notifiedAt"] if due == existing["due"] else None,
         "updatedAt": now_iso(),
     }
     write_task(updated)

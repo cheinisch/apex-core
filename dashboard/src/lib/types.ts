@@ -63,6 +63,8 @@ export interface TaskFlow {
 export interface Task {
   id: string;
   title: string;
+  /** Freitext zu der Aufgabe, leer wenn es keinen gibt. */
+  details: string;
   due: string | null;
   done: boolean;
   flow: TaskFlow;
