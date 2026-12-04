@@ -62,6 +62,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/newsStore.ts    Nachrichten-Feeds in SQLite (Tabelle `news_feeds`: Name, Adresse, aktiv); beim allerersten Start zwei Vorgaben (Tagesschau, heise), danach gehört die Liste dem Nutzer; `activeFeeds()` geht pro Anfrage an den Tools-Dienst
   src/routes/news.ts  Routen `/news/feeds*` (Feeds verwalten, Adresse wird vor dem Speichern im Tools-Dienst geprüft), `/news` und `/news/article` (ohne Modell)
   src/routes/prices.ts Routen `/prices*` (Liste, Suche, Detail mit Verlauf, direkt beobachten, ändern, jetzt prüfen, löschen) und `/agents/price`
+  src/briefing.ts     Tägliches Morgen-Briefing (Zeitplan, eigener Chat je Tag, Meldung)
   src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
   src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
   src/routes/comm.ts  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
@@ -385,6 +386,8 @@ Der Orchestrator im Chat ruft Fachagenten nur auf ausdrückliche Frage auf, höc
 - Der Supervisor **liest nur**: Er legt nichts an, erledigt nichts und verschickt nichts. Fällt eine Quelle aus oder läuft in die Zeitgrenze (150 s je Arbeiter), wird das im Ergebnis genannt; der Lauf bricht nicht ab.
 - Zugangsdaten und „Wissen über mich“ (nur wenn `settings.useProfile` an ist) gehen pro Anfrage vom Core an den Tools-Dienst und werden dort nicht gespeichert; das Modell sieht die Zugangsdaten nie.
 - Modell: `settings.agentModels.supervisor`, sonst das Chat-Modell. Im Chat nutzt der Orchestrator ihn über das Werkzeug `ask_supervisor`.
+
+**Morgen-Briefing** (`core/src/briefing.ts`): Ist `settings.briefingEnabled` an, startet der Core täglich um `settings.briefingTime` (`HH:MM` in `settings.timezone`) das Briefing, legt dafür einen eigenen Chat „Morgen-Briefing …“ mit Wetterkarte an und meldet es an Web und App (nicht Telegram). Verpasste Läufe holt er bis 2 Stunden später nach; eine geänderte Uhrzeit löst am selben Tag einen weiteren Lauf aus.
 
 ## OPS und Comm
 

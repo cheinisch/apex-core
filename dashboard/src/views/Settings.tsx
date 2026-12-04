@@ -545,6 +545,22 @@ export function Settings() {
         </div>
 
         <div className="field">
+          <label className="label" htmlFor="briefing-time">Morgen-Briefing</label>
+          <label>
+            <input type="checkbox" checked={s.briefingEnabled} onChange={(e) => saveSettings({ briefingEnabled: e.target.checked })} />{' '}
+            Täglich erstellen um
+          </label>{' '}
+          <input
+            id="briefing-time"
+            type="time"
+            value={s.briefingTime}
+            disabled={!s.briefingEnabled}
+            onChange={(e) => e.target.value && saveSettings({ briefingTime: e.target.value })}
+          />
+          <div className="hint">Jeden Tag ein eigener Chat mit Wetterkarte, dazu eine Meldung an Browser und Smartphone.</div>
+        </div>
+
+        <div className="field">
           <label className="label" htmlFor="task-notify">Fällige Aufgaben anzeigen über</label>
           <select
             id="task-notify"
