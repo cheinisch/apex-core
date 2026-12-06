@@ -47,6 +47,7 @@ export interface TtsStatus {
 export interface TtsRun {
   at: string;
   voice: string;
+  language: string;
   chars: number;
   /** Dauer bis das Audio da war (ms) */
   genMs: number;

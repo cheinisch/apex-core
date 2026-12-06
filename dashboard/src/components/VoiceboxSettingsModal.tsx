@@ -13,6 +13,15 @@ interface Props {
 
 type LastRun = Pick<TtsRun, 'genMs' | 'audioMs' | 'rtf' | 'coldStart' | 'chars'>;
 
+/** Sprachen von Voicebox (Kürzel → Name), in der Reihenfolge der Auswahl. */
+export const TTS_LANGUAGES: [string, string][] = [
+  ['de', 'Deutsch'], ['en', 'Englisch'], ['fr', 'Französisch'], ['es', 'Spanisch'], ['it', 'Italienisch'],
+  ['nl', 'Niederländisch'], ['pt', 'Portugiesisch'], ['pl', 'Polnisch'], ['ru', 'Russisch'], ['tr', 'Türkisch'],
+  ['da', 'Dänisch'], ['sv', 'Schwedisch'], ['no', 'Norwegisch'], ['fi', 'Finnisch'], ['el', 'Griechisch'],
+  ['he', 'Hebräisch'], ['ar', 'Arabisch'], ['hi', 'Hindi'], ['ms', 'Malaiisch'], ['sw', 'Suaheli'],
+  ['zh', 'Chinesisch'], ['ja', 'Japanisch'], ['ko', 'Koreanisch'],
+];
+
 /** Vorgabe-Testsatz; „Zurücksetzen“ stellt ihn wieder her. Bearbeitungen werden nicht gespeichert. */
 export const defaultTestSentence = (s: Settings) =>
   `Hallo, hier spricht ${assistantName(s)}. Die Sprachausgabe funktioniert einwandfrei.`;
@@ -110,12 +119,16 @@ export function VoiceboxSettingsModal({ open, onClose, s, onChanged }: Props) {
     onChanged();
   }
 
+  async function selectLanguage(code: string) {
+    await saveSettings({ voiceboxLanguage: code });
+  }
+
   async function play() {
     stopAudio();
     setPlayError('');
     setBusy(true);
     try {
-      const { audio, run } = await api.ttsSpeak(text.trim(), voice || undefined);
+      const { audio, run } = await api.ttsSpeak(text.trim(), voice || undefined, language);
       setLast(run);
       const url = URL.createObjectURL(audio);
       const a = new Audio(url);
@@ -140,6 +153,7 @@ export function VoiceboxSettingsModal({ open, onClose, s, onChanged }: Props) {
   const profiles = info?.profiles ?? [];
   // Ohne gespeicherte Stimme nutzt der Core nichts; wir zeigen die erste an und speichern sie beim Abspielen mit.
   const voice = s.voiceboxVoice || profiles[0]?.id || '';
+  const language = s.voiceboxLanguage || 'de';
   const fallback = defaultTestSentence(s);
   const dotKind = conn.kind === 'ok' ? 'ok' : conn.kind === 'error' ? 'err' : 'warn';
 
@@ -173,6 +187,16 @@ export function VoiceboxSettingsModal({ open, onClose, s, onChanged }: Props) {
             </select>
           </div>
         )}
+
+        <div className="field">
+          <label className="label" htmlFor="vb-lang">Sprache</label>
+          <select id="vb-lang" value={language} onChange={(e) => void selectLanguage(e.target.value)}>
+            {TTS_LANGUAGES.map(([code, name]) => (
+              <option key={code} value={code}>{name}</option>
+            ))}
+          </select>
+          <div className="hint">Muss zum Text passen, sonst klingt die Aussprache falsch.</div>
+        </div>
 
         <div className="field">
           <label className="label" htmlFor="vb-text">Testsatz</label>

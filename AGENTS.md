@@ -17,7 +17,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/mock.ts     Demo-Daten, wenn kein Core erreichbar ist
   src/lib/types.ts    gemeinsame Typen (Agent, Task, TaskFlow, SystemInfo …)
   src/lib/flowBlocks.ts Bausteine des Ablauf-Editors (Katalog, Felder, Startwerte, Kreiserkennung)
-  src/components/VoiceboxSettingsModal.tsx Einstellungen → TTS → Voicebox: Adresse, Stimme, Testsatz (editierbar, „Zurücksetzen“ stellt die Vorgabe wieder her, nicht gespeichert) mit Abspielen und Performance-Anzeige (Zustand, letzter Lauf, Mittelwert)
+  src/components/VoiceboxSettingsModal.tsx Einstellungen → TTS → Voicebox: Adresse, Stimme, Sprache, Testsatz (editierbar, „Zurücksetzen“ stellt die Vorgabe wieder her, nicht gespeichert) mit Abspielen und Performance-Anzeige (Zustand, letzter Lauf, Mittelwert)
   src/components/NewsSettingsModal.tsx Einstellungen → Nachrichten: Feeds hinzufügen, bearbeiten, ein-/ausschalten, löschen
   src/components/Notifications.tsx Glocke in der Navigation: ungelesene Meldungen der Kommunikation (Kanal `web`), alle 30 s abgefragt, aufklappbar
   src/components/FlowEditor.tsx Ablauf-Editor der Aufgaben: Bausteine verschieben und verbinden (Ausgang → Eingang)
@@ -75,7 +75,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/routes/push.ts  Routen `/push*` (Stand, Schlüssel speichern/entfernen, Test, Geräte an-/abmelden)
   src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
-  src/routes/tts.ts   Sprachausgabe über Voicebox (Qwen3-TTS, OpenAI-kompatibel): `/tts/status`, `/tts/speak`, `/tts/stats`; Adresse und Stimme aus `settings.voiceboxHost`, `voiceboxPort`, `voiceboxVoice`; misst Erzeugungszeit, Audiolänge und Echtzeitfaktor (letzte 20 Läufe nur im Speicher)
+  src/routes/tts.ts   Sprachausgabe über Voicebox (Qwen3-TTS, OpenAI-kompatibel): `/tts/status`, `/tts/speak`, `/tts/stats`; Adresse, Stimme und Sprache aus `settings.voiceboxHost`, `voiceboxPort`, `voiceboxVoice`, `voiceboxLanguage`; misst Erzeugungszeit, Audiolänge und Echtzeitfaktor (letzte 20 Läufe nur im Speicher)
   src/routes/sky.ts   Routen `/astronomy`, `/astronomy/moon` (Mondabstände) und `/launches`, reichen an `tools/` durch
   src/routes/         Express-Router je Resource (messages.ts, scheduledMessages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts, aurora.ts, sky.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
@@ -187,7 +187,7 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/agents`                        | `AgentInfo[]`: Status je Agent (`running`/`idle`/`error`), aktuelle Aufgabe und Beginn des Laufs (`task`, `startedAt`, nur bei `running`), letzter Lauf (`lastRun`) |
 | GET     | `/activity?limit=&agent=`        | `ActivityEvent[]`, neueste zuerst: letzte Agentenläufe (`agent` = Anzeigename, `tool` = Agent-ID, `detail`, `durationMs`, `ok`, `at`, `model?`, `error?`); Standard 30, höchstens 200 |
 | GET     | `/tts/status`                    | `TtsStatus` `{reachable, healthy, modelLoaded, gpu, vramMb, backend, profiles}` (Voicebox-Zustand und Stimmen `{id, name, language}`); 400 ohne Adresse, 502 wenn Voicebox nicht erreichbar |
-| POST    | `/tts/speak`                     | `{text, voice?}` → Audio (`audio/wav`); `voice` = Profil-ID, sonst `settings.voiceboxVoice`; Messung in den Kopfzeilen `X-Tts-Gen-Ms`, `X-Tts-Audio-Ms`, `X-Tts-Rtf`, `X-Tts-Cold`, `X-Tts-Chars`; 400 ohne Adresse/Text/Stimme oder bei mehr als 1 000 Zeichen, 502 bei Voicebox-Fehler (die erste Anfrage dauert länger, wenn das Modell geladen werden muss) |
+| POST    | `/tts/speak`                     | `{text, voice?, language?}` → Audio (`audio/wav`, über Voicebox `/generate/stream`); `voice` = Profil-ID, sonst `settings.voiceboxVoice`; `language` = Kürzel aus der Voicebox-Liste (zh, en, ja, ko, de, fr, ru, pt, es, it, he, ar, da, el, fi, hi, ms, nl, no, pl, sv, sw, tr), sonst `settings.voiceboxLanguage`, sonst `de`; Messung in den Kopfzeilen `X-Tts-Gen-Ms`, `X-Tts-Audio-Ms`, `X-Tts-Rtf`, `X-Tts-Cold`, `X-Tts-Chars`, `X-Tts-Language`; 400 ohne Adresse/Text/Stimme, bei unbekannter Sprache oder bei mehr als 1 000 Zeichen, 502 bei Voicebox-Fehler (die erste Anfrage dauert länger, wenn das Modell geladen werden muss) |
 | GET     | `/tts/stats`                     | `TtsStats` `{runs, average}`: letzte höchstens 20 Läufe (neueste zuerst, nur im Speicher) und Mittelwert ohne Kaltstarts |
 | GET     | `/vane/status`                   | `VaneStatus` `{providers, chatModel, embedModel, chat, embed, list}` (`list`: Anbieter mit Chat- und Embedding-Modellen) für die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Vane nicht erreichbar |
 | POST    | `/agents/code`                   | Programmier-Agent: `{task, language?}` → `{answer, model}` (Markdown mit Codeblock, wird nicht ausgeführt); 502 bei Fehler |

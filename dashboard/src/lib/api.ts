@@ -106,12 +106,12 @@ export const api = {
   ttsStatus: () => coreJson<TtsStatus>('/tts/status'),
   ttsStats: () => coreJson<TtsStats>('/tts/stats'),
   /** Text sprechen lassen: liefert das Audio und die Messung des Laufs (aus den Kopfzeilen des Cores). */
-  ttsSpeak: async (text: string, voice?: string): Promise<{ audio: Blob; run: Pick<TtsRun, 'genMs' | 'audioMs' | 'rtf' | 'coldStart' | 'chars'> }> => {
+  ttsSpeak: async (text: string, voice?: string, language?: string): Promise<{ audio: Blob; run: Pick<TtsRun, 'genMs' | 'audioMs' | 'rtf' | 'coldStart' | 'chars'> }> => {
     if (FORCE_MOCK) throw new Error('Demo-Modus – kein Apex-Core');
     const res = await fetch(`${BASE}/tts/speak`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voice }),
+      body: JSON.stringify({ text, voice, language }),
     });
     if (res.status === 401) window.dispatchEvent(new Event('apex:auth-required'));
     if (!res.ok) {

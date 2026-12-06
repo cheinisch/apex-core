@@ -12,9 +12,17 @@ export const ttsRouter = Router();
 const MAX_TEXT = 1000;
 const MAX_RUNS = 20;
 
+/** Sprachen, die Voicebox kennt (Kürzel wie in der Voicebox-API). */
+export const TTS_LANGUAGES = [
+  'zh', 'en', 'ja', 'ko', 'de', 'fr', 'ru', 'pt', 'es', 'it', 'he', 'ar',
+  'da', 'el', 'fi', 'hi', 'ms', 'nl', 'no', 'pl', 'sv', 'sw', 'tr',
+] as const;
+const DEFAULT_LANGUAGE = 'de';
+
 export interface TtsRun {
   at: string;
   voice: string;
+  language: string;
   chars: number;
   /** Dauer bis das Audio da war (ms) */
   genMs: number;
@@ -102,8 +110,16 @@ ttsRouter.get('/tts/status', async (_req, res) => {
   }
 });
 
+/** Gewählte Sprache: Anfrage, sonst Einstellung, sonst Deutsch; `null` bei unbekanntem Kürzel. */
+function pickLanguage(requested: unknown): string | null {
+  const saved = readSettings().voiceboxLanguage;
+  const raw = typeof requested === 'string' && requested.trim() ? requested : typeof saved === 'string' && saved.trim() ? saved : DEFAULT_LANGUAGE;
+  const lang = raw.trim().toLowerCase();
+  return (TTS_LANGUAGES as readonly string[]).includes(lang) ? lang : null;
+}
+
 /**
- * Text sprechen: `{text, voice?}` → Audio (`audio/wav`). Die Messung steht in den Kopfzeilen
+ * Text sprechen: `{text, voice?, language?}` → Audio (`audio/wav`). Die Messung steht in den Kopfzeilen
  * `X-Tts-Gen-Ms`, `X-Tts-Audio-Ms`, `X-Tts-Rtf`, `X-Tts-Cold` und `X-Tts-Chars`.
  */
 ttsRouter.post('/tts/speak', async (req, res) => {
@@ -116,6 +132,8 @@ ttsRouter.post('/tts/speak', async (req, res) => {
   const voice =
     (typeof req.body?.voice === 'string' && req.body.voice.trim()) || (typeof saved === 'string' ? saved.trim() : '');
   if (!voice) return res.status(400).json({ error: 'Keine Stimme gewählt' });
+  const language = pickLanguage(req.body?.language);
+  if (!language) return res.status(400).json({ error: 'Unbekannte Sprache' });
 
   // Vorher kurz fragen, ob das Modell geladen ist: Nur so lässt sich ein Kaltstart von einem langsamen Lauf trennen.
   let coldStart = false;
@@ -127,10 +145,11 @@ ttsRouter.post('/tts/speak', async (req, res) => {
 
   const t0 = performance.now();
   try {
-    const r = await fetch(`${base}/v1/audio/speech`, {
+    // `/generate/stream` statt der OpenAI-Route: nur sie nimmt die Sprache an (die andere ignoriert sie stillschweigend).
+    const r = await fetch(`${base}/generate/stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'tts-1', input: text, voice }),
+      body: JSON.stringify({ profile_id: voice, text, language }),
       signal: AbortSignal.timeout(180000),
     });
     if (!r.ok) {
@@ -143,7 +162,7 @@ ttsRouter.post('/tts/speak', async (req, res) => {
     const audioMs = wavDurationMs(audio);
     const rtf = audioMs ? Math.round((genMs / audioMs) * 100) / 100 : null;
 
-    runs.unshift({ at: new Date().toISOString(), voice, chars: text.length, genMs, audioMs, rtf, coldStart });
+    runs.unshift({ at: new Date().toISOString(), voice, language, chars: text.length, genMs, audioMs, rtf, coldStart });
     runs.length = Math.min(runs.length, MAX_RUNS);
 
     res.set({
@@ -153,6 +172,7 @@ ttsRouter.post('/tts/speak', async (req, res) => {
       'X-Tts-Rtf': rtf === null ? '' : String(rtf),
       'X-Tts-Cold': coldStart ? '1' : '0',
       'X-Tts-Chars': String(text.length),
+      'X-Tts-Language': language,
     });
     res.send(audio);
   } catch (e) {

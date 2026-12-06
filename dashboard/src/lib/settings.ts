@@ -37,6 +37,8 @@ export interface Settings {
   voiceboxPort: string;
   /** Gewählte Stimme (Profil-ID in Voicebox); leer = noch keine gewählt. */
   voiceboxVoice: string;
+  /** Sprache der Sprachausgabe (Kürzel, z. B. "de"); der Core nimmt Deutsch, wenn leer. */
+  voiceboxLanguage: string;
   /** Embedding-Modell in Ollama für die Bedeutungssuche im Gedächtnis; leer = nur Textsuche. */
   embedModel: string;
   /** Adresse des Ollama für Embeddings (z. B. "http://192.168.1.30:11434"); leer = das Chat-Ollama. */
@@ -101,6 +103,7 @@ const DEFAULTS: Settings = {
   voiceboxHost: '',
   voiceboxPort: '',
   voiceboxVoice: '',
+  voiceboxLanguage: 'de',
   embedModel: '',
   embedUrl: '',
   agentModels: {},
