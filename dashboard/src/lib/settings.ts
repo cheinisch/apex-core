@@ -31,6 +31,12 @@ export interface Settings {
   /** Gewähltes Vane-Embedding-Modell (leer = Vorgabe des Tools-Dienstes). */
   vaneEmbedProvider: string;
   vaneEmbedModel: string;
+  /** IP-Adresse oder Hostname von Voicebox (Sprachausgabe), z. B. "172.16.2.37". */
+  voiceboxHost: string;
+  /** Port von Voicebox, z. B. "17493". */
+  voiceboxPort: string;
+  /** Gewählte Stimme (Profil-ID in Voicebox); leer = noch keine gewählt. */
+  voiceboxVoice: string;
   /** Embedding-Modell in Ollama für die Bedeutungssuche im Gedächtnis; leer = nur Textsuche. */
   embedModel: string;
   /** Adresse des Ollama für Embeddings (z. B. "http://192.168.1.30:11434"); leer = das Chat-Ollama. */
@@ -92,6 +98,9 @@ const DEFAULTS: Settings = {
   vaneChatModel: '',
   vaneEmbedProvider: '',
   vaneEmbedModel: '',
+  voiceboxHost: '',
+  voiceboxPort: '',
+  voiceboxVoice: '',
   embedModel: '',
   embedUrl: '',
   agentModels: {},

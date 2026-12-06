@@ -26,6 +26,44 @@ export interface VaneStatus {
   list: VaneProviderInfo[];
 }
 
+export interface TtsProfile {
+  id: string;
+  name: string;
+  language: string;
+}
+
+/** Zustand von Voicebox (Sprachausgabe) samt Stimmen. */
+export interface TtsStatus {
+  reachable: boolean;
+  healthy: boolean;
+  modelLoaded: boolean;
+  gpu: string | null;
+  vramMb: number | null;
+  backend: string | null;
+  profiles: TtsProfile[];
+}
+
+/** Messung eines Sprachlaufs. */
+export interface TtsRun {
+  at: string;
+  voice: string;
+  chars: number;
+  /** Dauer bis das Audio da war (ms) */
+  genMs: number;
+  /** Länge des Audios (ms) */
+  audioMs: number | null;
+  /** Erzeugungszeit / Audiolänge; unter 1 = schneller als Echtzeit */
+  rtf: number | null;
+  /** Modell war vorher nicht geladen */
+  coldStart: boolean;
+}
+
+export interface TtsStats {
+  runs: TtsRun[];
+  /** Mittelwert über Läufe ohne Kaltstart */
+  average: { count: number; genMs: number | null; rtf: number | null; charsPerSecond: number | null };
+}
+
 export interface Agent {
   id: string;
   name: string;

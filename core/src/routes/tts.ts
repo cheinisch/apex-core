@@ -1,0 +1,176 @@
+import { Router } from 'express';
+import { readSettings } from '../settingsStore.js';
+
+export const ttsRouter = Router();
+
+/**
+ * Sprachausgabe über Voicebox (Qwen3-TTS, OpenAI-kompatibel). Der Browser spricht Voicebox nie direkt an:
+ * der Core holt das Audio, misst die Zeit und reicht beides durch. Adresse und Stimme stehen in den
+ * Einstellungen (`voiceboxHost`, `voiceboxPort`, `voiceboxVoice`).
+ */
+
+const MAX_TEXT = 1000;
+const MAX_RUNS = 20;
+
+export interface TtsRun {
+  at: string;
+  voice: string;
+  chars: number;
+  /** Dauer bis das Audio da war (ms) */
+  genMs: number;
+  /** Länge des Audios (ms), null wenn das Format unbekannt ist */
+  audioMs: number | null;
+  /** Echtzeitfaktor: Erzeugungszeit / Audiolänge; unter 1 ist schneller als Echtzeit */
+  rtf: number | null;
+  /** Das Modell war vor der Anfrage nicht geladen (erste Anfrage dauert dann länger) */
+  coldStart: boolean;
+}
+
+const runs: TtsRun[] = [];
+
+export function voiceboxUrl(): string | undefined {
+  const s = readSettings();
+  const host = typeof s.voiceboxHost === 'string' ? s.voiceboxHost.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '') : '';
+  const port = typeof s.voiceboxPort === 'string' ? s.voiceboxPort.trim() : '';
+  if (!host) return undefined;
+  return `http://${host}${port ? `:${port}` : ''}`;
+}
+
+interface Health {
+  status?: string;
+  model_loaded?: boolean;
+  gpu_available?: boolean;
+  gpu_type?: string | null;
+  vram_used_mb?: number | null;
+  backend_variant?: string | null;
+}
+
+interface Profile {
+  id: string;
+  name: string;
+  language?: string;
+}
+
+async function vbJson<T>(base: string, path: string, timeoutMs: number): Promise<T> {
+  const res = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new Error(`Voicebox antwortet mit ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** Länge einer WAV-Datei in Millisekunden aus dem Header; `null`, wenn es keine lesbare WAV-Datei ist. */
+export function wavDurationMs(buf: Buffer): number | null {
+  if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return null;
+  let byteRate = 0;
+  let pos = 12;
+  while (pos + 8 <= buf.length) {
+    const id = buf.toString('ascii', pos, pos + 4);
+    const size = buf.readUInt32LE(pos + 4);
+    if (id === 'fmt ' && pos + 20 <= buf.length) byteRate = buf.readUInt32LE(pos + 16);
+    if (id === 'data') {
+      // Bei gestreamten Dateien steht oft 0 oder 0xFFFFFFFF; dann gilt der Rest der Datei.
+      const remaining = buf.length - (pos + 8);
+      const bytes = size === 0 || size > remaining ? remaining : size;
+      return byteRate > 0 ? Math.round((bytes / byteRate) * 1000) : null;
+    }
+    pos += 8 + size + (size % 2);
+  }
+  return null;
+}
+
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+/** Zustand von Voicebox und die verfügbaren Stimmen; 400 ohne Adresse, 502 wenn nicht erreichbar. */
+ttsRouter.get('/tts/status', async (_req, res) => {
+  const base = voiceboxUrl();
+  if (!base) return res.status(400).json({ error: 'Keine Voicebox-Adresse hinterlegt' });
+  try {
+    const [health, profiles] = await Promise.all([
+      vbJson<Health>(base, '/health', 15000),
+      vbJson<Profile[]>(base, '/profiles', 15000),
+    ]);
+    res.json({
+      reachable: true,
+      healthy: health.status === 'healthy',
+      modelLoaded: health.model_loaded === true,
+      gpu: health.gpu_available ? (health.gpu_type ?? 'GPU') : null,
+      vramMb: typeof health.vram_used_mb === 'number' ? Math.round(health.vram_used_mb) : null,
+      backend: health.backend_variant ?? null,
+      profiles: profiles.map((p) => ({ id: p.id, name: p.name, language: p.language ?? '' })),
+    });
+  } catch (e) {
+    res.status(502).json({ error: `Voicebox nicht erreichbar: ${(e as Error).message}` });
+  }
+});
+
+/**
+ * Text sprechen: `{text, voice?}` → Audio (`audio/wav`). Die Messung steht in den Kopfzeilen
+ * `X-Tts-Gen-Ms`, `X-Tts-Audio-Ms`, `X-Tts-Rtf`, `X-Tts-Cold` und `X-Tts-Chars`.
+ */
+ttsRouter.post('/tts/speak', async (req, res) => {
+  const base = voiceboxUrl();
+  if (!base) return res.status(400).json({ error: 'Keine Voicebox-Adresse hinterlegt' });
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text) return res.status(400).json({ error: 'Kein Text angegeben' });
+  if (text.length > MAX_TEXT) return res.status(400).json({ error: `Text zu lang (höchstens ${MAX_TEXT} Zeichen)` });
+  const saved = readSettings().voiceboxVoice;
+  const voice =
+    (typeof req.body?.voice === 'string' && req.body.voice.trim()) || (typeof saved === 'string' ? saved.trim() : '');
+  if (!voice) return res.status(400).json({ error: 'Keine Stimme gewählt' });
+
+  // Vorher kurz fragen, ob das Modell geladen ist: Nur so lässt sich ein Kaltstart von einem langsamen Lauf trennen.
+  let coldStart = false;
+  try {
+    coldStart = (await vbJson<Health>(base, '/health', 5000)).model_loaded !== true;
+  } catch {
+    /* die Anfrage selbst meldet den Fehler */
+  }
+
+  const t0 = performance.now();
+  try {
+    const r = await fetch(`${base}/v1/audio/speech`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'tts-1', input: text, voice }),
+      signal: AbortSignal.timeout(180000),
+    });
+    if (!r.ok) {
+      const detail = (await r.text().catch(() => '')).slice(0, 200);
+      return res.status(502).json({ error: `Voicebox antwortet mit ${r.status}${detail ? `: ${detail}` : ''}` });
+    }
+    const audio = Buffer.from(await r.arrayBuffer());
+    const genMs = Math.round(performance.now() - t0);
+    const type = r.headers.get('content-type') ?? 'audio/wav';
+    const audioMs = wavDurationMs(audio);
+    const rtf = audioMs ? Math.round((genMs / audioMs) * 100) / 100 : null;
+
+    runs.unshift({ at: new Date().toISOString(), voice, chars: text.length, genMs, audioMs, rtf, coldStart });
+    runs.length = Math.min(runs.length, MAX_RUNS);
+
+    res.set({
+      'Content-Type': type,
+      'X-Tts-Gen-Ms': String(genMs),
+      'X-Tts-Audio-Ms': audioMs === null ? '' : String(audioMs),
+      'X-Tts-Rtf': rtf === null ? '' : String(rtf),
+      'X-Tts-Cold': coldStart ? '1' : '0',
+      'X-Tts-Chars': String(text.length),
+    });
+    res.send(audio);
+  } catch (e) {
+    res.status(502).json({ error: `Voicebox nicht erreichbar: ${(e as Error).message}` });
+  }
+});
+
+/** Letzte Läufe (nur im Speicher, höchstens 20) und Mittelwerte; Kaltstarts zählen nicht in den Mittelwert. */
+ttsRouter.get('/tts/stats', (_req, res) => {
+  const warm = runs.filter((r) => !r.coldStart);
+  const rtfs = warm.map((r) => r.rtf).filter((v): v is number => v !== null);
+  res.json({
+    runs,
+    average: {
+      count: warm.length,
+      genMs: avg(warm.map((r) => r.genMs)),
+      rtf: avg(rtfs),
+      charsPerSecond: avg(warm.map((r) => (r.genMs > 0 ? (r.chars / r.genMs) * 1000 : 0))),
+    },
+  });
+});

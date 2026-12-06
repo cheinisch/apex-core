@@ -710,3 +710,6 @@ button.check { padding: 0; background: none; cursor: pointer; }
   .tasks-tools input { flex-basis: 100%; }
   .tasks-card .task-prop { flex-wrap: wrap; }
 }
+
+/* Voicebox: Performance-Anzeige */
+.tts-perf { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin-top: 8px; font-size: 12px; }

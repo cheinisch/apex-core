@@ -4,6 +4,7 @@ import type { Astronomy, Launches, NewsFeed, MailStatus, NetworkInterfaces, Next
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
+import { VoiceboxSettingsModal } from '../components/VoiceboxSettingsModal';
 import { TelegramSettingsModal, type TelegramFeedback } from '../components/TelegramSettingsModal';
 import { PushSettingsModal, type PushFeedback } from '../components/PushSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
@@ -79,6 +80,18 @@ export function Settings() {
   const [status, setStatus] = useState<OllamaStatus>({ kind: 'idle' });
   const [modalOpen, setModalOpen] = useState(false);
   const [vaneOpen, setVaneOpen] = useState(false);
+  const [voiceboxOpen, setVoiceboxOpen] = useState(false);
+  const [ttsConn, setTtsConn] = useState<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text?: string }>({ kind: 'idle' });
+  // Voicebox prüfen: grüner Punkt nur, wenn der Core sie wirklich erreicht.
+  const checkTts = useCallback(async () => {
+    setTtsConn({ kind: 'busy', text: 'Prüft …' });
+    try {
+      const v = await api.ttsStatus();
+      setTtsConn({ kind: v.healthy ? 'ok' : 'error', text: `Verbunden${v.gpu ? ` · ${v.gpu}` : ''} · ${v.profiles.length} Stimmen` });
+    } catch (e) {
+      setTtsConn({ kind: 'error', text: (e as Error).message });
+    }
+  }, []);
   const [routingOpen, setRoutingOpen] = useState(false);
   const [nics, setNics] = useState<NetworkInterfaces | null>(null);
   useEffect(() => {
@@ -222,6 +235,7 @@ export function Settings() {
     if (!hydrated) return;
     if (s.ollamaUrl) void load();
     if (s.vaneHost) void checkVane();
+    if (s.voiceboxHost) void checkTts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
@@ -518,6 +532,20 @@ export function Settings() {
       </section>
 
       <section className="narrow">
+        <h2 className="settings-section">TTS</h2>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <div className="label">Voicebox</div>
+            {s.voiceboxHost
+              ? ttsConn.text && <div className={`status small ${ttsConn.kind}`}><span className={`dot ${ttsConn.kind === 'ok' ? 'ok' : ttsConn.kind === 'error' ? 'err' : 'warn'}`} />{ttsConn.text}</div>
+              : <div className="status small">noch nicht gesetzt</div>}
+          </div>
+          <button type="button" className="btn" onClick={() => setVoiceboxOpen(true)}>Einstellungen</button>
+        </div>
+      </section>
+
+      <section className="narrow">
         <h2 className="settings-section">Gedächtnis</h2>
 
         <div className="field">
@@ -592,6 +620,7 @@ export function Settings() {
         onSelect={selectVaneModel}
         onReset={resetVaneModels}
       />
+      <VoiceboxSettingsModal open={voiceboxOpen} onClose={() => setVoiceboxOpen(false)} s={s} onChanged={() => void checkTts()} />
       <NextcloudSettingsModal
         open={ncOpen}
         onClose={() => setNcOpen(false)}

@@ -1,4 +1,4 @@
-import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, ScheduledMessage, Task, TaskRun, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed } from './types';
+import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, ScheduledMessage, Task, TaskRun, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed, TtsStatus, TtsStats, TtsRun } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -103,6 +103,36 @@ export const api = {
   agents: () => get<Agent[]>('/agents', () => mock.agents),
   /** Verbindung zu Vane prüfen (über den Core); wirft mit der Fehlermeldung, wenn nicht erreichbar. */
   vaneStatus: () => coreJson<VaneStatus>('/vane/status'),
+  ttsStatus: () => coreJson<TtsStatus>('/tts/status'),
+  ttsStats: () => coreJson<TtsStats>('/tts/stats'),
+  /** Text sprechen lassen: liefert das Audio und die Messung des Laufs (aus den Kopfzeilen des Cores). */
+  ttsSpeak: async (text: string, voice?: string): Promise<{ audio: Blob; run: Pick<TtsRun, 'genMs' | 'audioMs' | 'rtf' | 'coldStart' | 'chars'> }> => {
+    if (FORCE_MOCK) throw new Error('Demo-Modus – kein Apex-Core');
+    const res = await fetch(`${BASE}/tts/speak`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voice }),
+    });
+    if (res.status === 401) window.dispatchEvent(new Event('apex:auth-required'));
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(body.error ?? `Fehler ${res.status}`);
+    }
+    const num = (k: string) => {
+      const v = res.headers.get(k);
+      return v ? Number(v) : null;
+    };
+    return {
+      audio: await res.blob(),
+      run: {
+        genMs: num('X-Tts-Gen-Ms') ?? 0,
+        audioMs: num('X-Tts-Audio-Ms'),
+        rtf: num('X-Tts-Rtf'),
+        coldStart: res.headers.get('X-Tts-Cold') === '1',
+        chars: num('X-Tts-Chars') ?? text.length,
+      },
+    };
+  },
   networkInterfaces: () => coreJson<NetworkInterfaces>('/network/interfaces'),
   authStatus: () => coreJson<AuthStatus>('/auth/status'),
   authSetup: (username: string, password: string) =>
