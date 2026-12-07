@@ -1,5 +1,8 @@
 import { beginRun } from '../agentStatus.js';
 import { baseBody, newsBody, skyBody } from './specialists.js';
+import { accountInfo } from '../auth.js';
+import { renderSalutation } from '../salutations.js';
+import { appTimezone } from '../timezone.js';
 import { projectSnapshot, type ProjectSnapshot } from './ops.js';
 import { mailConfig } from '../mail.js';
 import { nextcloudConfig } from '../nextcloud.js';
@@ -47,8 +50,8 @@ export const BRIEFING_GOAL = 'Morning Briefing für heute';
 const briefingStyle = (order: string) =>
   [
     'Schreibe ein Morning Briefing als gut lesbaren Fließtext in ganzen Sätzen, wie vorgelesen: keine Aufzählungen, keine Stichpunkte, keine Zwischenüberschriften.',
-    'Gliedere in Absätze: Die Begrüßung und jedes Thema stehen in einem eigenen Absatz, zwischen zwei Absätzen steht immer eine Leerzeile. Fasse nie zwei Themen in einem Absatz zusammen.',
-    `Beginne mit einer Begrüßung mit Wochentag und Datum. Danach die Themen ${order}. Diese Reihenfolge ist verbindlich, auch wenn dir etwas anderes wichtiger erscheint.`,
+    'Gliedere in Absätze: Das Datum und jedes Thema stehen in einem eigenen Absatz, zwischen zwei Absätzen steht immer eine Leerzeile. Fasse nie zwei Themen in einem Absatz zusammen.',
+    `Beginne mit einem Satz mit Wochentag und Datum. Schreibe weder Begrüßung noch Verabschiedung, beides wird automatisch ergänzt. Danach die Themen ${order}. Diese Reihenfolge ist verbindlich, auch wenn dir etwas anderes wichtiger erscheint.`,
     'Bei den Nachrichten bekommt jede Meldung einen eigenen kleinen Absatz mit zwei bis drei Sätzen zum Inhalt und der Quelle, nicht nur die Überschrift. Kürze diese Zusammenfassungen nicht weg.',
     'Lass Themen ohne Inhalt oder ohne verbundene Quelle weg. Keine Floskeln; ohne die Nachrichten höchstens etwa 200 Wörter.',
   ].join(' ');
@@ -56,6 +59,13 @@ const briefingStyle = (order: string) =>
 export const BRIEFING_STYLE = briefingStyle(
   'in dieser Reihenfolge: Warnungen (nur wenn welche aktiv sind), Termine heute, Aufgaben, Projekte (nur Auffälliges: überfällig, bald fällig, stockend), Post (nur Absender und Betreff, höchstens fünf), Wetter, Himmel (nur Bemerkenswertes: Nordlicht-Alarm, besondere Mondlage, Raketenstarts), Nachrichten',
 );
+
+/** Setzt Begrüßung und Verabschiedung passend zur Tageszeit um den Text; fest im Code, damit sie nie fehlen. */
+export function frameBriefing(text: string): string {
+  const say = (kind: 'greeting' | 'farewell') =>
+    renderSalutation({ kind, style: 'time', timezone: appTimezone(), name: accountInfo()?.displayName }).text;
+  return [say('greeting'), text.trim(), say('farewell')].join('\n\n');
+}
 
 const TOPICS: Record<string, string> = {
   warnings: 'Warnungen', calendar: 'Termine', planner: 'Aufgaben', projects: 'Projekte', mail: 'Post',
@@ -132,7 +142,7 @@ export async function runSupervisorTool(name: string, args: Record<string, unkno
       args.briefing === true
         ? await runSupervisor(goal, { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE })
         : await runSupervisor(goal);
-    return JSON.stringify({ answer: r.answer, model: r.model, ran: r.steps.map((s) => ({ agent: s.agent, ok: s.ok })) });
+    return JSON.stringify({ answer: args.briefing === true ? frameBriefing(r.answer) : r.answer, model: r.model, ran: r.steps.map((s) => ({ agent: s.agent, ok: s.ok })) });
   } catch (e) {
     return JSON.stringify({ error: (e as Error).message });
   }

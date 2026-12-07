@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BRIEFING_AGENTS, BRIEFING_GOAL, BRIEFING_STYLE, flowBriefingStyle, runSupervisor } from './agents/supervisor.js';
+import { BRIEFING_AGENTS, BRIEFING_GOAL, BRIEFING_STYLE, flowBriefingStyle, frameBriefing, runSupervisor } from './agents/supervisor.js';
 import { briefingPlan } from './briefingFlow.js';
 import { weatherBlock } from './cards.js';
 import { deliver, type Channel } from './comm.js';
@@ -39,8 +39,8 @@ export async function runBriefing(name: string, flow?: TaskFlow): Promise<void> 
       BRIEFING_GOAL,
       plan ? { jobs: plan.jobs, style: flowBriefingStyle(plan.jobs.map((j) => j.agent), plan.wish) } : { agents: BRIEFING_AGENTS, style: BRIEFING_STYLE },
     );
-    const text = result.answer.trim();
-    if (!text) throw new Error('Das Modell hat nichts geantwortet');
+    if (!result.answer.trim()) throw new Error('Das Modell hat nichts geantwortet');
+    const text = frameBriefing(result.answer);
     const places = new Map((result.cards?.weather ?? []).map((c) => [c.place, c]));
     await publish(name, text, [text, ...[...places.values()].map(weatherBlock)].join('\n\n'), true, channels);
   } catch (e) {

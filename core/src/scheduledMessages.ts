@@ -37,6 +37,8 @@ export const SCHEDULE_TASK_TOOL: ToolDef = {
         instruction: { type: 'string', description: 'Was dann zu tun ist, mit Ort usw., aber ohne Zeitangabe, z. B. "Wie ist das Wetter in Geisenheim?"' },
         inMinutes: { type: 'number', description: 'Bei relativen Angaben: Minuten ab jetzt' },
         at: { type: 'string', description: 'Bei Uhrzeiten: ISO-Zeitpunkt mit Zeitzone. Weglassen, wenn inMinutes gesetzt ist.' },
+        times: { type: 'array', items: { type: 'string' }, description: 'Für tägliche Wiederholung: Uhrzeiten als "HH:MM" in Ortszeit, z. B. ["09:00","12:00"]. Dann auch until setzen; inMinutes und at weglassen.' },
+        until: { type: 'string', description: 'Für tägliche Wiederholung: letzter Tag als "YYYY-MM-DD" (höchstens 60 Tage ab heute). Ein einziger Aufruf legt alle Zeitpunkte an.' },
       },
       required: ['instruction'],
     },
@@ -66,9 +68,50 @@ export const SCHEDULE_TOOL: ToolDef = {
   },
 };
 
+/** UTC-Zeitpunkt für Datum und Uhrzeit in der Zeitzone `tz`. */
+function zonedToUtc(y: number, m: number, d: number, hh: number, mm: number, tz: string): number {
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(guess));
+  const g = (t: string) => Number(p.find((x) => x.type === t)?.value);
+  return guess - (Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - guess);
+}
+
+const MAX_REPEATS = 100;
+
+/** Tägliche Wiederholung: jede Uhrzeit in `times` an jedem Tag von heute bis `until`, nur Zukunft. */
+function scheduleDaily(text: string, times: unknown[], until: string, conversationId: string): string {
+  const tz = appTimezone();
+  const clocks = times.map((t) => /^(\d{1,2}):(\d{2})$/.exec(String(t).trim())).filter((x): x is RegExpExecArray => !!x);
+  const end = /^(\d{4})-(\d{2})-(\d{2})$/.exec(until);
+  if (!clocks.length || clocks.some((c) => Number(c[1]) > 23 || Number(c[2]) > 59) || !end) {
+    return JSON.stringify({ error: 'times als "HH:MM" und until als "YYYY-MM-DD" angeben' });
+  }
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).split('-').map(Number);
+  const first = Date.UTC(today[0], today[1] - 1, today[2]);
+  const last = Date.UTC(Number(end[1]), Number(end[2]) - 1, Number(end[3]));
+  if (last < first || last - first > 60 * 86_400_000) return JSON.stringify({ error: 'until muss zwischen heute und 60 Tagen später liegen' });
+  const due: number[] = [];
+  for (let day = first; day <= last; day += 86_400_000) {
+    const d = new Date(day);
+    for (const c of clocks) {
+      const at = zonedToUtc(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), Number(c[1]), Number(c[2]), tz);
+      if (at > Date.now()) due.push(at);
+    }
+  }
+  if (!due.length) return JSON.stringify({ error: `Keine Zeitpunkte in der Zukunft; jetzt ist ${new Date().toISOString()}` });
+  if (due.length > MAX_REPEATS) return JSON.stringify({ error: `Höchstens ${MAX_REPEATS} Zeitpunkte je Auftrag` });
+  const ins = db.prepare('INSERT INTO scheduled_messages (id, conversation_id, body, due_at, kind) VALUES (?, ?, ?, ?, ?)');
+  db.transaction(() => { for (const t of due.sort((a, b) => a - b)) ins.run(randomUUID(), conversationId, text, new Date(t).toISOString(), 'task'); })();
+  const fmt = (t: number) => new Intl.DateTimeFormat('de-DE', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(t);
+  return JSON.stringify({ status: 'geplant', anzahl: due.length, erster: fmt(due[0]), letzter: fmt(due[due.length - 1]), text });
+}
+
 export function scheduleMessage(args: Record<string, unknown>, conversationId: string, kind: 'text' | 'task' = 'text'): string {
   const text = String((kind === 'task' ? args.instruction : args.text) ?? '').trim().slice(0, 4000);
   if (!text) return JSON.stringify({ error: 'kein Text angegeben' });
+  if (kind === 'task' && Array.isArray(args.times) && typeof args.until === 'string') {
+    return scheduleDaily(text, args.times, args.until.trim(), conversationId);
+  }
   const minutes = Number(args.inMinutes);
   const at = typeof args.at === 'string' ? args.at.trim() : '';
   let due: number;

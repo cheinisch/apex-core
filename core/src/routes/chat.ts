@@ -231,14 +231,15 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
       }
     }
 
-    for (let round = 0; round < 4 && !resolved; round++) {
+    // Nach 4 Werkzeugrunden gibt es noch eine letzte ohne Werkzeuge, damit das Modell das Ergebnis zusammenfasst.
+    for (let round = 0; round < 5 && !resolved; round++) {
       let roundText = '';
       let result: { toolCalls?: ToolCall[] };
       try {
         result = await chatStream(base, {
           model,
           messages: convo,
-          tools: useTools ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL, OPS_TOOL, PRICE_TOOL, COMM_TOOL, SCHEDULE_TOOL, SCHEDULE_TASK_TOOL] : undefined,
+          tools: useTools && round < 4 ? [...TOOLS, ...SPECIALIST_TOOLS, SUPERVISOR_TOOL, OPS_TOOL, PRICE_TOOL, COMM_TOOL, SCHEDULE_TOOL, SCHEDULE_TASK_TOOL] : undefined,
           think: thinkNow ? effort : false,
           signal,
           onThinking: (t) => {
