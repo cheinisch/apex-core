@@ -70,7 +70,7 @@ messagesRouter.delete('/conversations/:id', (req, res) => {
 // Nachrichten einer Unterhaltung
 messagesRouter.get('/conversations/:id/messages', (req, res) => {
   const rows = db
-    .prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 500')
+    .prepare('SELECT * FROM (SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 500) ORDER BY created_at ASC')
     .all(req.params.id) as MessageRow[];
   res.json(rows.map(toMessage));
 });

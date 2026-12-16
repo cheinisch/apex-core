@@ -64,7 +64,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/newsStore.ts    Nachrichten-Feeds in SQLite (Tabelle `news_feeds`: Name, Adresse, aktiv); beim allerersten Start zwei Vorgaben (Tagesschau, heise), danach gehört die Liste dem Nutzer; `activeFeeds()` geht pro Anfrage an den Tools-Dienst
   src/routes/news.ts  Routen `/news/feeds*` (Feeds verwalten, Adresse wird vor dem Speichern im Tools-Dienst geprüft), `/news` und `/news/article` (ohne Modell)
   src/routes/prices.ts Routen `/prices*` (Liste, Suche, Detail mit Verlauf, direkt beobachten, ändern, jetzt prüfen, löschen) und `/agents/price`
-  src/briefing.ts     Morgen-Briefing als Aktion einer Aufgabe (eigener Chat je Lauf, Meldung)
+  src/briefing.ts     Morgen-Briefing als Aktion einer Aufgabe (ein gemeinsamer Chat, Meldung)
   src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
   src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
   src/routes/comm.ts  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
@@ -396,7 +396,7 @@ Der Orchestrator im Chat ruft Fachagenten nur auf ausdrückliche Frage auf, höc
 - Zugangsdaten und „Wissen über mich“ (nur wenn `settings.useProfile` an ist) gehen pro Anfrage vom Core an den Tools-Dienst und werden dort nicht gespeichert; das Modell sieht die Zugangsdaten nie.
 - Modell: `settings.agentModels.supervisor`, sonst das Chat-Modell. Im Chat nutzt der Orchestrator ihn über das Werkzeug `ask_supervisor`.
 
-**Morgen-Briefing** (`core/src/briefing.ts`): Kein eigener Zeitplan, sondern eine Planer-Aufgabe mit `action: "briefing"` (meist mit `repeat`). Zum Termin legt der Core einen eigenen Chat „<Aufgabentitel> …“ mit Wetterkarte an und meldet ihn (ohne Sende-Bausteine an Web und App). Verpasste Läufe holt er bis 2 Stunden später nach. Begrüßung und Verabschiedung setzt der Core zur Tageszeit um den Text (`frameBriefing()`, Wortlisten aus `salutations.ts`, mit Anzeigenamen), nicht das Modell.
+**Morgen-Briefing** (`core/src/briefing.ts`): Kein eigener Zeitplan, sondern eine Planer-Aufgabe mit `action: "briefing"` (meist mit `repeat`). Zum Termin schreibt der Core Text und Wetterkarte in den gemeinsamen Chat „Morgen-Briefing“ (feste Id `briefing`; frühere Einzel-Chats werden beim Start dorthin verschoben) und meldet ihn (ohne Sende-Bausteine an Web und App). Verpasste Läufe holt er bis 2 Stunden später nach. Begrüßung und Verabschiedung setzt der Core zur Tageszeit um den Text (`frameBriefing()`, Wortlisten aus `salutations.ts`, mit Anzeigenamen), nicht das Modell.
 
 Inhalt aus dem Ablauf (`core/src/briefingFlow.ts`): Alle `action.agent`-Bausteine mit Weg zu `action.briefing` sind die Quellen (Reihenfolge oben → unten, `question` leer = Standardauftrag; an `tools/` als `jobs: [{agent, task}]`). `action.briefing.text` ist ein Zusatzwunsch, nachgeschaltete `action.app`, `action.web` und `action.telegram` bestimmen genau die Kanäle (`deliver()` mit `exact`), ohne Sende-Baustein gelten Web und App. Ohne `action.briefing` gilt das Standard-Briefing. Andere Abläufe werden noch nicht ausgeführt.
 

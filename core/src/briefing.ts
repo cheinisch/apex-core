@@ -4,32 +4,60 @@ import { briefingPlan } from './briefingFlow.js';
 import { weatherBlock } from './cards.js';
 import { deliver, type Channel } from './comm.js';
 import { db } from './db.js';
-import { appTimezone } from './timezone.js';
 import type { TaskFlow } from './types.js';
 
 /*
  * Morgen-Briefing, ausgelöst von einer Aufgabe mit `action: briefing` (siehe scheduler.ts).
- * Jeder Lauf bekommt einen eigenen Chat mit Text und Wetterkarte; gemeldet wird über die Sende-Bausteine des Ablaufs, sonst an Web und App.
+ * Alle Läufe schreiben Text und Wetterkarte in denselben Chat; gemeldet wird über die Sende-Bausteine des Ablaufs, sonst an Web und App.
  */
 
-/** Legt den Chat des Tages an, schreibt die Antwort hinein und meldet sie. */
+/** Feste Id des gemeinsamen Briefing-Chats. */
+export const BRIEFING_CHAT_ID = 'briefing';
+
+/** Legt den Briefing-Chat an, falls er fehlt (auch nach dem Löschen), und rückt ihn in der Chatliste nach oben. */
+function openBriefingChat(at: string): void {
+  // Ein vom Nutzer geänderter Titel bleibt erhalten.
+  db.prepare(
+    "INSERT INTO conversations (id, title, created_at) VALUES (?, 'Morgen-Briefing', ?) ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at",
+  ).run(BRIEFING_CHAT_ID, at);
+}
+
+/** Holt die früheren Einzel-Chats (erkennbar an ihrer Briefing-Meldung) samt Rückfragen in den gemeinsamen Chat. */
+const mergeOldChats = db.transaction(() => {
+  const old = db
+    .prepare(
+      `SELECT c.id, c.created_at FROM conversations c
+       WHERE c.id <> ? AND c.id IN (SELECT conversation_id FROM notifications WHERE kind = 'briefing' AND conversation_id IS NOT NULL)
+       ORDER BY c.created_at`,
+    )
+    .all(BRIEFING_CHAT_ID) as { id: string; created_at: string }[];
+  if (!old.length) return;
+  openBriefingChat(old[old.length - 1].created_at);
+  for (const { id } of old) {
+    for (const table of ['messages', 'notifications', 'scheduled_messages']) {
+      db.prepare(`UPDATE ${table} SET conversation_id = ? WHERE conversation_id = ?`).run(BRIEFING_CHAT_ID, id);
+    }
+    db.prepare('DELETE FROM conversations WHERE id = ?').run(id);
+  }
+});
+mergeOldChats();
+
+/** Schreibt die Antwort in den Briefing-Chat und meldet sie. */
 async function publish(name: string, text: string, chat: string, ok: boolean, channels: Channel[]): Promise<void> {
-  const day = new Intl.DateTimeFormat('de-DE', { timeZone: appTimezone(), weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date());
-  const id = randomUUID();
   const at = new Date().toISOString();
-  db.prepare('INSERT INTO conversations (id, title, created_at) VALUES (?, ?, ?)').run(id, `${name} ${day}`, at);
-  db.prepare("INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, 'assistant', ?, ?)").run(randomUUID(), id, chat, at);
+  openBriefingChat(at);
+  db.prepare("INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, 'assistant', ?, ?)").run(randomUUID(), BRIEFING_CHAT_ID, chat, at);
   await deliver({
     title: ok ? name : `${name} fehlgeschlagen`,
     text: text.slice(0, 3500),
     kind: 'briefing',
     channels,
     exact: true,
-    conversationId: id,
+    conversationId: BRIEFING_CHAT_ID,
   });
 }
 
-/** Erstellt das Briefing; `name` ist der Titel der Aufgabe und damit von Chat und Meldung. */
+/** Erstellt das Briefing; `name` ist der Titel der Aufgabe und damit der Meldung. */
 export async function runBriefing(name: string, flow?: TaskFlow): Promise<void> {
   const plan = briefingPlan(flow);
   const channels: Channel[] = plan?.channels.length ? plan.channels : ['web', 'app'];

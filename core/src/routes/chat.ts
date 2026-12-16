@@ -2,6 +2,7 @@ import { appTimezone } from '../timezone.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db.js';
+import { BRIEFING_CHAT_ID } from '../briefing.js';
 import { assistantName, readSettings } from '../settingsStore.js';
 import {
   capabilities,
@@ -90,9 +91,12 @@ function insertMessage(convId: string, role: 'user' | 'assistant' | 'error', con
 function historyFor(convId: string): ChatMessage[] {
   const rows = db
     .prepare(
-      "SELECT role, content FROM messages WHERE conversation_id = ? AND role IN ('user','assistant') ORDER BY created_at ASC LIMIT 200",
+      // Die neuesten Nachrichten, in zeitlicher Reihenfolge.
+      `SELECT role, content FROM (SELECT role, content, created_at FROM messages
+         WHERE conversation_id = ? AND role IN ('user','assistant') ORDER BY created_at DESC LIMIT ?) ORDER BY created_at ASC`,
     )
-    .all(convId) as { role: 'user' | 'assistant'; content: string }[];
+    // Der Briefing-Chat wächst täglich: Dem Modell reichen die letzten Berichte samt Rückfragen.
+    .all(convId, convId === BRIEFING_CHAT_ID ? 12 : 200) as { role: 'user' | 'assistant'; content: string }[];
   return rows.map((r) => ({ role: r.role, content: r.content }));
 }
 
