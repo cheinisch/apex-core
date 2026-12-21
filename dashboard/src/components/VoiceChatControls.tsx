@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { listenSupported, speak, stopSpeaking } from '../lib/speech';
-import { startVoiceChat, stopVoiceChat, useVoiceError, useVoicePhase } from '../lib/voiceChat';
+import { startVoiceChat, stopVoiceChat, useVoiceError, useVoicePhase, type Ask } from '../lib/voiceChat';
 
 const LABEL = {
   off: '',
@@ -11,7 +11,7 @@ const LABEL = {
 };
 
 /** Knopf für den Gesprächsmodus neben dem Eingabefeld. */
-export function VoiceChatButton({ ask }: { ask: (text: string) => Promise<string | null> }) {
+export function VoiceChatButton({ ask }: { ask: Ask }) {
   const on = useVoicePhase() !== 'off';
   if (!listenSupported()) return null;
   const label = on ? 'Gespräch beenden' : 'Gespräch führen';

@@ -22,7 +22,7 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
   const askRef = useRef(ask);
   askRef.current = ask;
   useEffect(() => {
-    setVoiceTarget((t) => askRef.current(t));
+    setVoiceTarget((t, onText) => askRef.current(t, onText));
     return () => setVoiceTarget(null);
   }, []);
 

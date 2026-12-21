@@ -28,6 +28,8 @@ let liveText: string | null = null; // laufende Antwort; null = keine läuft
 let liveAt = '';
 let liveThinking = ''; // Denk-Text der laufenden Antwort; verschwindet, sobald die Antwort beginnt
 let conversationId: string | null = null;
+let answer = ''; // Text der laufenden Antwort ohne Werkzeug- und Hinweiszeilen (fürs Vorlesen)
+let onAnswer: ((text: string) => void) | undefined;
 let conversations: Conversation[] | null = null;
 let stream: AbortController | null = null;
 let stateSink: ((s: CoreState) => void) | undefined;
@@ -125,6 +127,8 @@ function attach(id: string) {
           if (data.running) {
             liveThinking = String(data.thinking ?? '');
             setLive(String(data.text ?? ''));
+            answer = String(data.text ?? '');
+            onAnswer?.(answer);
             stateSink?.('thinking');
           } else {
             setLive(null);
@@ -143,6 +147,8 @@ function attach(id: string) {
           break;
         case 'token':
           setLive((liveText ?? '') + String(data.text));
+          answer += String(data.text);
+          onAnswer?.(answer);
           break;
         case 'notice':
           setLive(`${liveText ?? ''}${liveText ? '\n\n' : ''}ℹ ${String(data.message)}`);
@@ -289,24 +295,30 @@ export function useChat(onState?: (s: CoreState) => void) {
   }
 
   /** Sendet eine Nachricht und wartet auf die fertige Antwort (für den Gesprächsmodus); `null` = keine. */
-  async function ask(v: string): Promise<string | null> {
+  async function ask(v: string, onText?: (text: string) => void): Promise<string | null> {
     if (liveText !== null) return null;
-    const known = new Set(stored.map((m) => m.id));
-    await send(v);
-    const cid = conversationId;
-    let idle = 0;
-    while (conversationId === cid && idle < 50) {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      if (liveText !== null) {
-        idle = 0;
-        continue;
+    answer = '';
+    onAnswer = onText;
+    try {
+      const known = new Set(stored.map((m) => m.id));
+      await send(v);
+      const cid = conversationId;
+      let idle = 0;
+      while (conversationId === cid && idle < 50) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        if (liveText !== null) {
+          idle = 0;
+          continue;
+        }
+        const last = stored[stored.length - 1];
+        if (last?.role === 'error') throw new Error(last.content);
+        if (last?.role === 'assistant' && !known.has(last.id)) return last.content;
+        idle++;
       }
-      const last = stored[stored.length - 1];
-      if (last?.role === 'error') throw new Error(last.content);
-      if (last?.role === 'assistant' && !known.has(last.id)) return last.content;
-      idle++;
+      return null;
+    } finally {
+      onAnswer = undefined;
     }
-    return null;
   }
 
   function stop() {

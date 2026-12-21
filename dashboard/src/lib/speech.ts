@@ -137,18 +137,13 @@ function speakable(markdown: string): string {
     .trim();
 }
 
-/** Sätze zu Stücken bündeln: der erste kommt allein, damit die Wiedergabe früh beginnt; höchstens 900 Zeichen. */
-function chunks(text: string): string[] {
-  const sentences = text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
-  const out: string[] = [];
-  for (const sentence of sentences) {
-    for (let rest = sentence; rest; rest = rest.slice(900)) {
-      const part = rest.slice(0, 900);
-      if (out.length > 1 && out[out.length - 1].length + part.length < 400) out[out.length - 1] += ` ${part}`;
-      else out.push(part);
-    }
-  }
-  return out;
+/** In Sätze zerlegen (höchstens 900 Zeichen). Nach Zahlen („3. Mai“), Einzelbuchstaben („z. B.“) und gängigen Kürzeln wird nicht getrennt. */
+function sentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])(?<!\d\.)(?<!(?<!\p{L})\p{L}\.)(?<!(?<!\p{L})(?:ca|bzw|Nr|evtl|ggf|inkl|Dr)\.)\s+|\n+/u)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .flatMap((s) => s.match(/[\s\S]{1,900}/g) ?? []);
 }
 
 let speaking: AbortController | null = null;
@@ -164,34 +159,86 @@ async function synthesize(text: string): Promise<Blob> {
   return (await api.ttsSpeak(s.ttsProvider, text, voice || undefined, openai ? undefined : s.voiceboxLanguage)).audio;
 }
 
-/** Liest den Text vor; das Ergebnis löst am Ende oder nach `stopSpeaking()` auf. Ein neuer Aufruf beendet den alten. */
-export async function speak(markdown: string): Promise<void> {
+/**
+ * Vorlesen, während der Text noch entsteht: `update()` bekommt den bisherigen Stand der Antwort, jeder fertige
+ * Satz wird sofort gesprochen. `finish()` liefert den Rest nach und löst am Ende oder nach `stopSpeaking()` auf.
+ * Ein neuer Sprecher beendet den alten.
+ */
+export function createSpeaker(onStart?: () => void) {
   const ctx = unlockAudio();
   stopSpeaking();
   const ctrl = new AbortController();
   speaking = ctrl;
-  const parts = chunks(speakable(markdown));
-  const load = (i: number) => {
-    const p = synthesize(parts[i]).then(async (blob) => ctx.decodeAudioData(await blob.arrayBuffer()));
-    p.catch(() => {}); // Fehler wird beim Abspielen gemeldet
-    return p;
-  };
-  let next = parts.length ? load(0) : null;
-  for (let i = 0; next && !ctrl.signal.aborted; i++) {
-    const buffer = await next;
-    next = i + 1 < parts.length ? load(i + 1) : null; // schon während der Wiedergabe erzeugen
-    if (ctrl.signal.aborted) break;
-    await new Promise<void>((resolve) => {
-      const node = ctx.createBufferSource();
-      node.buffer = buffer;
-      node.connect(ctx.destination);
-      const stop = () => node.stop();
-      ctrl.signal.addEventListener('abort', stop);
-      node.onended = () => {
-        ctrl.signal.removeEventListener('abort', stop);
-        resolve();
-      };
-      node.start();
-    });
+  const queue: string[] = [];
+  let taken = 0; // so viele Sätze sind schon eingereiht
+  let closed = false;
+  let first = true;
+  let wake = () => {};
+  ctrl.signal.addEventListener('abort', () => wake());
+
+  /** `open` Sätze am Ende bleiben liegen, weil sie noch wachsen können. */
+  function feed(markdown: string, open = 0) {
+    const found = sentences(speakable(markdown));
+    const all = found.slice(0, found.length - open);
+    if (all.length <= taken) return;
+    queue.push(...all.slice(taken));
+    taken = all.length;
+    wake();
   }
+
+  /** Nächstes Stück: der erste Satz allein, damit die Wiedergabe früh beginnt; danach bis 400 Zeichen gebündelt. */
+  async function load(): Promise<AudioBuffer | null> {
+    while (!queue.length) {
+      if (closed || ctrl.signal.aborted) return null;
+      await new Promise<void>((resolve) => (wake = resolve));
+    }
+    if (ctrl.signal.aborted) return null;
+    let part = queue.shift()!;
+    while (!first && queue.length && part.length + queue[0].length < 400) part += ` ${queue.shift()}`;
+    first = false;
+    const blob = await synthesize(part);
+    return ctx.decodeAudioData(await blob.arrayBuffer());
+  }
+
+  async function play() {
+    let next = load();
+    for (let i = 0; ; i++) {
+      const buffer = await next;
+      if (!buffer || ctrl.signal.aborted) return;
+      next = load(); // schon während der Wiedergabe erzeugen
+      next.catch(() => {}); // Fehler wird beim Abspielen gemeldet
+      if (i === 0) onStart?.();
+      await new Promise<void>((resolve) => {
+        const node = ctx.createBufferSource();
+        node.buffer = buffer;
+        node.connect(ctx.destination);
+        const stop = () => node.stop();
+        ctrl.signal.addEventListener('abort', stop);
+        node.onended = () => {
+          ctrl.signal.removeEventListener('abort', stop);
+          resolve();
+        };
+        node.start();
+      });
+    }
+  }
+
+  const done = play();
+  done.catch(() => {}); // Fehler meldet `finish()`
+
+  return {
+    update(markdown: string) {
+      // Der letzte Satz gilt erst als fertig, wenn der nächste begonnen hat.
+      feed(markdown, 1);
+    },
+    finish(markdown: string): Promise<void> {
+      feed(markdown);
+      closed = true;
+      wake();
+      return done;
+    },
+  };
 }
+
+/** Liest den Text vor; das Ergebnis löst am Ende oder nach `stopSpeaking()` auf. Ein neuer Aufruf beendet den alten. */
+export const speak = (markdown: string): Promise<void> => createSpeaker().finish(markdown);
