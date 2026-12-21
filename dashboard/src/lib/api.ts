@@ -116,6 +116,22 @@ export const api = {
   openaiTtsDeleteKey: () => coreJson<unknown>('/tts/openai/key', { method: 'DELETE' }),
   ttsStats: () => coreJson<TtsStats>('/tts/stats'),
   /** Text sprechen lassen: liefert das Audio und die Messung des Laufs (aus den Kopfzeilen des Cores). */
+  /** Wie `ttsSpeak`, aber die Antwort wird gelesen, während das Audio noch ankommt. */
+  ttsStream: async (provider: 'voicebox' | 'openai', text: string, voice: string | undefined, language: string | undefined, signal: AbortSignal): Promise<Response> => {
+    if (FORCE_MOCK) throw new Error('Demo-Modus – kein Apex-Core');
+    const res = await fetch(`${BASE}/tts/speak`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, text, voice, language, stream: true }),
+      signal,
+    });
+    if (res.status === 401) window.dispatchEvent(new Event('apex:auth-required'));
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(body.error ?? `Fehler ${res.status}`);
+    }
+    return res;
+  },
   ttsSpeak: async (provider: 'voicebox' | 'openai', text: string, voice?: string, language?: string): Promise<{ audio: Blob; run: Pick<TtsRun, 'genMs' | 'audioMs' | 'rtf' | 'coldStart' | 'chars'> }> => {
     if (FORCE_MOCK) throw new Error('Demo-Modus – kein Apex-Core');
     const res = await fetch(`${BASE}/tts/speak`, {

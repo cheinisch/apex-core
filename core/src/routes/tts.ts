@@ -143,6 +143,7 @@ function pickLanguage(requested: unknown): string | null {
 /**
  * Text sprechen: `{text, voice?, language?}` → Audio (`audio/wav`). Die Messung steht in den Kopfzeilen
  * `X-Tts-Gen-Ms`, `X-Tts-Audio-Ms`, `X-Tts-Rtf`, `X-Tts-Cold` und `X-Tts-Chars`.
+ * Mit `stream: true` reicht der Core das Audio durch, während es ankommt (ohne Messwerte in den Kopfzeilen).
  */
 ttsRouter.post('/tts/speak', async (req, res) => {
   const provider = pickProvider(req.body?.provider);
@@ -170,6 +171,11 @@ ttsRouter.post('/tts/speak', async (req, res) => {
     /* die Anfrage selbst meldet den Fehler */
   }
 
+  const stream = req.body?.stream === true;
+  // Hört der Client auf zuzuhören, auch die Erzeugung abbrechen.
+  const gone = new AbortController();
+  if (stream) res.on('close', () => gone.abort());
+
   const t0 = performance.now();
   try {
     // `/generate/stream` statt der OpenAI-Route: nur sie nimmt die Sprache an (die andere ignoriert sie stillschweigend).
@@ -181,13 +187,25 @@ ttsRouter.post('/tts/speak', async (req, res) => {
           ? { model: openai.model, input: text, voice, response_format: 'wav' }
           : { profile_id: voice, text, language },
       ),
-      signal: AbortSignal.timeout(180000),
+      signal: AbortSignal.any([AbortSignal.timeout(180000), gone.signal]),
     });
     if (!r.ok) {
       const detail = (await r.text().catch(() => '')).slice(0, 200);
       return res.status(502).json({ error: `${label} antwortet mit ${r.status}${detail ? `: ${detail}` : ''}` });
     }
-    const audio = Buffer.from(await r.arrayBuffer());
+    let audio: Buffer;
+    if (stream) {
+      // `X-Accel-Buffering`: ein nginx davor soll nicht erst alles sammeln.
+      res.set({ 'Content-Type': r.headers.get('content-type') ?? 'audio/wav', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      const received: Buffer[] = [];
+      for await (const chunk of r.body!) {
+        received.push(Buffer.from(chunk));
+        res.write(chunk);
+      }
+      audio = Buffer.concat(received);
+    } else {
+      audio = Buffer.from(await r.arrayBuffer());
+    }
     const genMs = Math.round(performance.now() - t0);
     const type = r.headers.get('content-type') ?? 'audio/wav';
     const audioMs = wavDurationMs(audio);
@@ -195,6 +213,8 @@ ttsRouter.post('/tts/speak', async (req, res) => {
 
     runs.unshift({ at: new Date().toISOString(), voice, language, chars: text.length, genMs, audioMs, rtf, coldStart });
     runs.length = Math.min(runs.length, MAX_RUNS);
+
+    if (stream) return res.end();
 
     res.set({
       'Content-Type': type,
@@ -207,6 +227,8 @@ ttsRouter.post('/tts/speak', async (req, res) => {
     });
     res.send(audio);
   } catch (e) {
+    // Mitten im Stream bleibt nur, die Verbindung abzubrechen.
+    if (res.headersSent) return res.destroy();
     res.status(502).json({ error: `${label} nicht erreichbar: ${(e as Error).message}` });
   }
 });
