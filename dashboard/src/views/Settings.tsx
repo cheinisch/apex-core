@@ -5,6 +5,7 @@ import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
 import { VoiceboxSettingsModal } from '../components/VoiceboxSettingsModal';
+import { OpenAiTtsSettingsModal } from '../components/OpenAiTtsSettingsModal';
 import { TelegramSettingsModal, type TelegramFeedback } from '../components/TelegramSettingsModal';
 import { PushSettingsModal, type PushFeedback } from '../components/PushSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
@@ -81,12 +82,13 @@ export function Settings() {
   const [modalOpen, setModalOpen] = useState(false);
   const [vaneOpen, setVaneOpen] = useState(false);
   const [voiceboxOpen, setVoiceboxOpen] = useState(false);
+  const [openaiTtsOpen, setOpenaiTtsOpen] = useState(false);
   const [ttsConn, setTtsConn] = useState<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text?: string }>({ kind: 'idle' });
-  // Voicebox prüfen: grüner Punkt nur, wenn der Core sie wirklich erreicht.
-  const checkTts = useCallback(async () => {
+  // Aktive Sprachausgabe prüfen: grüner Punkt nur, wenn der Core sie wirklich erreicht.
+  const checkTts = useCallback(async (provider: Settings['ttsProvider']) => {
     setTtsConn({ kind: 'busy', text: 'Prüft …' });
     try {
-      const v = await api.ttsStatus();
+      const v = await api.ttsStatus(provider);
       setTtsConn({ kind: v.healthy ? 'ok' : 'error', text: `Verbunden${v.gpu ? ` · ${v.gpu}` : ''} · ${v.profiles.length} Stimmen` });
     } catch (e) {
       setTtsConn({ kind: 'error', text: (e as Error).message });
@@ -235,7 +237,7 @@ export function Settings() {
     if (!hydrated) return;
     if (s.ollamaUrl) void load();
     if (s.vaneHost) void checkVane();
-    if (s.voiceboxHost) void checkTts();
+    if (s.ttsProvider === 'openai' ? s.openaiTtsUrl : s.voiceboxHost) void checkTts(s.ttsProvider);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
@@ -534,14 +536,31 @@ export function Settings() {
       <section className="narrow">
         <h2 className="settings-section">TTS</h2>
 
+        <div className="field">
+          <label className="label" htmlFor="tts-provider">Anbieter</label>
+          <select
+            id="tts-provider"
+            value={s.ttsProvider}
+            onChange={(e) => {
+              const provider = e.target.value as Settings['ttsProvider'];
+              void saveSettings({ ttsProvider: provider });
+              setTtsConn({ kind: 'idle' });
+              if (provider === 'openai' ? s.openaiTtsUrl : s.voiceboxHost) void checkTts(provider);
+            }}
+          >
+            <option value="voicebox">Voicebox</option>
+            <option value="openai">OpenAI-kompatibel</option>
+          </select>
+        </div>
+
         <div className="field settings-summary">
           <div className="grow">
-            <div className="label">Voicebox</div>
-            {s.voiceboxHost
+            <div className="label">{s.ttsProvider === 'openai' ? 'OpenAI-kompatibel' : 'Voicebox'}</div>
+            {(s.ttsProvider === 'openai' ? s.openaiTtsUrl : s.voiceboxHost)
               ? ttsConn.text && <div className={`status small ${ttsConn.kind}`}><span className={`dot ${ttsConn.kind === 'ok' ? 'ok' : ttsConn.kind === 'error' ? 'err' : 'warn'}`} />{ttsConn.text}</div>
               : <div className="status small">noch nicht gesetzt</div>}
           </div>
-          <button type="button" className="btn" onClick={() => setVoiceboxOpen(true)}>Einstellungen</button>
+          <button type="button" className="btn" onClick={() => (s.ttsProvider === 'openai' ? setOpenaiTtsOpen(true) : setVoiceboxOpen(true))}>Einstellungen</button>
         </div>
       </section>
 
@@ -620,7 +639,8 @@ export function Settings() {
         onSelect={selectVaneModel}
         onReset={resetVaneModels}
       />
-      <VoiceboxSettingsModal open={voiceboxOpen} onClose={() => setVoiceboxOpen(false)} s={s} onChanged={() => void checkTts()} />
+      <VoiceboxSettingsModal open={voiceboxOpen} onClose={() => setVoiceboxOpen(false)} s={s} onChanged={() => void checkTts(s.ttsProvider)} />
+      <OpenAiTtsSettingsModal open={openaiTtsOpen} onClose={() => setOpenaiTtsOpen(false)} s={s} onChanged={() => void checkTts('openai')} />
       <NextcloudSettingsModal
         open={ncOpen}
         onClose={() => setNcOpen(false)}

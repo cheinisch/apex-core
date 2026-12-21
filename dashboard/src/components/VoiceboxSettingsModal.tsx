@@ -62,7 +62,7 @@ export function VoiceboxSettingsModal({ open, onClose, s, onChanged }: Props) {
   const check = useCallback(async () => {
     setConn({ kind: 'loading', text: 'Prüft …' });
     try {
-      const v = await api.ttsStatus();
+      const v = await api.ttsStatus('voicebox');
       setInfo(v);
       const parts = [
         `Verbunden${v.gpu ? ` · ${v.gpu}` : ''}`,
@@ -128,7 +128,7 @@ export function VoiceboxSettingsModal({ open, onClose, s, onChanged }: Props) {
     setPlayError('');
     setBusy(true);
     try {
-      const { audio, run } = await api.ttsSpeak(text.trim(), voice || undefined, language);
+      const { audio, run } = await api.ttsSpeak('voicebox', text.trim(), voice || undefined, language);
       setLast(run);
       const url = URL.createObjectURL(audio);
       const a = new Audio(url);

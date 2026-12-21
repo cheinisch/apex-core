@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { readSettings } from '../settingsStore.js';
+import { secretKeyMissing } from '../secretBox.js';
+import { authHeaders, clearOpenAiTtsKey, openAiTtsConfig, openAiTtsKey, openAiVoices, saveOpenAiTtsKey } from '../openaiTts.js';
 
 export const ttsRouter = Router();
 
@@ -87,8 +89,48 @@ export function wavDurationMs(buf: Buffer): number | null {
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
-/** Zustand von Voicebox und die verfügbaren Stimmen; 400 ohne Adresse, 502 wenn nicht erreichbar. */
-ttsRouter.get('/tts/status', async (_req, res) => {
+type Provider = 'voicebox' | 'openai';
+
+/** Anbieter der Anfrage (die Einstellungsfenster testen ihren eigenen), sonst der aktive aus den Einstellungen. */
+function pickProvider(requested: unknown): Provider {
+  const raw = requested === 'voicebox' || requested === 'openai' ? requested : readSettings().ttsProvider;
+  return raw === 'openai' ? 'openai' : 'voicebox';
+}
+
+const keyState = () => {
+  const { url } = openAiTtsConfig();
+  return { hasKey: url ? openAiTtsKey(url) !== null : false, keyMissing: secretKeyMissing() };
+};
+
+ttsRouter.get('/tts/openai/key', (_req, res) => res.json(keyState()));
+
+ttsRouter.put('/tts/openai/key', (req, res) => {
+  const { url } = openAiTtsConfig();
+  const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+  if (!url) return res.status(400).json({ error: 'Zuerst eine Adresse speichern' });
+  if (!key || /\s/.test(key)) return res.status(400).json({ error: 'Schlüssel fehlt oder enthält Leerzeichen' });
+  if (secretKeyMissing()) return res.status(503).json({ error: 'APEX_SECRET_KEY ist nicht gesetzt' });
+  saveOpenAiTtsKey(url, key);
+  res.json(keyState());
+});
+
+ttsRouter.delete('/tts/openai/key', (_req, res) => {
+  clearOpenAiTtsKey();
+  res.status(204).end();
+});
+
+/** Zustand des Anbieters und die verfügbaren Stimmen; 400 ohne Adresse, 502 wenn nicht erreichbar. */
+ttsRouter.get('/tts/status', async (req, res) => {
+  if (pickProvider(req.query.provider) === 'openai') {
+    const { url } = openAiTtsConfig();
+    if (!url) return res.status(400).json({ error: 'Keine Adresse für die OpenAI-kompatible Sprachausgabe hinterlegt' });
+    try {
+      const profiles = await openAiVoices(url);
+      return res.json({ reachable: true, healthy: true, modelLoaded: true, gpu: null, vramMb: null, backend: 'openai', profiles });
+    } catch (e) {
+      return res.status(502).json({ error: `Sprachausgabe nicht erreichbar: ${(e as Error).message}` });
+    }
+  }
   const base = voiceboxUrl();
   if (!base) return res.status(400).json({ error: 'Keine Voicebox-Adresse hinterlegt' });
   try {
@@ -123,22 +165,27 @@ function pickLanguage(requested: unknown): string | null {
  * `X-Tts-Gen-Ms`, `X-Tts-Audio-Ms`, `X-Tts-Rtf`, `X-Tts-Cold` und `X-Tts-Chars`.
  */
 ttsRouter.post('/tts/speak', async (req, res) => {
-  const base = voiceboxUrl();
-  if (!base) return res.status(400).json({ error: 'Keine Voicebox-Adresse hinterlegt' });
+  const provider = pickProvider(req.body?.provider);
+  const openai = openAiTtsConfig();
+  const base = provider === 'openai' ? openai.url : voiceboxUrl();
+  if (!base) return res.status(400).json({ error: 'Keine Adresse für die Sprachausgabe hinterlegt' });
+  const label = provider === 'openai' ? 'Sprachausgabe' : 'Voicebox';
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) return res.status(400).json({ error: 'Kein Text angegeben' });
   if (text.length > MAX_TEXT) return res.status(400).json({ error: `Text zu lang (höchstens ${MAX_TEXT} Zeichen)` });
-  const saved = readSettings().voiceboxVoice;
+  const saved = provider === 'openai' ? openai.voice : readSettings().voiceboxVoice;
   const voice =
     (typeof req.body?.voice === 'string' && req.body.voice.trim()) || (typeof saved === 'string' ? saved.trim() : '');
   if (!voice) return res.status(400).json({ error: 'Keine Stimme gewählt' });
-  const language = pickLanguage(req.body?.language);
-  if (!language) return res.status(400).json({ error: 'Unbekannte Sprache' });
+  if (provider === 'openai' && !openai.model) return res.status(400).json({ error: 'Kein Modell angegeben' });
+  // Die OpenAI-Route kennt keine Sprache; sie ergibt sich aus Text und Stimme.
+  const language = provider === 'openai' ? '' : pickLanguage(req.body?.language);
+  if (language === null) return res.status(400).json({ error: 'Unbekannte Sprache' });
 
   // Vorher kurz fragen, ob das Modell geladen ist: Nur so lässt sich ein Kaltstart von einem langsamen Lauf trennen.
   let coldStart = false;
   try {
-    coldStart = (await vbJson<Health>(base, '/health', 5000)).model_loaded !== true;
+    if (provider === 'voicebox') coldStart = (await vbJson<Health>(base, '/health', 5000)).model_loaded !== true;
   } catch {
     /* die Anfrage selbst meldet den Fehler */
   }
@@ -146,15 +193,19 @@ ttsRouter.post('/tts/speak', async (req, res) => {
   const t0 = performance.now();
   try {
     // `/generate/stream` statt der OpenAI-Route: nur sie nimmt die Sprache an (die andere ignoriert sie stillschweigend).
-    const r = await fetch(`${base}/generate/stream`, {
+    const r = await fetch(`${base}${provider === 'openai' ? '/audio/speech' : '/generate/stream'}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ profile_id: voice, text, language }),
+      headers: { 'Content-Type': 'application/json', ...(provider === 'openai' ? authHeaders(base) : {}) },
+      body: JSON.stringify(
+        provider === 'openai'
+          ? { model: openai.model, input: text, voice, response_format: 'wav' }
+          : { profile_id: voice, text, language },
+      ),
       signal: AbortSignal.timeout(180000),
     });
     if (!r.ok) {
       const detail = (await r.text().catch(() => '')).slice(0, 200);
-      return res.status(502).json({ error: `Voicebox antwortet mit ${r.status}${detail ? `: ${detail}` : ''}` });
+      return res.status(502).json({ error: `${label} antwortet mit ${r.status}${detail ? `: ${detail}` : ''}` });
     }
     const audio = Buffer.from(await r.arrayBuffer());
     const genMs = Math.round(performance.now() - t0);
@@ -176,7 +227,7 @@ ttsRouter.post('/tts/speak', async (req, res) => {
     });
     res.send(audio);
   } catch (e) {
-    res.status(502).json({ error: `Voicebox nicht erreichbar: ${(e as Error).message}` });
+    res.status(502).json({ error: `${label} nicht erreichbar: ${(e as Error).message}` });
   }
 });
 

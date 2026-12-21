@@ -31,6 +31,12 @@ export interface Settings {
   /** Gewähltes Vane-Embedding-Modell (leer = Vorgabe des Tools-Dienstes). */
   vaneEmbedProvider: string;
   vaneEmbedModel: string;
+  /** Aktiver Anbieter der Sprachausgabe. */
+  ttsProvider: 'voicebox' | 'openai';
+  /** Basisadresse der OpenAI-kompatiblen Sprachausgabe, z. B. "http://172.16.2.30:8080/v1". */
+  openaiTtsUrl: string;
+  openaiTtsModel: string;
+  openaiTtsVoice: string;
   /** IP-Adresse oder Hostname von Voicebox (Sprachausgabe), z. B. "172.16.2.37". */
   voiceboxHost: string;
   /** Port von Voicebox, z. B. "17493". */
@@ -100,6 +106,10 @@ const DEFAULTS: Settings = {
   vaneChatModel: '',
   vaneEmbedProvider: '',
   vaneEmbedModel: '',
+  ttsProvider: 'voicebox',
+  openaiTtsUrl: '',
+  openaiTtsModel: '',
+  openaiTtsVoice: '',
   voiceboxHost: '',
   voiceboxPort: '',
   voiceboxVoice: '',

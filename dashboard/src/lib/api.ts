@@ -103,15 +103,19 @@ export const api = {
   agents: () => get<Agent[]>('/agents', () => mock.agents),
   /** Verbindung zu Vane prüfen (über den Core); wirft mit der Fehlermeldung, wenn nicht erreichbar. */
   vaneStatus: () => coreJson<VaneStatus>('/vane/status'),
-  ttsStatus: () => coreJson<TtsStatus>('/tts/status'),
+  ttsStatus: (provider: 'voicebox' | 'openai') => coreJson<TtsStatus>(`/tts/status?provider=${provider}`),
+  openaiTtsKey: () => coreJson<{ hasKey: boolean; keyMissing: boolean }>('/tts/openai/key'),
+  openaiTtsSaveKey: (key: string) =>
+    coreJson<{ hasKey: boolean; keyMissing: boolean }>('/tts/openai/key', { method: 'PUT', body: JSON.stringify({ key }) }),
+  openaiTtsDeleteKey: () => coreJson<unknown>('/tts/openai/key', { method: 'DELETE' }),
   ttsStats: () => coreJson<TtsStats>('/tts/stats'),
   /** Text sprechen lassen: liefert das Audio und die Messung des Laufs (aus den Kopfzeilen des Cores). */
-  ttsSpeak: async (text: string, voice?: string, language?: string): Promise<{ audio: Blob; run: Pick<TtsRun, 'genMs' | 'audioMs' | 'rtf' | 'coldStart' | 'chars'> }> => {
+  ttsSpeak: async (provider: 'voicebox' | 'openai', text: string, voice?: string, language?: string): Promise<{ audio: Blob; run: Pick<TtsRun, 'genMs' | 'audioMs' | 'rtf' | 'coldStart' | 'chars'> }> => {
     if (FORCE_MOCK) throw new Error('Demo-Modus – kein Apex-Core');
     const res = await fetch(`${BASE}/tts/speak`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voice, language }),
+      body: JSON.stringify({ provider, text, voice, language }),
     });
     if (res.status === 401) window.dispatchEvent(new Event('apex:auth-required'));
     if (!res.ok) {
