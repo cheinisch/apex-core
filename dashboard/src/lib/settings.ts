@@ -37,6 +37,10 @@ export interface Settings {
   openaiTtsUrl: string;
   openaiTtsModel: string;
   openaiTtsVoice: string;
+  /** Spracherkennung: im Browser, über Voicebox oder einen OpenAI-kompatiblen Dienst. */
+  sttProvider: 'browser' | 'voicebox' | 'openai';
+  openaiSttUrl: string;
+  openaiSttModel: string;
   /** IP-Adresse oder Hostname von Voicebox (Sprachausgabe), z. B. "172.16.2.37". */
   voiceboxHost: string;
   /** Port von Voicebox, z. B. "17493". */
@@ -110,6 +114,9 @@ const DEFAULTS: Settings = {
   openaiTtsUrl: '',
   openaiTtsModel: '',
   openaiTtsVoice: '',
+  sttProvider: 'browser',
+  openaiSttUrl: '',
+  openaiSttModel: '',
   voiceboxHost: '',
   voiceboxPort: '',
   voiceboxVoice: '',

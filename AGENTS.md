@@ -25,6 +25,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/modelStatus.ts Zustand des Chat-Modells aus dem Core (/ollama/status), Punkt-Logik
   src/lib/presence.ts Herzschlag an den Core (`POST /presence`): Dashboard offen, geöffnetes Gespräch
   src/lib/useChat.ts  Chat-Anzeige für das Übersichts-Widget und die /chat-Seite: hängt sich an /chat/:id/stream
+  src/lib/speech.ts   Mikrofon (Aufnahme bis zur Sprechpause oder Browser-Erkennung) und Vorlesen; `voiceChat.ts` ist der Gesprächsmodus (zuhören → senden → vorlesen), Knöpfe in `components/VoiceChatControls.tsx`
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
@@ -77,6 +78,7 @@ core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
   src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
   src/routes/tts.ts   Sprachausgabe über Voicebox (Qwen3-TTS, OpenAI-kompatibel): `/tts/status`, `/tts/speak`, `/tts/stats`; Adresse, Stimme und Sprache aus `settings.voiceboxHost`, `voiceboxPort`, `voiceboxVoice`, `voiceboxLanguage`; misst Erzeugungszeit, Audiolänge und Echtzeitfaktor (letzte 20 Läufe nur im Speicher)
   src/openaiTts.ts    OpenAI-kompatible Sprachausgabe (z. B. Phonon): Adresse/Modell/Stimme aus `settings.openaiTtsUrl`, `openaiTtsModel`, `openaiTtsVoice`; API-Schlüssel verschlüsselt in `settings` (id `openaiTts`), an die Adresse gebunden; aktiver Anbieter in `settings.ttsProvider` (`voicebox` = Vorgabe, `openai`)
+  src/routes/stt.ts   Spracherkennung `POST /stt/transcribe` über Voicebox oder OpenAI-kompatibel (`settings.sttProvider`: `browser` = Vorgabe, `voicebox`, `openai`; `openaiSttUrl`, `openaiSttModel`, Schlüssel verschlüsselt in id `openaiStt`); Audio wird nicht gespeichert
   src/routes/sky.ts   Routen `/astronomy`, `/astronomy/moon` (Mondabstände) und `/launches`, reichen an `tools/` durch
   src/routes/         Express-Router je Resource (messages.ts, scheduledMessages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts, aurora.ts, sky.ts)
   src/index.ts        Express-App, mountet die Router, /healthz
@@ -190,6 +192,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | GET     | `/tts/openai/key`                | `{hasKey, keyMissing}` – ohne Schlüssel; `PUT {key}` speichert ihn für die eingestellte Adresse (503 ohne `APEX_SECRET_KEY`), `DELETE` → `204` |
 | GET     | `/tts/status`                    | `?provider=voicebox\|openai` (sonst `settings.ttsProvider`); bei `openai` Stimmen aus `<url>/audio/voices`, ohne diese Route leere Liste; sonst `TtsStatus` `{reachable, healthy, modelLoaded, gpu, vramMb, backend, profiles}` (Voicebox-Zustand und Stimmen `{id, name, language}`); 400 ohne Adresse, 502 wenn Voicebox nicht erreichbar |
 | POST    | `/tts/speak`                     | `provider?` wie oben; bei `openai` `POST <url>/audio/speech` (Modell aus den Einstellungen, `language` entfällt); bei Voicebox: `{text, voice?, language?}` → Audio (`audio/wav`, über Voicebox `/generate/stream`); `voice` = Profil-ID, sonst `settings.voiceboxVoice`; `language` = Kürzel aus der Voicebox-Liste (zh, en, ja, ko, de, fr, ru, pt, es, it, he, ar, da, el, fi, hi, ms, nl, no, pl, sv, sw, tr), sonst `settings.voiceboxLanguage`, sonst `de`; Messung in den Kopfzeilen `X-Tts-Gen-Ms`, `X-Tts-Audio-Ms`, `X-Tts-Rtf`, `X-Tts-Cold`, `X-Tts-Chars`, `X-Tts-Language`; 400 ohne Adresse/Text/Stimme, bei unbekannter Sprache oder bei mehr als 1 000 Zeichen, 502 bei Voicebox-Fehler (die erste Anfrage dauert länger, wenn das Modell geladen werden muss) |
+| POST    | `/stt/transcribe`                | Body: Audio (`audio/*`, höchstens 15 MB) → `{text}`; 400 ohne Dienst, Adresse, Modell oder Audio, 502 bei Fehler, 503 solange Voicebox das Modell lädt |
+| GET     | `/stt/openai/key`                | wie `/tts/openai/key` (auch `PUT`, `DELETE`) für die Spracherkennung |
 | GET     | `/tts/stats`                     | `TtsStats` `{runs, average}`: letzte höchstens 20 Läufe (neueste zuerst, nur im Speicher) und Mittelwert ohne Kaltstarts |
 | GET     | `/vane/status`                   | `VaneStatus` `{providers, chatModel, embedModel, chat, embed, list}` (`list`: Anbieter mit Chat- und Embedding-Modellen) für die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Vane nicht erreichbar |
 | POST    | `/agents/code`                   | Programmier-Agent: `{task, language?}` → `{answer, model}` (Markdown mit Codeblock, wird nicht ausgeführt); 502 bei Fehler |

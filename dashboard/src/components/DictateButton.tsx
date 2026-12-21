@@ -3,7 +3,7 @@ import { dictationSupported, toggleDictation, useDictating } from '../lib/dictat
 /** Kleiner Mikrofon-Knopf neben dem Eingabefeld; fehlt, wenn der Browser keine Spracheingabe hat. */
 export function DictateButton() {
   const on = useDictating();
-  if (!dictationSupported) return null;
+  if (!dictationSupported()) return null;
   return (
     <button
       type="button"

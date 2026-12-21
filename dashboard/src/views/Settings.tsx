@@ -6,6 +6,7 @@ import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSett
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
 import { VoiceboxSettingsModal } from '../components/VoiceboxSettingsModal';
 import { OpenAiTtsSettingsModal } from '../components/OpenAiTtsSettingsModal';
+import { OpenAiSttSettingsModal } from '../components/OpenAiSttSettingsModal';
 import { TelegramSettingsModal, type TelegramFeedback } from '../components/TelegramSettingsModal';
 import { PushSettingsModal, type PushFeedback } from '../components/PushSettingsModal';
 import { LocationSettingsModal } from '../components/LocationSettingsModal';
@@ -83,6 +84,7 @@ export function Settings() {
   const [vaneOpen, setVaneOpen] = useState(false);
   const [voiceboxOpen, setVoiceboxOpen] = useState(false);
   const [openaiTtsOpen, setOpenaiTtsOpen] = useState(false);
+  const [openaiSttOpen, setOpenaiSttOpen] = useState(false);
   const [ttsConn, setTtsConn] = useState<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text?: string }>({ kind: 'idle' });
   // Aktive Sprachausgabe prüfen: grüner Punkt nur, wenn der Core sie wirklich erreicht.
   const checkTts = useCallback(async (provider: Settings['ttsProvider']) => {
@@ -534,7 +536,7 @@ export function Settings() {
       </section>
 
       <section className="narrow">
-        <h2 className="settings-section">TTS</h2>
+        <h2 className="settings-section">Sprache</h2>
 
         <div className="field">
           <label className="label" htmlFor="tts-provider">Anbieter</label>
@@ -561,6 +563,22 @@ export function Settings() {
               : <div className="status small">noch nicht gesetzt</div>}
           </div>
           <button type="button" className="btn" onClick={() => (s.ttsProvider === 'openai' ? setOpenaiTtsOpen(true) : setVoiceboxOpen(true))}>Einstellungen</button>
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="stt-provider">Spracherkennung</label>
+          <select id="stt-provider" value={s.sttProvider} onChange={(e) => void saveSettings({ sttProvider: e.target.value as Settings['sttProvider'] })}>
+            <option value="browser">Browser</option>
+            <option value="voicebox">Voicebox</option>
+            <option value="openai">OpenAI-kompatibel</option>
+          </select>
+          <div className="hint">
+            {s.sttProvider === 'browser' && 'Chrome und Edge schicken die Aufnahme zur Erkennung an den Hersteller; Firefox kann das nicht.'}
+            {s.sttProvider === 'voicebox' && (s.voiceboxHost ? 'Nutzt die Voicebox-Adresse der Sprachausgabe.' : 'Zuerst oben die Voicebox-Adresse eintragen (Anbieter „Voicebox“).')}
+            {s.sttProvider === 'openai' && 'Eigener Server mit der Route /audio/transcriptions.'}
+            {' '}Das Mikrofon braucht HTTPS oder localhost.
+          </div>
+          {s.sttProvider === 'openai' && <button type="button" className="btn" onClick={() => setOpenaiSttOpen(true)}>Einstellungen</button>}
         </div>
       </section>
 
@@ -640,6 +658,7 @@ export function Settings() {
         onReset={resetVaneModels}
       />
       <VoiceboxSettingsModal open={voiceboxOpen} onClose={() => setVoiceboxOpen(false)} s={s} onChanged={() => void checkTts(s.ttsProvider)} />
+      <OpenAiSttSettingsModal open={openaiSttOpen} onClose={() => setOpenaiSttOpen(false)} s={s} />
       <OpenAiTtsSettingsModal open={openaiTtsOpen} onClose={() => setOpenaiTtsOpen(false)} s={s} onChanged={() => void checkTts('openai')} />
       <NextcloudSettingsModal
         open={ncOpen}

@@ -239,10 +239,12 @@ export function useChat(onState?: (s: CoreState) => void) {
     e.preventDefault();
     const v = text.trim();
     if (!v || liveText !== null) return;
-    if (v === '/neu' || v === '/clear') {
-      setText('');
-      return startNew();
-    }
+    setText('');
+    if (v === '/neu' || v === '/clear') return startNew();
+    await send(v);
+  }
+
+  async function send(v: string) {
     // Gespräch erst mit der ersten Nachricht anlegen (leere Chats werden nicht gespeichert).
     let cid = conversationId;
     if (!cid) {
@@ -253,7 +255,6 @@ export function useChat(onState?: (s: CoreState) => void) {
       cid = conv.id;
     }
 
-    setText('');
     setStored([...stored, { id: crypto.randomUUID(), conversationId: cid, role: 'user', content: v, createdAt: new Date().toISOString() }]);
     setLive('');
     stateSink?.('thinking');
@@ -287,6 +288,27 @@ export function useChat(onState?: (s: CoreState) => void) {
     void refreshModelStatus();
   }
 
+  /** Sendet eine Nachricht und wartet auf die fertige Antwort (für den Gesprächsmodus); `null` = keine. */
+  async function ask(v: string): Promise<string | null> {
+    if (liveText !== null) return null;
+    const known = new Set(stored.map((m) => m.id));
+    await send(v);
+    const cid = conversationId;
+    let idle = 0;
+    while (conversationId === cid && idle < 50) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (liveText !== null) {
+        idle = 0;
+        continue;
+      }
+      const last = stored[stored.length - 1];
+      if (last?.role === 'error') throw new Error(last.content);
+      if (last?.role === 'assistant' && !known.has(last.id)) return last.content;
+      idle++;
+    }
+    return null;
+  }
+
   function stop() {
     if (conversationId) void api.chatStop(conversationId);
   }
@@ -314,6 +336,7 @@ export function useChat(onState?: (s: CoreState) => void) {
     setText,
     busy: isBusy,
     submit,
+    ask,
     stop,
     conversationId: currentId,
     conversations: convs,

@@ -5,6 +5,8 @@ import { Markdown, type CodeBlockData } from '../lib/markdown';
 import { CodeAside } from '../components/CodeAside';
 import { ChatControls } from '../components/ChatControls';
 import { DictateButton } from '../components/DictateButton';
+import { SpeakButton, VoiceChatButton, VoiceChatStatus } from '../components/VoiceChatControls';
+import { stopVoiceChat } from '../lib/voiceChat';
 import type { Conversation, CoreState, Project } from '../lib/types';
 import { api } from '../lib/api';
 
@@ -15,12 +17,14 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2
 export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) => void; onOpenSettings: () => void }) {
   const [openCode, setOpenCode] = useState<CodeBlockData | null>(null);
   const {
-    log, text, setText, busy, submit, stop,
+    log, text, setText, busy, submit, ask, stop,
     conversationId, conversations, refreshConversations, loadConversation, startNew,
     renameConversation, removeConversation,
     settings,
   } = useChat(onState);
   const listRef = useRef<HTMLDivElement>(null);
+  // Beim Verlassen der Ansicht Mikrofon und Wiedergabe beenden.
+  useEffect(() => stopVoiceChat, []);
   const menuRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -181,12 +185,14 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
       <form className="chat-box-form" onSubmit={submit}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Frag ${assistantName(settings)} … oder /neu`} disabled={busy} autoFocus />
         <DictateButton />
+        <VoiceChatButton ask={ask} />
         {busy ? (
           <button type="button" onClick={stop} aria-label="Stoppen">■</button>
         ) : (
           <button type="submit" aria-label="Senden">➜</button>
         )}
       </form>
+      <VoiceChatStatus />
       <ChatControls settings={settings} onOpenSettings={onOpenSettings} />
     </div>
   );
@@ -252,7 +258,7 @@ export function ChatPage({ onState, onOpenSettings }: { onState: (s: CoreState) 
               <div className="chat-log" ref={listRef}>
                 {log.map((m) => (
                   <div key={m.id} className={`msg ${m.from === 'apex' ? 'bot' : m.from === 'error' ? 'err' : ''}`}>
-                    <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : assistantName(settings)} · {time(m.at)}</div>
+                    <div className="who">{m.from === 'user' ? 'Du' : m.from === 'error' ? 'Fehler' : assistantName(settings)} · {time(m.at)}{m.from === 'apex' && m.id !== 'live' && m.text && <SpeakButton text={m.text} />}</div>
                     <div className={`txt${m.from === 'apex' ? ' md-host' : ''}`}>{m.text ? (m.from === 'apex' ? <Markdown text={m.text} onOpenCode={setOpenCode} /> : m.text) : <span className="typing"><i /><i /><i /></span>}</div>
                   </div>
                 ))}

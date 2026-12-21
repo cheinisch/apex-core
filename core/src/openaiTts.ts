@@ -10,6 +10,12 @@ import { readSettings } from './settingsStore.js';
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
+/** Basisadresse ohne Schrägstrich und Routenanhang; leer, wenn es keine http(s)-Adresse ist. */
+export function baseUrl(v: unknown): string {
+  const url = text(v).replace(/\/+$/, '').replace(/\/audio\/(speech|transcriptions)$/, '');
+  return /^https?:\/\/[^/]/i.test(url) ? url : '';
+}
+
 export interface OpenAiTtsConfig {
   url: string;
   model: string;
@@ -18,17 +24,19 @@ export interface OpenAiTtsConfig {
 
 export function openAiTtsConfig(): OpenAiTtsConfig {
   const s = readSettings();
-  const url = text(s.openaiTtsUrl).replace(/\/+$/, '').replace(/\/audio\/speech$/, '');
   return {
-    url: /^https?:\/\/[^/]/i.test(url) ? url : '',
+    url: baseUrl(s.openaiTtsUrl),
     model: text(s.openaiTtsModel),
     voice: text(s.openaiTtsVoice),
   };
 }
 
+/** Zeile in `settings`: je eine für Sprachausgabe und Spracherkennung. */
+export type KeyRow = 'openaiTts' | 'openaiStt';
+
 /** Gespeicherter Schlüssel, aber nur für genau die Adresse, für die er eingegeben wurde. */
-export function openAiTtsKey(url: string): string | null {
-  const row = db.prepare("SELECT data FROM settings WHERE id = 'openaiTts'").get() as { data: string } | undefined;
+export function openAiKey(row_: KeyRow, url: string): string | null {
+  const row = db.prepare('SELECT data FROM settings WHERE id = ?').get(row_) as { data: string } | undefined;
   if (!row || secretKeyMissing()) return null;
   try {
     const saved = JSON.parse(decryptSecret(row.data)) as { url?: string; key?: string };
@@ -38,20 +46,20 @@ export function openAiTtsKey(url: string): string | null {
   }
 }
 
-export function saveOpenAiTtsKey(url: string, key: string): void {
+export function saveOpenAiKey(row: KeyRow, url: string, key: string): void {
   const data = encryptSecret(JSON.stringify({ url, key }));
   db.prepare(
-    `INSERT INTO settings (id, data, updated_at) VALUES ('openaiTts', @data, @at)
+    `INSERT INTO settings (id, data, updated_at) VALUES (@id, @data, @at)
      ON CONFLICT(id) DO UPDATE SET data = @data, updated_at = @at`,
-  ).run({ data, at: new Date().toISOString() });
+  ).run({ id: row, data, at: new Date().toISOString() });
 }
 
-export function clearOpenAiTtsKey(): void {
-  db.prepare("DELETE FROM settings WHERE id = 'openaiTts'").run();
+export function clearOpenAiKey(row: KeyRow): void {
+  db.prepare('DELETE FROM settings WHERE id = ?').run(row);
 }
 
-export function authHeaders(url: string): Record<string, string> {
-  const key = openAiTtsKey(url);
+export function authHeaders(url: string, row: KeyRow = 'openaiTts'): Record<string, string> {
+  const key = openAiKey(row, url);
   return key ? { Authorization: `Bearer ${key}` } : {};
 }
 

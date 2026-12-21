@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { readSettings } from '../settingsStore.js';
-import { secretKeyMissing } from '../secretBox.js';
-import { authHeaders, clearOpenAiTtsKey, openAiTtsConfig, openAiTtsKey, openAiVoices, saveOpenAiTtsKey } from '../openaiTts.js';
+import { authHeaders, openAiTtsConfig, openAiVoices } from '../openaiTts.js';
+import { openAiKeyRoutes } from './openaiKey.js';
 
 export const ttsRouter = Router();
 
@@ -97,27 +97,7 @@ function pickProvider(requested: unknown): Provider {
   return raw === 'openai' ? 'openai' : 'voicebox';
 }
 
-const keyState = () => {
-  const { url } = openAiTtsConfig();
-  return { hasKey: url ? openAiTtsKey(url) !== null : false, keyMissing: secretKeyMissing() };
-};
-
-ttsRouter.get('/tts/openai/key', (_req, res) => res.json(keyState()));
-
-ttsRouter.put('/tts/openai/key', (req, res) => {
-  const { url } = openAiTtsConfig();
-  const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
-  if (!url) return res.status(400).json({ error: 'Zuerst eine Adresse speichern' });
-  if (!key || /\s/.test(key)) return res.status(400).json({ error: 'Schlüssel fehlt oder enthält Leerzeichen' });
-  if (secretKeyMissing()) return res.status(503).json({ error: 'APEX_SECRET_KEY ist nicht gesetzt' });
-  saveOpenAiTtsKey(url, key);
-  res.json(keyState());
-});
-
-ttsRouter.delete('/tts/openai/key', (_req, res) => {
-  clearOpenAiTtsKey();
-  res.status(204).end();
-});
+openAiKeyRoutes(ttsRouter, '/tts/openai/key', 'openaiTts', () => openAiTtsConfig().url);
 
 /** Zustand des Anbieters und die verfügbaren Stimmen; 400 ohne Adresse, 502 wenn nicht erreichbar. */
 ttsRouter.get('/tts/status', async (req, res) => {

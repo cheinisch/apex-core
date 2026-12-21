@@ -713,3 +713,9 @@ button.check { padding: 0; background: none; cursor: pointer; }
 
 /* Voicebox: Performance-Anzeige */
 .tts-perf { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin-top: 8px; font-size: 12px; }
+
+/* Gesprächsmodus und Vorlesen */
+.voice-status { align-self: center; font-size: 13px; color: var(--violet); padding: 4px 8px; }
+.voice-status:disabled { cursor: default; color: var(--cyan-soft); }
+.speak-btn { margin-left: 8px; font-size: 11px; color: var(--muted); }
+.speak-btn:hover { color: var(--cyan); }

@@ -74,7 +74,7 @@ async function coreJson<T>(path: string, init?: RequestInit): Promise<T> {
   if (FORCE_MOCK) throw new Error('Demo-Modus – kein Apex-Core');
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...(init?.headers as Record<string, string> | undefined) },
   });
   if (res.status === 401 && !PUBLIC_AUTH.some((p) => path.startsWith(p))) window.dispatchEvent(new Event('apex:auth-required'));
   const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -104,6 +104,12 @@ export const api = {
   /** Verbindung zu Vane prüfen (über den Core); wirft mit der Fehlermeldung, wenn nicht erreichbar. */
   vaneStatus: () => coreJson<VaneStatus>('/vane/status'),
   ttsStatus: (provider: 'voicebox' | 'openai') => coreJson<TtsStatus>(`/tts/status?provider=${provider}`),
+  transcribe: (audio: Blob) =>
+    coreJson<{ text: string }>('/stt/transcribe', { method: 'POST', body: audio, headers: { 'Content-Type': audio.type || 'audio/webm' } }),
+  openaiSttKey: () => coreJson<{ hasKey: boolean; keyMissing: boolean }>('/stt/openai/key'),
+  openaiSttSaveKey: (key: string) =>
+    coreJson<{ hasKey: boolean; keyMissing: boolean }>('/stt/openai/key', { method: 'PUT', body: JSON.stringify({ key }) }),
+  openaiSttDeleteKey: () => coreJson<unknown>('/stt/openai/key', { method: 'DELETE' }),
   openaiTtsKey: () => coreJson<{ hasKey: boolean; keyMissing: boolean }>('/tts/openai/key'),
   openaiTtsSaveKey: (key: string) =>
     coreJson<{ hasKey: boolean; keyMissing: boolean }>('/tts/openai/key', { method: 'PUT', body: JSON.stringify({ key }) }),

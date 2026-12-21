@@ -1,0 +1,192 @@
+import { api } from './api';
+import { getSettings } from './settings';
+
+/*
+ * Mikrofon und Lautsprecher: eine Äußerung aufnehmen und erkennen, Antworten vorlesen.
+ * Mikrofonzugriff gibt es im Browser nur über HTTPS oder auf localhost.
+ */
+
+interface RecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: { error?: string }) => void) | null;
+  start(): void;
+  stop(): void;
+}
+
+const w = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : {};
+const Recognition = (w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => RecognitionLike) | undefined;
+const canRecord = typeof window !== 'undefined' && typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
+
+/** Ob mit dem gewählten Dienst in diesem Browser gesprochen werden kann. */
+export const listenSupported = (provider = getSettings().sttProvider): boolean =>
+  provider === 'browser' ? Boolean(Recognition) : canRecord;
+
+let context: AudioContext | null = null;
+
+/** Muss aus einem Klick heraus aufgerufen werden, sonst bleiben Aufnahmepegel und Wiedergabe stumm (Autoplay-Sperre). */
+export function unlockAudio(): AudioContext {
+  context ??= new AudioContext();
+  if (context.state === 'suspended') void context.resume();
+  return context;
+}
+
+const SILENCE_MS = 1300; // Pause, nach der eine Äußerung als beendet gilt
+const WAIT_MS = 15000; // so lange wird auf den Anfang gewartet
+const MAX_MS = 60000;
+
+/** Nimmt eine Äußerung auf, bis eine Sprechpause folgt oder `signal` sie beendet. `null` = nichts gesagt. */
+async function record(signal: AbortSignal): Promise<Blob | null> {
+  const ctx = unlockAudio();
+  const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const source = ctx.createMediaStreamSource(media);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  source.connect(analyser);
+  try {
+    if (signal.aborted) return null;
+    const recorder = new MediaRecorder(media);
+    const parts: Blob[] = [];
+    recorder.ondataavailable = (e) => parts.push(e.data);
+    const samples = new Float32Array(analyser.fftSize);
+    let spoken = false;
+    let floor = 0.01;
+    const started = Date.now();
+    let lastVoice = started;
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        clearInterval(timer);
+        signal.removeEventListener('abort', finish);
+        if (recorder.state !== 'inactive') recorder.stop();
+      };
+      recorder.onstop = () => resolve();
+      recorder.start();
+      signal.addEventListener('abort', finish);
+      const timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        const level = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length);
+        floor = Math.min(floor, level);
+        const now = Date.now();
+        if (level > Math.max(0.02, floor * 3)) {
+          spoken = true;
+          lastVoice = now;
+        }
+        if ((spoken && now - lastVoice > SILENCE_MS) || (!spoken && now - started > WAIT_MS) || now - started > MAX_MS) finish();
+      }, 50);
+    });
+    return spoken ? new Blob(parts, { type: recorder.mimeType }) : null;
+  } finally {
+    source.disconnect();
+    media.getTracks().forEach((t) => t.stop());
+  }
+}
+
+/** Erkennung im Browser (Chrome und Edge schicken das Audio dafür an den Hersteller). */
+function recognise(signal: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!Recognition) return reject(new Error('Dieser Browser hat keine Spracherkennung'));
+    const r = new Recognition();
+    r.lang = 'de-DE';
+    r.continuous = false;
+    r.interimResults = false;
+    let said = '';
+    const stop = () => r.stop();
+    r.onresult = (e) => {
+      said = Array.from(e.results).map((res) => res[0].transcript).join(' ').trim();
+    };
+    r.onerror = (e) => {
+      if (e.error && e.error !== 'no-speech' && e.error !== 'aborted') reject(new Error(`Spracherkennung: ${e.error}`));
+    };
+    r.onend = () => {
+      signal.removeEventListener('abort', stop);
+      resolve(said);
+    };
+    signal.addEventListener('abort', stop);
+    r.start();
+  });
+}
+
+/** Eine Äußerung als Text; leer, wenn nichts gesagt wurde. */
+export async function listen(signal: AbortSignal, onRecorded?: () => void): Promise<string> {
+  if (getSettings().sttProvider === 'browser') return recognise(signal);
+  const audio = await record(signal);
+  if (!audio) return '';
+  onRecorded?.();
+  return (await api.transcribe(audio)).text;
+}
+
+/** Antworttext fürs Vorlesen: ohne Code, Karten, Adressen und Markdown-Zeichen. */
+function speakable(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/^\s*\|?[\s:|-]{3,}\|?\s*$/gm, ' ')
+    .replace(/^\s*(#{1,6}|>|[-*+])\s+/gm, '')
+    .replace(/[*_`~|]|\p{Extended_Pictographic}|\uFE0F/gu, ' ')
+    .replace(/[^\S\n]+/g, ' ')
+    .trim();
+}
+
+/** Sätze zu Stücken bündeln: der erste kommt allein, damit die Wiedergabe früh beginnt; höchstens 900 Zeichen. */
+function chunks(text: string): string[] {
+  const sentences = text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const sentence of sentences) {
+    for (let rest = sentence; rest; rest = rest.slice(900)) {
+      const part = rest.slice(0, 900);
+      if (out.length > 1 && out[out.length - 1].length + part.length < 400) out[out.length - 1] += ` ${part}`;
+      else out.push(part);
+    }
+  }
+  return out;
+}
+
+let speaking: AbortController | null = null;
+
+export function stopSpeaking(): void {
+  speaking?.abort();
+}
+
+async function synthesize(text: string): Promise<Blob> {
+  const s = getSettings();
+  const openai = s.ttsProvider === 'openai';
+  const voice = openai ? s.openaiTtsVoice : s.voiceboxVoice;
+  return (await api.ttsSpeak(s.ttsProvider, text, voice || undefined, openai ? undefined : s.voiceboxLanguage)).audio;
+}
+
+/** Liest den Text vor; das Ergebnis löst am Ende oder nach `stopSpeaking()` auf. Ein neuer Aufruf beendet den alten. */
+export async function speak(markdown: string): Promise<void> {
+  const ctx = unlockAudio();
+  stopSpeaking();
+  const ctrl = new AbortController();
+  speaking = ctrl;
+  const parts = chunks(speakable(markdown));
+  const load = (i: number) => {
+    const p = synthesize(parts[i]).then(async (blob) => ctx.decodeAudioData(await blob.arrayBuffer()));
+    p.catch(() => {}); // Fehler wird beim Abspielen gemeldet
+    return p;
+  };
+  let next = parts.length ? load(0) : null;
+  for (let i = 0; next && !ctrl.signal.aborted; i++) {
+    const buffer = await next;
+    next = i + 1 < parts.length ? load(i + 1) : null; // schon während der Wiedergabe erzeugen
+    if (ctrl.signal.aborted) break;
+    await new Promise<void>((resolve) => {
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(ctx.destination);
+      const stop = () => node.stop();
+      ctrl.signal.addEventListener('abort', stop);
+      node.onended = () => {
+        ctrl.signal.removeEventListener('abort', stop);
+        resolve();
+      };
+      node.start();
+    });
+  }
+}
