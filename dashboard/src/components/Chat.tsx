@@ -6,7 +6,7 @@ import { CodeAside } from './CodeAside';
 import { ChatControls } from './ChatControls';
 import { DictateButton } from './DictateButton';
 import { SpeakButton, VoiceChatButton, VoiceChatStatus } from './VoiceChatControls';
-import { stopVoiceChat } from '../lib/voiceChat';
+import { setVoiceTarget, stopVoiceChat } from '../lib/voiceChat';
 import type { CoreState } from '../lib/types';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -18,6 +18,13 @@ export function Chat({ onState, onOpenSettings }: { onState: (s: CoreState) => v
   const listRef = useRef<HTMLDivElement>(null);
   // Beim Verlassen der Ansicht Mikrofon und Wiedergabe beenden.
   useEffect(() => stopVoiceChat, []);
+  // Das große Mikrofon in der Leiste spricht mit diesem Chat und liest die Antwort vor.
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  useEffect(() => {
+    setVoiceTarget((t) => askRef.current(t));
+    return () => setVoiceTarget(null);
+  }, []);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });

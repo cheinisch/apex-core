@@ -25,7 +25,7 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/modelStatus.ts Zustand des Chat-Modells aus dem Core (/ollama/status), Punkt-Logik
   src/lib/presence.ts Herzschlag an den Core (`POST /presence`): Dashboard offen, geöffnetes Gespräch
   src/lib/useChat.ts  Chat-Anzeige für das Übersichts-Widget und die /chat-Seite: hängt sich an /chat/:id/stream
-  src/lib/speech.ts   Mikrofon (Aufnahme bis zur Sprechpause oder Browser-Erkennung) und Vorlesen; `voiceChat.ts` ist der Gesprächsmodus (zuhören → senden → vorlesen), Knöpfe in `components/VoiceChatControls.tsx`
+  src/lib/speech.ts   Mikrofon (Aufnahme bis zur Sprechpause oder Browser-Erkennung) und Vorlesen; `voiceChat.ts` ist der Gesprächsmodus (zuhören → senden → vorlesen), Knöpfe in `components/VoiceChatControls.tsx`; das große Mikrofon der Leiste (`components/VoiceBar.tsx`) startet über `setVoiceTarget()`/`toggleVoiceTarget()` den Gesprächsmodus mit dem Chat-Widget der Übersicht (Frage einsprechen, Antwort wird vorgelesen), ohne Widget diktiert es nur
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
 core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst

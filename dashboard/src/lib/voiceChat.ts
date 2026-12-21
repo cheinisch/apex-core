@@ -28,6 +28,25 @@ const subscribe = (l: () => void) => {
 export const useVoicePhase = () => useSyncExternalStore(subscribe, () => phase);
 export const useVoiceError = () => useSyncExternalStore(subscribe, () => error);
 
+/** Chat, der Sprache annimmt (das Gespräch-Widget der Übersicht); das große Mikrofon der Leiste spricht mit ihm. */
+type Ask = (text: string) => Promise<string | null>;
+let target: Ask | null = null;
+
+export function setVoiceTarget(ask: Ask | null): void {
+  target = ask;
+}
+
+/** Großes Mikrofon: Frage einsprechen, die Antwort kommt vorgelesen. `false`, wenn kein Chat zuhört. */
+export function toggleVoiceTarget(): boolean {
+  if (phase !== 'off') {
+    stopVoiceChat();
+    return true;
+  }
+  if (!target) return false;
+  void startVoiceChat((text) => (target ? target(text) : Promise.resolve(null)));
+  return true;
+}
+
 export function stopVoiceChat(): void {
   session?.abort();
   session = null;
