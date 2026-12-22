@@ -140,6 +140,17 @@ function pickLanguage(requested: unknown): string | null {
   return (TTS_LANGUAGES as readonly string[]).includes(lang) ? lang : null;
 }
 
+/** Aussprache für alle Clients: „21.5 °C“ → „21,5 Grad Celsius“ (Dezimalpunkt → Komma, nicht bei Datum oder 1.299). */
+export function spoken(text: string): string {
+  return text
+    .replace(/(?<![\d.])(\d+)\.(\d{1,2})(?!\d|\.\d)/g, '$1,$2')
+    .replace(/\s*(?:[°º˚]\s*C(?:elsius)?|℃)(?![\p{L}])/gu, ' Grad Celsius')
+    .replace(/\s*(?:[°º˚]\s*F(?:ahrenheit)?|℉)(?![\p{L}])/gu, ' Grad Fahrenheit')
+    .replace(/\bGrad C(?![\p{L}])/gu, 'Grad Celsius')
+    .replace(/\s*[°º˚]/g, ' Grad')
+    .trim();
+}
+
 /**
  * Text sprechen: `{text, voice?, language?}` → Audio (`audio/wav`). Die Messung steht in den Kopfzeilen
  * `X-Tts-Gen-Ms`, `X-Tts-Audio-Ms`, `X-Tts-Rtf`, `X-Tts-Cold` und `X-Tts-Chars`.
@@ -151,7 +162,7 @@ ttsRouter.post('/tts/speak', async (req, res) => {
   const base = provider === 'openai' ? openai.url : voiceboxUrl();
   if (!base) return res.status(400).json({ error: 'Keine Adresse für die Sprachausgabe hinterlegt' });
   const label = provider === 'openai' ? 'Sprachausgabe' : 'Voicebox';
-  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  const text = spoken(typeof req.body?.text === 'string' ? req.body.text.trim() : '');
   if (!text) return res.status(400).json({ error: 'Kein Text angegeben' });
   if (text.length > MAX_TEXT) return res.status(400).json({ error: `Text zu lang (höchstens ${MAX_TEXT} Zeichen)` });
   const saved = provider === 'openai' ? openai.voice : readSettings().voiceboxVoice;
