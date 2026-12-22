@@ -130,9 +130,10 @@ function speakable(markdown: string): string {
     .replace(/[*_`~|]|\p{Extended_Pictographic}|\uFE0F/gu, ' ')
     // Aussprache: „21,5 °C“ → „21,5 Grad Celsius“, Dezimalpunkt → Komma (nicht bei Datum oder 1.299)
     .replace(/(?<![\d.])(\d+)\.(\d{1,2})(?!\d|\.\d)/g, '$1,$2')
-    .replace(/\s*°\s*C\b/g, ' Grad Celsius')
-    .replace(/\s*°\s*F\b/g, ' Grad Fahrenheit')
-    .replace(/\s*°/g, ' Grad')
+    .replace(/\s*(?:[°º˚]\s*C(?:elsius)?|℃)(?![\p{L}])/gu, ' Grad Celsius')
+    .replace(/\s*(?:[°º˚]\s*F(?:ahrenheit)?|℉)(?![\p{L}])/gu, ' Grad Fahrenheit')
+    .replace(/\bGrad C(?![\p{L}])/gu, 'Grad Celsius')
+    .replace(/\s*[°º˚]/g, ' Grad')
     .replace(/[^\S\n]+/g, ' ')
     .trim();
 }
