@@ -80,10 +80,10 @@ async def search(
 ) -> dict:
     results = await _request(query, url, key, RESULTS, content=summarize)
     sources = [{"title": r.get("title") or "", "url": r["url"]} for r in results]
+    if not results:
+        raise FirecrawlError("Firecrawl hat keine Treffer geliefert")
     if not summarize:
         return {"answer": "", "sources": sources}
-    if not results:
-        return {"answer": "Keine Treffer gefunden.", "sources": []}
     if not ollama_url or not model:
         raise FirecrawlError("Für die Zusammenfassung fehlen Ollama-Adresse oder Modell")
     return {"answer": await _summarize(query, results, ollama_url, model), "sources": sources}
@@ -91,4 +91,7 @@ async def search(
 
 async def check(url: str | None, key: str | None = None) -> dict:
     """Prüft Adresse, Schlüssel und Such-Backend mit einer kleinen Suche ohne Seiteninhalt."""
-    return {"results": len(await _request("firecrawl", url, key, 1, content=False))}
+    results = await _request("firecrawl", url, key, 1, content=False)
+    if not results:
+        raise FirecrawlError("Firecrawl antwortet, findet aber nichts: Suchquelle prüfen (SEARXNG_ENDPOINT)")
+    return {"results": len(results)}

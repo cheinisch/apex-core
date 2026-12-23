@@ -164,8 +164,10 @@ async function contextBlock(convId: string, userText: string): Promise<string> {
 /** Quellen aus Recherche-Ergebnissen als Markdown-Liste; wird unter die Antwort gehängt. */
 function sourcesBlock(sources: { title: string; url: string }[]): string {
   const lines = sources.slice(0, 6).map((s) => {
-    const title = (s.title || s.url).replace(/[\[\]]/g, '');
-    return `- [${title}](${s.url})`;
+    const title = (s.title || s.url).replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim();
+    // Klammern und Leerzeichen kodieren, sonst endet der Markdown-Link mitten in der Adresse.
+    const url = s.url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20');
+    return `- [${title || url}](${url})`;
   });
   return `\n\n**Quellen**\n${lines.join('\n')}`;
 }

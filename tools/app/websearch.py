@@ -1,4 +1,4 @@
-"""Websuche über das, was gerade verfügbar ist: zuerst Vane, sonst Firecrawl.
+"""Websuche über das, was gerade verfügbar ist: zuerst Firecrawl, sonst Vane.
 
 Vor der Suche wird jeder eingerichtete Dienst kurz angeklopft, damit ein ausgefallener nicht erst in die
 lange Zeitgrenze läuft. Scheitert die Suche trotzdem, ist der nächste Dienst an der Reihe.
@@ -32,8 +32,6 @@ async def search(query: str, cfg: dict, summarize: bool = True) -> dict:
     vane_url = (cfg.get("vane_url") or DEFAULT_VANE_URL).rstrip("/")
     firecrawl_url = (cfg.get("firecrawl_url") or "").rstrip("/")
     providers = []
-    if vane_url:
-        providers.append(("Vane", f"{vane_url}/api/providers", lambda: vane_search(query, vane_url, cfg)))
     if firecrawl_url:
         providers.append((
             "Firecrawl",
@@ -47,6 +45,8 @@ async def search(query: str, cfg: dict, summarize: bool = True) -> dict:
                 summarize,
             ),
         ))
+    if vane_url:
+        providers.append(("Vane", f"{vane_url}/api/providers", lambda: vane_search(query, vane_url, cfg)))
     if not providers:
         raise SearchError("Keine Websuche eingerichtet (Vane oder Firecrawl in den Einstellungen setzen)")
 

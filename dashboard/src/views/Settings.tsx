@@ -396,7 +396,7 @@ export function Settings() {
           <button type="button" className="btn" onClick={() => setFirecrawlOpen(true)}>Einstellungen</button>
         </div>
 
-        <div className="hint">Websuche: Apex nutzt, was erreichbar ist, zuerst Vane, sonst Firecrawl.</div>
+        <div className="hint">Websuche: Apex nutzt, was erreichbar ist, zuerst Firecrawl, sonst Vane.</div>
 
         <div className="field settings-summary">
           <div className="grow">
