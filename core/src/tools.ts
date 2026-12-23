@@ -75,7 +75,7 @@ export const TOOLS: ToolDef[] = [
         'Nur aufrufen, wenn der Nutzer ausdrücklich etwas recherchieren oder im Internet nachsehen lassen will.',
       parameters: {
         type: 'object',
-        properties: { query: { type: 'string', description: 'Suchanfrage, möglichst präzise formuliert' } },
+        properties: { query: { type: 'string', description: 'Vollständige Frage in einem ganzen Satz (keine bloßen Stichwörter)' } },
         required: ['query'],
       },
     },

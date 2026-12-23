@@ -364,7 +364,7 @@ nachträglich umzubauen, bekommt `tools/` von Anfang an seinen eigenen Python-Co
 eine externe REST-API anzapfen (wie das Wetter), könnten auch in Node leben – aber alles, was perspektivisch
 ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
 
-Websuche: `POST /research` (`app/websearch.py`) gibt `answer` und `sources` zurück, über das, was gerade erreichbar ist: zuerst Firecrawl (`app/firecrawl.py`, `settings.firecrawlUrl`, Schlüssel verschlüsselt in id `firecrawl`; die Treffer fasst das Ollama-Modell des Recherche-Agenten zusammen), sonst oder bei Fehler Vane (`app/vane.py`). Die Quellen hängt `routes/chat.ts` als Liste unter die Antwort. Die Preissuche läuft genauso. Der Core baut die Angaben in `core/src/search.ts` und reicht sie über das Werkzeug `research` durch.
+Websuche: `POST /research` (`app/websearch.py`) gibt `answer` und `sources` zurück, über das, was gerade erreichbar ist: zuerst Firecrawl (`app/firecrawl.py`, `settings.firecrawlUrl`, Schlüssel verschlüsselt in id `firecrawl`; die Treffer fasst das Ollama-Modell des Recherche-Agenten zusammen), sonst oder bei Fehler Vane (`app/vane.py`). Im Chat geht die Antwort einer Firecrawl-Recherche, wenn sie der einzige Werkzeugaufruf der Runde ist, unverändert ohne weiteren Modellaufruf hinaus; die Quellen hängt `routes/chat.ts` als Liste darunter. Die Preissuche läuft genauso. Der Core baut die Angaben in `core/src/search.ts` und reicht sie über das Werkzeug `research` durch.
 
 Feste Agenten-Pfade (`/agents/route`, `/agents/calendar`, `/agents/supervisor`, `/agents/ops`, `/agents/price`, `/agents/comm`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
 

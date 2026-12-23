@@ -110,6 +110,7 @@ function chatRules(toolsOn: boolean): string {
     toolsOn
       ? 'Rufe ein Werkzeug nur auf, wenn der Nutzer ausdrücklich danach fragt. Auf Begrüßungen und allgemeine Fragen antwortest du direkt, ohne Werkzeug; nur wenn der Nutzer ausdrücklich einen Gruß oder eine Verabschiedung verlangt, nutze get_salutation. ' +
         'Beginne die Antwort direkt mit dem Ergebnis, ohne Hinweis darauf, dass du ein Werkzeug aufgerufen hast. ' +
+        'Ergebnisse aus research sind aktueller als dein eigenes Wissen und gehen immer vor; widersprich ihnen nicht. Liste keine Quellen auf, sie werden automatisch angehängt. ' +
         'Fragt der Nutzer nach einem Tagesüberblick oder Morning Briefing (mehrere Quellen auf einmal), nutze ask_supervisor, nicht mehrere Fachagenten nacheinander. ' +
         'Fragen nach Terminen, Kalender, Aufgaben oder Notizen des Nutzers beantwortest du ausschließlich mit ask_calendar_agent, nie aus dem Wissen über den Nutzer oder aus dem Gedächtnis; das gilt auch für „nächste Woche“, „heute“ oder „morgen“. Rufe ihn sofort auf, ohne vorher nachzufragen, und gib seine Antwort unverändert wieder: Titel, Wochentage, Daten und Uhrzeiten nie ändern oder umrechnen. ' +
         'Fragen nach aktuellen Nachrichten, News, Schlagzeilen oder einem Artikel daraus beantwortest du ausschließlich mit ask_news_agent, nie aus dem eigenen Wissen; rufe ihn sofort auf, ohne vorher nachzufragen, und gib seine Antwort wieder. Will der Nutzer einen Artikel lesen oder zusammengefasst haben, sag dem Agenten das ausdrücklich (er öffnet ihn dann komplett). ' +
@@ -159,6 +160,16 @@ async function contextBlock(convId: string, userText: string): Promise<string> {
   }
   if (memText) parts.push(`Erinnerungen des Nutzers (nutze sie nur, wenn sie zur Frage passen):\n${memText.trimEnd()}`);
   return parts.join('\n\n');
+}
+
+/** Fertige Antwort einer Firecrawl-Recherche; leer, wenn die Suche scheiterte oder über Vane lief. */
+function researchAnswer(content: string): string {
+  try {
+    const r = JSON.parse(content) as { provider?: string; answer?: string };
+    return r.provider === 'firecrawl' ? (r.answer ?? '').trim() : '';
+  } catch {
+    return '';
+  }
 }
 
 /** Quellen aus Recherche-Ergebnissen als Markdown-Liste; wird unter die Antwort gehängt. */
@@ -328,6 +339,18 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
             // ungültiges Ergebnis: ohne Quellen weitermachen
           }
         }
+      }
+      // Eine Recherche allein geht unverändert in den Chat: kleine Modelle kürzen die Antwort sonst oder „korrigieren“
+      // sie mit veraltetem Wissen. Vane-Antworten können englisch sein, sie formuliert weiter das Modell.
+      const direct = result.toolCalls.length === 1 && result.toolCalls[0].function.name === 'research' ? researchAnswer(toolResults[0].content) : '';
+      if (direct) {
+        const part = `${full ? '\n\n' : ''}${direct}`;
+        full += part;
+        job.text += `\n\n${direct}`;
+        setPhase(job, 'answering');
+        emit(job, { type: 'token', text: `\n\n${direct}` });
+        resolved = true;
+        break;
       }
       convo = [...convo, { role: 'assistant', content: roundText, tool_calls: result.toolCalls }, ...toolResults];
       setPhase(job, thinkNow ? 'thinking' : 'sending');
