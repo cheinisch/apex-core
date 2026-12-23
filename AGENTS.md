@@ -195,6 +195,8 @@ Bereits implementiert (SQLite, siehe `core/src/db.ts`):
 | POST    | `/stt/transcribe`                | Body: Audio (`audio/*`, höchstens 15 MB) → `{text}`; 400 ohne Dienst, Adresse, Modell oder Audio, 502 bei Fehler, 503 solange Voicebox das Modell lädt |
 | GET     | `/stt/openai/key`                | wie `/tts/openai/key` (auch `PUT`, `DELETE`) für die Spracherkennung |
 | GET     | `/tts/stats`                     | `TtsStats` `{runs, average}`: letzte höchstens 20 Läufe (neueste zuerst, nur im Speicher) und Mittelwert ohne Kaltstarts |
+| GET     | `/firecrawl/status`              | `{results}`: Testsuche gegen die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Firecrawl nicht erreichbar |
+| GET     | `/firecrawl/key`                 | wie `/tts/openai/key` (auch `PUT`, `DELETE`) für Firecrawl |
 | GET     | `/vane/status`                   | `VaneStatus` `{providers, chatModel, embedModel, chat, embed, list}` (`list`: Anbieter mit Chat- und Embedding-Modellen) für die Adresse aus den Einstellungen; 400 ohne Adresse, 502 wenn Vane nicht erreichbar |
 | POST    | `/agents/code`                   | Programmier-Agent: `{task, language?}` → `{answer, model}` (Markdown mit Codeblock, wird nicht ausgeführt); 502 bei Fehler |
 | POST    | `/agents/research`               | Recherche-Agent: `{query}` → `{answer, sources, model}`; Modell sucht über `research` (Vane), 502 bei Fehler |
@@ -362,7 +364,7 @@ nachträglich umzubauen, bekommt `tools/` von Anfang an seinen eigenen Python-Co
 eine externe REST-API anzapfen (wie das Wetter), könnten auch in Node leben – aber alles, was perspektivisch
 ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
 
-Websuche: `POST /research` (`app/vane.py`) fragt die Vane-Instanz (`APEX_VANE_URL`) und gibt `answer` und `sources` zurück. Der Core reicht das über das Werkzeug `research` durch.
+Websuche: `POST /research` (`app/websearch.py`) gibt `answer` und `sources` zurück, über das, was gerade erreichbar ist: zuerst Vane (`app/vane.py`), sonst oder bei Fehler Firecrawl (`app/firecrawl.py`, `settings.firecrawlUrl`, Schlüssel verschlüsselt in id `firecrawl`; die Treffer fasst das Ollama-Modell des Recherche-Agenten zusammen). Die Preissuche läuft genauso. Der Core baut die Angaben in `core/src/search.ts` und reicht sie über das Werkzeug `research` durch.
 
 Feste Agenten-Pfade (`/agents/route`, `/agents/calendar`, `/agents/supervisor`, `/agents/ops`, `/agents/price`, `/agents/comm`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
 

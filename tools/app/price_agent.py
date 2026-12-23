@@ -136,8 +136,7 @@ async def run_price(
     ollama_url: str,
     model: str,
     timezone: str,
-    vane_url: str | None = None,
-    vane_models: dict | None = None,
+    search: dict | None = None,
 ) -> dict[str, Any]:
     """Beantwortet einen Auftrag. Gibt `answer`, `model` und `actions` (Vorschläge für den Core) zurück."""
     actions: list[dict[str, Any]] = []
@@ -153,7 +152,7 @@ async def run_price(
                 if len(q) < 2:
                     return dumps({"error": "kein Suchbegriff angegeben"})
                 limit = int(args.get("max_results") or 6)
-                return dumps(await search_offers(q[:200], vane_url, vane_models, limit))
+                return dumps(await search_offers(q[:200], search or {}, limit))
 
             if name == "fetch_price":
                 return dumps(await fetch_offer(urldefrag(str(args.get("url") or "").strip())[0]))

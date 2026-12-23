@@ -15,19 +15,20 @@ import {
   type ItemPatch,
 } from '../priceStore.js';
 import { checkItem, fetchOffer, startWatching } from '../priceWatch.js';
-import { toolsPostLong, vaneModels, vaneUrl } from '../tools.js';
+import { searchParams } from '../search.js';
+import { toolsPostLong } from '../tools.js';
 
 export const pricesRouter = Router();
 
 /** Liste der beobachteten Artikel mit aktuellem, niedrigstem und höchstem Preis. */
 pricesRouter.get('/prices', (_req, res) => res.json(listItems()));
 
-/** Angebote suchen (Vane + Preis je Trefferseite), ohne Modell und ohne zu speichern: `?q=`. Muss vor `/prices/:id` stehen. */
+/** Angebote suchen (Websuche + Preis je Trefferseite), ohne Modell und ohne zu speichern: `?q=`. Muss vor `/prices/:id` stehen. */
 pricesRouter.get('/prices/search', async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   if (q.length < 2) return res.status(400).json({ error: 'Suchbegriff fehlt' });
   try {
-    res.json(await toolsPostLong('/price/search', { query: q.slice(0, 200), vane_url: vaneUrl(), ...vaneModels() }, 5 * 60 * 1000));
+    res.json(await toolsPostLong('/price/search', { query: q.slice(0, 200), ...searchParams() }, 5 * 60 * 1000));
   } catch (e) {
     res.status(502).json({ error: (e as Error).message });
   }

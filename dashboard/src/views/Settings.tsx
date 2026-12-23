@@ -4,6 +4,7 @@ import type { Astronomy, Launches, NewsFeed, MailStatus, NetworkInterfaces, Next
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
+import { FirecrawlSettingsModal } from '../components/FirecrawlSettingsModal';
 import { VoiceboxSettingsModal } from '../components/VoiceboxSettingsModal';
 import { OpenAiTtsSettingsModal } from '../components/OpenAiTtsSettingsModal';
 import { OpenAiSttSettingsModal } from '../components/OpenAiSttSettingsModal';
@@ -83,6 +84,17 @@ export function Settings() {
   const [modalOpen, setModalOpen] = useState(false);
   const [vaneOpen, setVaneOpen] = useState(false);
   const [voiceboxOpen, setVoiceboxOpen] = useState(false);
+  const [firecrawlOpen, setFirecrawlOpen] = useState(false);
+  const [firecrawlConn, setFirecrawlConn] = useState<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text?: string }>({ kind: 'idle' });
+  const checkFirecrawl = useCallback(async () => {
+    setFirecrawlConn({ kind: 'busy', text: 'Prüft …' });
+    try {
+      await api.firecrawlStatus();
+      setFirecrawlConn({ kind: 'ok', text: 'Verbunden' });
+    } catch (e) {
+      setFirecrawlConn({ kind: 'error', text: (e as Error).message });
+    }
+  }, []);
   const [openaiTtsOpen, setOpenaiTtsOpen] = useState(false);
   const [openaiSttOpen, setOpenaiSttOpen] = useState(false);
   const [ttsConn, setTtsConn] = useState<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text?: string }>({ kind: 'idle' });
@@ -239,6 +251,7 @@ export function Settings() {
     if (!hydrated) return;
     if (s.ollamaUrl) void load();
     if (s.vaneHost) void checkVane();
+    if (s.firecrawlUrl) void checkFirecrawl();
     if (s.ttsProvider === 'openai' ? s.openaiTtsUrl : s.voiceboxHost) void checkTts(s.ttsProvider);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
@@ -372,6 +385,18 @@ export function Settings() {
           </div>
           <button type="button" className="btn" onClick={() => setVaneOpen(true)}>Einstellungen</button>
         </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
+            <div className="label">Websuche (Firecrawl)</div>
+            {s.firecrawlUrl
+              ? firecrawlConn.text && <div className={`status small ${firecrawlConn.kind}`}><span className={`dot ${firecrawlConn.kind === 'ok' ? 'ok' : firecrawlConn.kind === 'error' ? 'err' : 'warn'}`} />{firecrawlConn.text}</div>
+              : <div className="status small">noch nicht gesetzt</div>}
+          </div>
+          <button type="button" className="btn" onClick={() => setFirecrawlOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="hint">Websuche: Apex nutzt, was erreichbar ist, zuerst Vane, sonst Firecrawl.</div>
 
         <div className="field settings-summary">
           <div className="grow">
@@ -657,6 +682,7 @@ export function Settings() {
         onSelect={selectVaneModel}
         onReset={resetVaneModels}
       />
+      <FirecrawlSettingsModal open={firecrawlOpen} onClose={() => setFirecrawlOpen(false)} s={s} onChanged={() => void checkFirecrawl()} />
       <VoiceboxSettingsModal open={voiceboxOpen} onClose={() => setVoiceboxOpen(false)} s={s} onChanged={() => void checkTts(s.ttsProvider)} />
       <OpenAiSttSettingsModal open={openaiSttOpen} onClose={() => setOpenaiSttOpen(false)} s={s} />
       <OpenAiTtsSettingsModal open={openaiTtsOpen} onClose={() => setOpenaiTtsOpen(false)} s={s} onChanged={() => void checkTts('openai')} />

@@ -3,7 +3,7 @@ import { runTool, TOOLS } from '../tools.js';
 import { agentModel, beginRun } from '../agentStatus.js';
 
 /**
- * Recherche-Agent: beantwortet eine Frage mit Hilfe der Websuche (Vane über den Tools-Dienst).
+ * Recherche-Agent: beantwortet eine Frage mit Hilfe der Websuche (Tools-Dienst: Vane oder Firecrawl, je nach Verfügbarkeit).
  * Ein eigener Lauf, unabhängig vom Chat: nur das Werkzeug `research`, keine Denkphase, kein Verlauf.
  */
 

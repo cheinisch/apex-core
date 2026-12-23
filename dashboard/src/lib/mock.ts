@@ -6,7 +6,7 @@ export const agents: Agent[] = [
   { id: 'ops', name: 'OPS', role: 'Projektmanager: Stand, überfällige und stockende Projekte, legt auf Wunsch Aufgaben an und ändert den Status', status: 'idle', model: '', lastRun: null },
   { id: 'comm', name: 'Comm', role: 'Kommunikation: verwaltet und nutzt die Kanäle Telegram, Web-Oberfläche und App', status: 'idle', model: '', lastRun: null },
   { id: 'price', name: 'Preise', role: 'Sucht Preise im Web und beobachtet Artikel samt Preisverlauf, meldet Zielpreise', status: 'idle', model: '', lastRun: null },
-  { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen', status: 'idle', model: '', lastRun: null },
+  { id: 'research', name: 'Recherche', role: 'Websuche, Zusammenfassung mit Quellen', status: 'idle', model: '', lastRun: null },
   { id: 'weather', name: 'Wetter', role: 'Wetter: aktuelle Lage und Vorhersage für einen Ort', status: 'idle', model: '', lastRun: null },
   { id: 'astro', name: 'Astronomie & Weltraum', role: 'Himmel, Weltraum und Tierkreis: Nordlicht, Mond (Phasen, Entfernung, Abstand zu Planeten und Sternen), Planeten, Meteore, Raketenstarts, Planetenstände, Aspekte, Mondzeichen', status: 'idle', model: '', lastRun: null },
   { id: 'warnings', name: 'Warnungen', role: 'DWD-Wetterwarnungen und Bevölkerungsschutz (MoWaS/NINA)', status: 'idle', model: '', lastRun: null },

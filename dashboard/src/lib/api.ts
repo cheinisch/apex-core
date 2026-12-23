@@ -103,6 +103,11 @@ export const api = {
   agents: () => get<Agent[]>('/agents', () => mock.agents),
   /** Verbindung zu Vane prüfen (über den Core); wirft mit der Fehlermeldung, wenn nicht erreichbar. */
   vaneStatus: () => coreJson<VaneStatus>('/vane/status'),
+  firecrawlStatus: () => coreJson<{ results: number }>('/firecrawl/status'),
+  firecrawlKey: () => coreJson<{ hasKey: boolean; keyMissing: boolean }>('/firecrawl/key'),
+  firecrawlSaveKey: (key: string) =>
+    coreJson<{ hasKey: boolean; keyMissing: boolean }>('/firecrawl/key', { method: 'PUT', body: JSON.stringify({ key }) }),
+  firecrawlDeleteKey: () => coreJson<unknown>('/firecrawl/key', { method: 'DELETE' }),
   ttsStatus: (provider: 'voicebox' | 'openai') => coreJson<TtsStatus>(`/tts/status?provider=${provider}`),
   transcribe: (audio: Blob) =>
     coreJson<{ text: string }>('/stt/transcribe', { method: 'POST', body: audio, headers: { 'Content-Type': audio.type || 'audio/webm' } }),

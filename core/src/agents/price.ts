@@ -1,12 +1,13 @@
 import { beginRun } from '../agentStatus.js';
 import { cleanInterval, cleanName, cleanPrice, cleanUrl, getItem, history, listItems, updateItem } from '../priceStore.js';
 import { startWatching } from '../priceWatch.js';
-import { toolsPostLong, vaneModels, vaneUrl } from '../tools.js';
+import { searchParams } from '../search.js';
+import { toolsPostLong } from '../tools.js';
 import type { ToolDef } from '../ollama.js';
 import { baseBody } from './specialists.js';
 
 /**
- * Preis-Agent. Läuft im Tools-Dienst (`tools/app/price_agent.py`): sucht Preise im Web (Vane) und liest sie von den
+ * Preis-Agent. Läuft im Tools-Dienst (`tools/app/price_agent.py`): sucht Preise im Web und liest sie von den
  * Produktseiten. Die beobachteten Artikel liegen im Core; er gibt pro Anfrage eine Momentaufnahme mit (Artikel samt
  * den letzten Verlaufspunkten). Der Agent liest nur und liefert Änderungen als Vorschläge (`actions`) zurück. Der Core
  * prüft sie und führt sie aus. Gelöscht wird nichts, pausieren geht.
@@ -105,7 +106,7 @@ export async function runPriceAgent(question: string): Promise<PriceResult> {
   try {
     const out = await toolsPostLong<{ answer: string; model: string; actions?: Proposed[] }>(
       '/agents/price',
-      { ...baseBody('price', question), items: snapshot(), vane_url: vaneUrl(), ...vaneModels() },
+      { ...baseBody('price', question), items: snapshot(), ...searchParams() },
       10 * 60 * 1000,
     );
     const actions = await execute(Array.isArray(out.actions) ? out.actions : []);

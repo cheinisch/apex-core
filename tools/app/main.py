@@ -36,6 +36,8 @@ from .mail_client import MailError, list_folders, list_messages, list_period, re
 from .news import NewsError, check_feed, fetch_article, fetch_news
 from .ops_agent import run_ops
 from .planner import router as planner_router
+from .firecrawl import FirecrawlError
+from .firecrawl import check as firecrawl_check
 from .price import PriceError, fetch_offer, search_offers
 from .price_agent import run_price
 from .route_agent import Services, run_route_agent
@@ -43,7 +45,8 @@ from .routing import NoRoute, fetch_route
 from .stocks import StockNotFound, fetch_quote
 from .vane import VaneError
 from .vane import check as vane_check
-from .vane import search as vane_search
+from .websearch import SearchError
+from .websearch import search as web_search
 from .specialists import AGENT_IDS, Context, run_specialist
 from .supervisor import Sources, run_supervisor
 from .warnings import fetch_warnings
@@ -90,25 +93,54 @@ async def geocode(q: str = Query(..., min_length=2)) -> dict:
     return result
 
 
-class ResearchIn(BaseModel):
-    query: str = Field(min_length=2, max_length=500)
+MODEL_KEYS = ('chat_provider', 'chat_model', 'embed_provider', 'embed_model')
+SEARCH_KEYS = (
+    'vane_url', 'firecrawl_url', 'firecrawl_key', 'summary_ollama_url', 'summary_model', *MODEL_KEYS,
+)
+
+
+class SearchCfg(BaseModel):
+    """Such-Einstellungen, die der Core pro Anfrage mitgibt."""
+
     # Vane-Adresse aus den Einstellungen des Cores; fehlt sie, gilt APEX_VANE_URL
     vane_url: str | None = Field(default=None, max_length=300, pattern=r'^https?://')
-    # Gewählte Modelle aus den Einstellungen; fehlt eines, gilt die Vorgabe
+    # Gewählte Vane-Modelle aus den Einstellungen; fehlt eines, gilt die Vorgabe
     chat_provider: str | None = Field(default=None, max_length=100)
     chat_model: str | None = Field(default=None, max_length=200)
     embed_provider: str | None = Field(default=None, max_length=100)
     embed_model: str | None = Field(default=None, max_length=200)
+    firecrawl_url: str | None = Field(default=None, max_length=300, pattern=r'^https?://')
+    firecrawl_key: str | None = Field(default=None, max_length=500)
+    # Ollama für die Zusammenfassung der Firecrawl-Treffer
+    summary_ollama_url: str | None = Field(default=None, max_length=300, pattern=r'^https?://')
+    summary_model: str | None = Field(default=None, max_length=200)
+
+    def search_cfg(self) -> dict:
+        return {k: getattr(self, k) for k in SEARCH_KEYS}
 
 
-MODEL_KEYS = ('chat_provider', 'chat_model', 'embed_provider', 'embed_model')
+class ResearchIn(SearchCfg):
+    query: str = Field(min_length=2, max_length=500)
 
 
 @app.post("/research")
 async def research(body: ResearchIn) -> dict:
     try:
-        return await vane_search(body.query, body.vane_url, {k: getattr(body, k) for k in MODEL_KEYS})
-    except VaneError as exc:
+        return await web_search(body.query, body.search_cfg())
+    except SearchError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+class FirecrawlCheckIn(BaseModel):
+    url: str = Field(max_length=300, pattern=r'^https?://')
+    key: str | None = Field(default=None, max_length=500)
+
+
+@app.post("/firecrawl/status")
+async def firecrawl_status(body: FirecrawlCheckIn) -> dict:
+    try:
+        return await firecrawl_check(body.url, body.key)
+    except FirecrawlError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
@@ -579,14 +611,9 @@ async def agent_ops(body: OpsIn) -> dict:
         raise HTTPException(status_code=502, detail=f"OPS-Agent fehlgeschlagen: {exc}") from exc
 
 
-class PriceSearchIn(BaseModel):
+class PriceSearchIn(SearchCfg):
     query: str = Field(min_length=2, max_length=200)
     limit: int = Field(default=6, ge=1, le=12)
-    vane_url: str | None = Field(default=None, max_length=300, pattern=r"^https?://")
-    chat_provider: str | None = Field(default=None, max_length=100)
-    chat_model: str | None = Field(default=None, max_length=200)
-    embed_provider: str | None = Field(default=None, max_length=100)
-    embed_model: str | None = Field(default=None, max_length=200)
 
 
 @app.get("/price")
@@ -600,9 +627,9 @@ async def price(url: str = Query(..., min_length=8, max_length=2000)) -> dict:
 
 @app.post("/price/search")
 async def price_search(body: PriceSearchIn) -> dict:
-    """Angebote über Vane suchen und auf jeder Trefferseite den Preis lesen, nach Preis sortiert."""
+    """Angebote im Web suchen und auf jeder Trefferseite den Preis lesen, nach Preis sortiert."""
     try:
-        return await search_offers(body.query, body.vane_url, {k: getattr(body, k) for k in MODEL_KEYS}, body.limit)
+        return await search_offers(body.query, body.search_cfg(), body.limit)
     except PriceError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -626,14 +653,9 @@ class PriceItemSnap(BaseModel):
     history: list[dict[str, Any]] = Field(default_factory=list, max_length=60)
 
 
-class PriceAgentIn(OllamaIn):
+class PriceAgentIn(OllamaIn, SearchCfg):
     query: str = Field(min_length=2, max_length=2000)
     items: list[PriceItemSnap] = Field(default_factory=list, max_length=100)
-    vane_url: str | None = Field(default=None, max_length=300, pattern=r"^https?://")
-    chat_provider: str | None = Field(default=None, max_length=100)
-    chat_model: str | None = Field(default=None, max_length=200)
-    embed_provider: str | None = Field(default=None, max_length=100)
-    embed_model: str | None = Field(default=None, max_length=200)
 
 
 @app.post("/agents/price")
@@ -646,8 +668,7 @@ async def agent_price(body: PriceAgentIn) -> dict:
             ollama_url=body.ollama_url,
             model=body.model,
             timezone=body.timezone,
-            vane_url=body.vane_url,
-            vane_models={k: getattr(body, k) for k in MODEL_KEYS},
+            search=body.search_cfg(),
         )
     except Exception as exc:  # Ollama nicht erreichbar, Modellfehler, Agent-Grenze
         raise HTTPException(status_code=502, detail=f"Preis-Agent fehlgeschlagen: {exc}") from exc

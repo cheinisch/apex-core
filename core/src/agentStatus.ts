@@ -37,7 +37,7 @@ const DEFS: { id: AgentId; name: string; role: string }[] = [
   { id: 'ops', name: 'OPS', role: 'Projektmanager: Stand, überfällige und stockende Projekte, legt auf Wunsch Aufgaben an und ändert den Status' },
   { id: 'comm', name: 'Comm', role: 'Kommunikation: verwaltet und nutzt die Kanäle Telegram, Web-Oberfläche und App' },
   { id: 'price', name: 'Preise', role: 'Sucht Preise im Web und beobachtet Artikel samt Preisverlauf, meldet Zielpreise' },
-  { id: 'research', name: 'Recherche', role: 'Websuche über Vane, Zusammenfassung mit Quellen' },
+  { id: 'research', name: 'Recherche', role: 'Websuche, Zusammenfassung mit Quellen' },
   { id: 'code', name: 'Programmierer', role: 'Schreibt Code zu einer Aufgabe, ohne ihn auszuführen' },
   { id: 'weather', name: 'Wetter', role: 'Wetter: aktuelle Lage und Vorhersage für einen Ort' },
   { id: 'astro', name: 'Astronomie & Weltraum', role: 'Himmel, Weltraum und Tierkreis: Nordlicht, Mond (Phasen, Entfernung, Abstand zu Planeten und Sternen), Planeten, Meteore, Raketenstarts, Planetenstände, Aspekte, Mondzeichen' },

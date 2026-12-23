@@ -21,6 +21,8 @@ export interface Settings {
   homeLat: number | null;
   /** Längengrad des Heimatstandorts, für die Wetterabfrage. */
   homeLon: number | null;
+  /** Basisadresse von Firecrawl, z. B. "http://172.16.2.40:3002". */
+  firecrawlUrl: string;
   /** IP-Adresse oder Hostname der Vane-Instanz (Websuche), z. B. "172.16.2.32". */
   vaneHost: string;
   /** Port der Vane-Instanz, z. B. "3000". Leer = Standardport der Adresse. */
@@ -104,6 +106,7 @@ const DEFAULTS: Settings = {
   homeName: '',
   homeLat: null,
   homeLon: null,
+  firecrawlUrl: '',
   vaneHost: '',
   vanePort: '',
   vaneChatProvider: '',

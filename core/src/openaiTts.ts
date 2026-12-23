@@ -31,8 +31,8 @@ export function openAiTtsConfig(): OpenAiTtsConfig {
   };
 }
 
-/** Zeile in `settings`: je eine für Sprachausgabe und Spracherkennung. */
-export type KeyRow = 'openaiTts' | 'openaiStt';
+/** Zeile in `settings`: je eine für Sprachausgabe, Spracherkennung und Firecrawl. */
+export type KeyRow = 'openaiTts' | 'openaiStt' | 'firecrawl';
 
 /** Gespeicherter Schlüssel, aber nur für genau die Adresse, für die er eingegeben wurde. */
 export function openAiKey(row_: KeyRow, url: string): string | null {

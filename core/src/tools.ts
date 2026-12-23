@@ -2,6 +2,7 @@
  * Werkzeuge, die das Chat-Modell per Function Calling aufrufen kann. Laufen jetzt im Core, nicht mehr im
  * Browser; sie sprechen den internen Tools-Dienst (apex-tools) an.
  */
+import { searchParams } from './search.js';
 import http from 'node:http';
 import type { ToolDef } from './ollama.js';
 import { readSettings } from './settingsStore.js';
@@ -412,7 +413,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         if (!query) return JSON.stringify({ error: 'keine Suchanfrage angegeben' });
         const done = beginRun('research', query);
         try {
-          const out = await toolsPost('/research', { query, vane_url: vaneUrl(), ...vaneModels() });
+          const out = await toolsPost('/research', { query, ...searchParams() });
           done();
           return JSON.stringify(out);
         } catch (e) {

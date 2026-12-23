@@ -15,8 +15,8 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 from .price_extract import ExtractError, extract_price
-from .vane import VaneError
-from .vane import search as vane_search
+from .websearch import SearchError
+from .websearch import search as web_search
 
 USER_AGENT = "Mozilla/5.0 (compatible; ApexPriceAgent/1.0; +https://github.com/cheinisch/apex-core)"
 MAX_BYTES = 3_000_000
@@ -96,11 +96,11 @@ async def fetch_offer(url: str) -> dict:
     }
 
 
-async def search_offers(query: str, vane_url: str | None, models: dict | None, limit: int = 6) -> dict:
-    """Angebote suchen: Vane liefert Trefferseiten, jede wird auf einen Preis geprüft. Nach Preis sortiert."""
+async def search_offers(query: str, search: dict, limit: int = 6) -> dict:
+    """Angebote suchen: die Websuche liefert Trefferseiten, jede wird auf einen Preis geprüft. Nach Preis sortiert."""
     try:
-        found = await vane_search(f"{query} kaufen Preis", vane_url, models)
-    except VaneError as exc:
+        found = await web_search(f"{query} kaufen Preis", search, summarize=False)
+    except SearchError as exc:
         raise PriceError(str(exc)) from exc
     pages = [s for s in found.get("sources", []) if s.get("url")][:SEARCH_PAGES]
 
