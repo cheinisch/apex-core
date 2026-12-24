@@ -7,6 +7,7 @@ Nur Python-Standardbibliothek, kein extra Setup nötig: einfach `./apex <befehl>
 """
 
 import argparse
+import getpass
 import json
 import os
 import subprocess
@@ -16,7 +17,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.realpath(__file__))  # realpath: `apex` ist meist ein Link ins Repo
+TOKEN_FILE = os.path.expanduser("~/.config/apex/token")
 API_URL = os.environ.get("APEX_API_URL", f"http://localhost:{os.environ.get('CORE_PORT', '8090')}").rstrip("/")
 DEFAULT_MODEL = os.environ.get("APEX_MODEL", "")
 
@@ -30,12 +32,25 @@ def cmd_up(args):
     sys.exit(compose("up", "-d", *(["--build"] if args.build else [])))
 
 
+def service(name: str) -> str:
+    """Kurzname (`core`, `tools`, `dashboard`) oder voller Compose-Name."""
+    return f"apex-{name}" if name in ("core", "tools") else name
+
+
+def cmd_start(args):
+    sys.exit(compose("up", "-d", *([args.dienst] if args.dienst else [])))
+
+
+def cmd_stop(args):
+    sys.exit(compose("stop", *([args.dienst] if args.dienst else [])))
+
+
 def cmd_down(_args):
     sys.exit(compose("down"))
 
 
 def cmd_restart(args):
-    sys.exit(compose("restart", args.dienst))
+    sys.exit(compose("restart", *([args.dienst] if args.dienst else [])))
 
 
 def cmd_ps(_args):
@@ -51,12 +66,46 @@ def cmd_shell(args):
     sys.exit(compose("exec", args.dienst, args.cmd))
 
 
+def cmd_update(_args):
+    code = subprocess.run(["git", "pull", "--ff-only"], cwd=ROOT).returncode
+    sys.exit(code or compose("up", "-d", "--build"))
+
+
+# --- Anmeldung -------------------------------------------------------------------
+
+def cmd_login(_args):
+    """Meldet die CLI am Core an und legt nur das Sitzungs-Token ab, nie das Passwort."""
+    user = input("Benutzername: ").strip()
+    data = json.dumps({"username": user, "password": getpass.getpass("Passwort: ")}).encode()
+    req = urllib.request.Request(f"{API_URL}/auth/login", data=data, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            cookie = r.headers.get("Set-Cookie", "")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"Fehler: {_error_detail(e)}")
+    except urllib.error.URLError as e:
+        sys.exit(f"Core nicht erreichbar ({API_URL}): {e.reason}")
+    name, _, value = cookie.split(";")[0].partition("=")
+    if name != "apex_session" or not value:
+        sys.exit("Fehler: Der Core hat keine Sitzung geliefert.")
+    os.makedirs(os.path.dirname(TOKEN_FILE), mode=0o700, exist_ok=True)
+    with os.fdopen(os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(urllib.parse.unquote(value))
+    print("Angemeldet.")
+
+
 # --- Tools (über den Core, wie das Dashboard auch) ----------------------------------
 
 def _auth(headers: dict | None = None) -> dict:
-    """Header mit dem Anmelde-Token aus APEX_TOKEN (Konto-Anmeldung des Cores)."""
+    """Header mit dem Anmelde-Token aus APEX_TOKEN oder von `apex login`."""
     h = dict(headers or {})
     token = os.environ.get("APEX_TOKEN", "").strip()
+    if not token:
+        try:
+            with open(TOKEN_FILE, encoding="utf-8") as f:
+                token = f.read().strip()
+        except OSError:
+            pass
     if token:
         h["Authorization"] = f"Bearer {token}"
     return h
@@ -495,7 +544,13 @@ def cmd_agenda(_args):
 
 def main():
     p = argparse.ArgumentParser(prog="apex", description="Apex-CLI: Docker-Compose-Stack, Tools und Chat.")
-    sub = p.add_subparsers(dest="befehl", required=True)
+    sub = p.add_subparsers(dest="befehl")
+
+    s = sub.add_parser("update", help="neuesten Stand holen, neu bauen und starten")
+    s.set_defaults(func=cmd_update)
+
+    s = sub.add_parser("login", help="am Core anmelden (für Chat und Abfragen)")
+    s.set_defaults(func=cmd_login)
 
     s = sub.add_parser("up", help="Stack starten (docker compose up -d)")
     s.add_argument("--build", action="store_true", help="vorher lokal bauen")
@@ -504,20 +559,28 @@ def main():
     s = sub.add_parser("down", help="Stack stoppen")
     s.set_defaults(func=cmd_down)
 
-    s = sub.add_parser("restart", help="einen Dienst neu starten")
-    s.add_argument("dienst", choices=["dashboard", "apex-core", "apex-tools"])
+    s = sub.add_parser("start", help="Dienste starten (alle oder einer)")
+    s.add_argument("dienst", nargs="?", type=service, help="core, tools oder dashboard")
+    s.set_defaults(func=cmd_start)
+
+    s = sub.add_parser("stop", help="Dienste anhalten (alle oder einer)")
+    s.add_argument("dienst", nargs="?", type=service, help="core, tools oder dashboard")
+    s.set_defaults(func=cmd_stop)
+
+    s = sub.add_parser("restart", help="Dienste neu starten (alle oder einer)")
+    s.add_argument("dienst", nargs="?", type=service, help="core, tools oder dashboard")
     s.set_defaults(func=cmd_restart)
 
-    s = sub.add_parser("ps", help="laufende Dienste anzeigen")
+    s = sub.add_parser("ps", aliases=["status"], help="Stand der Dienste anzeigen")
     s.set_defaults(func=cmd_ps)
 
     s = sub.add_parser("logs", help="Logs anzeigen")
-    s.add_argument("dienst", nargs="?", choices=["dashboard", "apex-core", "apex-tools"])
+    s.add_argument("dienst", type=service, nargs="?", choices=["dashboard", "apex-core", "apex-tools"])
     s.add_argument("--no-follow", action="store_true")
     s.set_defaults(func=cmd_logs)
 
     s = sub.add_parser("shell", help="Shell in einem Dienst öffnen")
-    s.add_argument("dienst", choices=["dashboard", "apex-core", "apex-tools"])
+    s.add_argument("dienst", type=service, choices=["dashboard", "apex-core", "apex-tools"])
     s.add_argument("--cmd", default="sh")
     s.set_defaults(func=cmd_shell)
 
@@ -596,7 +659,7 @@ def main():
     s.add_argument("--agents", help="feste Arbeiter statt Planung, kommagetrennt (z. B. calendar,weather)")
     s.set_defaults(func=cmd_supervisor)
 
-    args = p.parse_args()
+    args = p.parse_args(sys.argv[1:] or ["chat"])  # nur `apex` öffnet den Chat
     args.func(args)
 
 

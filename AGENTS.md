@@ -459,6 +459,9 @@ Der News-Agent (`tools/app/specialists.py`, Id `news`, Chat-Werkzeug `ask_news_a
 Ausführbares Python-Skript im Repo-Root (nur Standardbibliothek, kein `pip install` nötig), eine Oberfläche für
 den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
 
+- `./install.sh [--no-start]` richtet `.env` (falls fehlend) und den Link `apex` ein (`/usr/local/bin` als root, sonst `~/.local/bin`). Nur `apex` startet den Chat.
+- `apex login` legt das Sitzungs-Token unter `~/.config/apex/token` ab (`APEX_TOKEN` hat Vorrang); `apex update` macht `git pull --ff-only` und baut neu.
+- `apex start|stop|restart [dienst]`, `apex status` (= `ps`); Kurznamen `core`, `tools`, `dashboard`, ohne Angabe alle.
 - `./apex up [--build]` / `down` / `restart <dienst>` / `ps` / `logs [dienst]` / `shell <dienst>` – dünner
   Wrapper um `docker compose`, läuft im Repo-Root (`cwd=ROOT`).
 - `./apex weather <ort>` / `geocode <adresse>` / `warnings <ort>` – ruft dieselben Core-Routen auf wie das

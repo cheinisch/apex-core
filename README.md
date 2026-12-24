@@ -44,6 +44,17 @@ docker compose up -d --build  # lokal bauen
 Das Dashboard läuft dann auf http://localhost:8080 und spricht intern mit `apex-core`. Die SQLite-Datenbank liegt
 im Volume `apex-data`.
 
+## Installation
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cheinisch/apex-core/main/install.sh | bash   # .env, Befehl `apex`, Stack bauen und starten
+apex login                 # Konto vorher im Browser anlegen
+apex                       # Chat
+apex update                # neuesten Stand holen und neu starten
+apex status                # Stand der Dienste
+apex restart core          # auch start/stop/logs; core, tools, dashboard oder ohne Angabe alle
+```
+
 ## CLI (`./apex`)
 
 ```bash
