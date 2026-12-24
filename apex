@@ -18,17 +18,34 @@ import urllib.request
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.realpath(__file__))  # realpath: `apex` ist meist ein Link ins Repo
-TOKEN_FILE = os.path.expanduser("~/.config/apex/token")
+TOKEN_FILE = os.path.expanduser("~/.apex/token")
 API_URL = os.environ.get("APEX_API_URL", f"http://localhost:{os.environ.get('CORE_PORT', '8090')}").rstrip("/")
 DEFAULT_MODEL = os.environ.get("APEX_MODEL", "")
 
-# --- Docker Compose ----------------------------------------------------------------
+# --- Dienste: Docker Compose oder (nach `install.sh --native`) systemd --------------
+
+NATIVE = os.path.exists(os.path.expanduser("~/.config/systemd/user/apex-core.service"))
+UNITS = {"core": "apex-core", "apex-core": "apex-core", "tools": "apex-tools", "apex-tools": "apex-tools",
+         "dashboard": "apex-web"}
+ALL_UNITS = ["apex-tools", "apex-core", "apex-web"]
+if NATIVE:  # fehlt z. B. nach `su`; ohne die Variable findet systemctl --user den Benutzerdienst nicht
+    os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+
 
 def compose(*args: str) -> int:
     return subprocess.run(["docker", "compose", *args], cwd=ROOT).returncode
 
 
+def systemctl(action: str, dienst: str | None = None) -> int:
+    units = [UNITS[dienst]] if dienst else ALL_UNITS
+    return subprocess.run(["systemctl", "--user", action, *units]).returncode
+
+
 def cmd_up(args):
+    if NATIVE:
+        if args.build:
+            sys.exit(subprocess.run([os.path.join(ROOT, "install.sh"), "--native"]).returncode)
+        sys.exit(systemctl("start"))
     sys.exit(compose("up", "-d", *(["--build"] if args.build else [])))
 
 
@@ -38,37 +55,57 @@ def service(name: str) -> str:
 
 
 def cmd_start(args):
+    if NATIVE:
+        sys.exit(systemctl("start", args.dienst))
     sys.exit(compose("up", "-d", *([args.dienst] if args.dienst else [])))
 
 
 def cmd_stop(args):
+    if NATIVE:
+        sys.exit(systemctl("stop", args.dienst))
     sys.exit(compose("stop", *([args.dienst] if args.dienst else [])))
 
 
 def cmd_down(_args):
-    sys.exit(compose("down"))
+    sys.exit(systemctl("stop") if NATIVE else compose("down"))
 
 
 def cmd_restart(args):
+    if NATIVE:
+        sys.exit(systemctl("restart", args.dienst))
     sys.exit(compose("restart", *([args.dienst] if args.dienst else [])))
 
 
 def cmd_ps(_args):
+    if NATIVE:
+        sys.exit(subprocess.run(["systemctl", "--user", "status", "--no-pager", *ALL_UNITS]).returncode)
     sys.exit(compose("ps"))
 
 
 def cmd_logs(args):
+    if NATIVE:
+        names = [UNITS[args.dienst]] if args.dienst else ALL_UNITS
+        cmd = ["journalctl", "--user", "-n", "100"] + ([] if args.no_follow else ["-f"])
+        for name in names:
+            cmd += ["-u", name]
+        sys.exit(subprocess.run(cmd).returncode)
     cmd = ["logs"] + ([] if args.no_follow else ["-f"]) + ([args.dienst] if args.dienst else [])
     sys.exit(compose(*cmd))
 
 
 def cmd_shell(args):
+    if NATIVE:
+        sys.exit("`apex shell` gibt es nur mit Docker. Programme: ~/.apex/app, Daten: ~/.apex/data")
     sys.exit(compose("exec", args.dienst, args.cmd))
 
 
 def cmd_update(_args):
     code = subprocess.run(["git", "pull", "--ff-only"], cwd=ROOT).returncode
-    sys.exit(code or compose("up", "-d", "--build"))
+    if code:
+        sys.exit(code)
+    if NATIVE:
+        sys.exit(subprocess.run([os.path.join(ROOT, "install.sh"), "--native"]).returncode)
+    sys.exit(compose("up", "-d", "--build"))
 
 
 # --- Anmeldung -------------------------------------------------------------------

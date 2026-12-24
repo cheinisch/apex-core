@@ -55,6 +55,47 @@ apex status                # Stand der Dienste
 apex restart core          # auch start/stop/logs; core, tools, dashboard oder ohne Angabe alle
 ```
 
+Die Konfiguration liegt in `~/.apex/.env` (im Repo steht nur ein Link darauf), das Token der CLI in `~/.apex/token`.
+
+### Ohne Docker (nativ, ohne root)
+
+Für Linux mit systemd. Einmalig als root vorbereiten:
+
+```bash
+apt install git curl xz-utils python3 python3-venv python3-dev build-essential
+adduser apex                  # oder einen vorhandenen Benutzer verwenden
+loginctl enable-linger apex   # Dienste laufen auch ohne Anmeldung
+```
+
+Danach als dieser Benutzer anmelden (z. B. per SSH) und installieren:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cheinisch/apex-core/main/install.sh | bash -s -- --native
+```
+
+Alles liegt unter `~/.apex` (`.env`, `app/`, `data/`); nur die Unit-Dateien stehen, wie von systemd verlangt, unter
+`~/.config/systemd/user`. Ein vorhandenes Node ab Version 20 wird verwendet, sonst lädt der Installer Node 22 nach
+`~/.apex/app/node`. Nach Änderungen an der `.env` genügt `apex restart`, nach geänderten Ports
+`./install.sh --native`. `apex update`, `status`, `start`, `stop`, `restart` und `logs` funktionieren wie mit Docker.
+
+Umstieg von Docker: im alten Klon `docker compose down` (**ohne** `-v`). Nach der nativen Installation als root
+die Daten übernehmen (`ALT` = Pfad des alten Klons):
+
+```bash
+ALT=/root/apex-core
+NEU=/home/apex/.apex
+runuser -u apex -- env XDG_RUNTIME_DIR=/run/user/$(id -u apex) systemctl --user stop apex-web apex-core apex-tools
+rm -f $NEU/data/apex.db*
+cp -a /var/lib/docker/volumes/apex_apex-data/_data/. $NEU/data/
+cp -a $ALT/data/. $NEU/data/
+cp $ALT/.env $NEU/.env        # enthält APEX_SECRET_KEY, sonst sind gespeicherte Zugangsdaten unbrauchbar
+chown -R apex: $NEU/data $NEU/.env
+chmod 600 $NEU/.env
+runuser -u apex -- env XDG_RUNTIME_DIR=/run/user/$(id -u apex) systemctl --user start apex-tools apex-core apex-web
+```
+
+Für ein Backup: `~/.apex/data` und `~/.apex/.env` sichern.
+
 ## CLI (`./apex`)
 
 ```bash
