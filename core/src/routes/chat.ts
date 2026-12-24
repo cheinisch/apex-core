@@ -15,7 +15,7 @@ import {
 } from '../ollama.js';
 import { runTool, TOOLS, weatherTool, writeCode } from '../tools.js';
 import type { Memory, StockCardItem, WeatherCardData } from '../types.js';
-import { SPECIALIST_TOOLS, runSpecialistAgent, runSpecialistTool } from '../agents/specialists.js';
+import { SPECIALIST_TOOLS, runSpecialistAgent, runSpecialistTool, type Origin } from '../agents/specialists.js';
 import { isNewsQuestion, newsFollowUp } from '../newsIntent.js';
 import { beginRun } from '../agentStatus.js';
 import { SUPERVISOR_TOOL, runSupervisorTool } from '../agents/supervisor.js';
@@ -162,6 +162,17 @@ async function contextBlock(convId: string, userText: string): Promise<string> {
   return parts.join('\n\n');
 }
 
+const ORIGIN_HINT =
+  'Der Nutzer hat seinen aktuellen Standort freigegeben. Bei Routenfragen ohne Startort nicht nachfragen, sondern ask_route_agent mit dem Start „Aktueller Standort“ beauftragen.';
+
+/** `location` aus der Anfrage; `null` bei ungültigen Angaben. */
+function parseLocation(value: unknown): Origin | undefined | null {
+  if (value === undefined) return undefined;
+  const { lat, lon } = (value ?? {}) as { lat?: unknown; lon?: unknown };
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return null;
+  return { lat, lon };
+}
+
 /** Fertige Antwort einer Firecrawl-Recherche; leer, wenn die Suche scheiterte oder über Vane lief. */
 function researchAnswer(content: string): string {
   try {
@@ -183,7 +194,7 @@ function sourcesBlock(sources: { title: string; url: string }[]): string {
   return `\n\n**Quellen**\n${lines.join('\n')}`;
 }
 
-async function runJob(job: Job, model: string, thinking: boolean, effort: Effort, systemPrompt: string, toolsOn: boolean) {
+async function runJob(job: Job, model: string, thinking: boolean, effort: Effort, systemPrompt: string, toolsOn: boolean, origin?: Origin) {
   const base = ollamaUrl();
   const { signal } = job.controller;
   let full = '';
@@ -199,7 +210,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
     const history = historyFor(job.convId);
     lastUser = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
     let convo: ChatMessage[] = [
-      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt.replace(/\bApex\b/g, () => assistantName()), profileBlock(), await contextBlock(job.convId, lastUser)].filter(Boolean).join('\n\n') },
+      { role: 'system' as const, content: [chatRules(toolsOn), systemPrompt.replace(/\bApex\b/g, () => assistantName()), profileBlock(), await contextBlock(job.convId, lastUser), origin ? ORIGIN_HINT : ''].filter(Boolean).join('\n\n') },
       ...history,
     ];
     let first = true;
@@ -319,7 +330,7 @@ async function runJob(job: Job, model: string, thinking: boolean, effort: Effort
           if (r.card) weatherCards.push(r.card);
         } else {
           content =
-            (await runSpecialistTool(call.function.name, call.function.arguments, stockItems)) ??
+            (await runSpecialistTool(call.function.name, call.function.arguments, stockItems, origin)) ??
             (await runSupervisorTool(call.function.name, call.function.arguments)) ??
             (await runOpsTool(call.function.name, call.function.arguments)) ??
             (await runPriceTool(call.function.name, call.function.arguments)) ??
@@ -460,6 +471,8 @@ chatRouter.post('/chat/:id', (req, res) => {
   if (req.body?.thinking !== undefined && typeof req.body.thinking !== 'boolean') {
     return res.status(400).json({ error: 'thinking muss true oder false sein' });
   }
+  const origin = parseLocation(req.body?.location);
+  if (origin === null) return res.status(400).json({ error: 'location braucht gültige Werte lat und lon' });
   if (!ollamaUrl()) return res.status(400).json({ error: 'Keine Ollama-Adresse hinterlegt' });
   if (!model) return res.status(400).json({ error: 'Kein Modell gewählt – bitte in den Einstellungen als verfügbar markieren.' });
 
@@ -478,7 +491,7 @@ chatRouter.post('/chat/:id', (req, res) => {
   const thinking = typeof req.body?.thinking === 'boolean' ? req.body.thinking : s.thinking !== false;
   const systemPrompt = typeof s.systemPrompt === 'string' ? s.systemPrompt : '';
   const done = beginRun('orchestrator', 'Chat-Antwort');
-  void runJob(job, model, thinking, effort, systemPrompt, toolsOn).then(
+  void runJob(job, model, thinking, effort, systemPrompt, toolsOn, origin).then(
     () => done(),
     (e) => done(String(e)),
   );

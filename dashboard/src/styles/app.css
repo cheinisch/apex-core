@@ -668,6 +668,7 @@ button.check { padding: 0; background: none; cursor: pointer; }
 
 /* Nachrichten-Feeds (Einstellungen) */
 .btn.small { padding: 5px 12px; font-size: 12px; }
+.prompt-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn.danger { color: var(--err); border-color: rgba(255, 90, 90, 0.4); }
 .btn.danger:hover { border-color: var(--err); background: rgba(255, 90, 90, 0.08); }
 .feed-list li { align-items: center; }

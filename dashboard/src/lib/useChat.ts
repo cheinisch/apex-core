@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useDictatedText } from './dictation';
 import { api } from './api';
+import { locationFor } from './locationShare';
 import { useSettings } from './settings';
 import { refreshModelStatus, setModelPhase } from './modelStatus';
 import type { OllamaState } from './ollama';
@@ -264,8 +265,9 @@ export function useChat(onState?: (s: CoreState) => void) {
     setStored([...stored, { id: crypto.randomUUID(), conversationId: cid, role: 'user', content: v, createdAt: new Date().toISOString() }]);
     setLive('');
     stateSink?.('thinking');
+    const position = await locationFor(v);
     try {
-      await api.chatStart(cid, v);
+      await api.chatStart(cid, v, position);
     } catch (err) {
       // Das gemerkte Gespräch fehlt im Core (z. B. nach einem Neuaufbau): neu anlegen und einmal erneut senden.
       if ((err as Error).message === 'Unterhaltung nicht gefunden') {
@@ -275,7 +277,7 @@ export function useChat(onState?: (s: CoreState) => void) {
           setConvId(conv.id, true);
           cid = conv.id;
           try {
-            await api.chatStart(cid, v);
+            await api.chatStart(cid, v, position);
           } catch (retryErr) {
             setLive(null);
             stateSink?.('standby');

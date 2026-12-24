@@ -252,8 +252,8 @@ export const api = {
   // --- Chat (Antworten laufen als Job im Core weiter) ---
 
   /** Startet eine Antwort im Gespräch. Wirft mit der Meldung des Cores (z. B. kein Modell, läuft schon). */
-  chatStart: (conversationId: string, text: string) =>
-    coreJson<{ ok: boolean }>(`/chat/${conversationId}`, { method: 'POST', body: JSON.stringify({ text }) }),
+  chatStart: (conversationId: string, text: string, location?: { lat: number; lon: number }) =>
+    coreJson<{ ok: boolean }>(`/chat/${conversationId}`, { method: 'POST', body: JSON.stringify({ text, location }) }),
 
   /** Stoppt die laufende Antwort; der bisherige Text wird im Core gespeichert. */
   async chatStop(conversationId: string): Promise<void> {

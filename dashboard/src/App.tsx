@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavBar, type View } from './components/NavBar';
 import { VoiceBar } from './components/VoiceBar';
+import LocationPrompt from './components/LocationPrompt';
 import { Overview } from './views/Overview';
 import { ChatPage } from './views/Chat';
 import { Agents } from './views/Agents';
@@ -112,6 +113,7 @@ export default function App() {
       {view !== 'chat' && view !== 'settings' && view !== 'profile' && (
         <VoiceBar state={state} onToggle={() => setState((s) => (s === 'listening' ? 'standby' : 'listening'))} />
       )}
+      <LocationPrompt />
       {api.isDemo() && <div className="demo">DEMO-DATEN</div>}
       {coreOnline === false && (
         <div className="core-offline">

@@ -94,8 +94,11 @@ async function runPythonAgent(id: PythonAgentId, question: string): Promise<Spec
   return toolsPost<SpecialistResult>(`/agents/${id}`, body);
 }
 
+/** Aktueller Standort des Nutzers; gilt nur für eine Anfrage und wird nie gespeichert. */
+export type Origin = { lat: number; lon: number };
+
 /** Routen-Agent im Tools-Dienst. `origin` ist der aktuelle Standort, falls der Nutzer ihn geteilt hat. */
-export async function runRouteAgentInPython(question: string, origin?: { lat: number; lon: number }): Promise<SpecialistResult> {
+export async function runRouteAgentInPython(question: string, origin?: Origin): Promise<SpecialistResult> {
   const s = readSettings();
   const { geocoder_provider, geocoder_url, ...common } = baseBody('route', question);
   return toolsPost<SpecialistResult>('/agents/route', {
@@ -119,11 +122,11 @@ async function runCalendarAgentInPython(question: string): Promise<SpecialistRes
 }
 
 /** Führt einen Fachagenten aus und meldet den Lauf für die Agenten-Ansicht an. */
-export async function runSpecialistAgent(id: SpecialistId, question: string): Promise<SpecialistResult> {
+export async function runSpecialistAgent(id: SpecialistId, question: string, origin?: Origin): Promise<SpecialistResult> {
   const done = beginRun(id, question);
   try {
     const out =
-      id === 'route' ? await runRouteAgentInPython(question) : id === 'calendar' ? await runCalendarAgentInPython(question) : await runPythonAgent(id, question);
+      id === 'route' ? await runRouteAgentInPython(question, origin) : id === 'calendar' ? await runCalendarAgentInPython(question) : await runPythonAgent(id, question);
     done();
     return out;
   } catch (e) {
@@ -151,13 +154,14 @@ export async function runSpecialistTool(
   name: string,
   args: Record<string, unknown>,
   cards?: StockCardItem[],
+  origin?: Origin,
 ): Promise<string | undefined> {
   const id = SPECIALIST_IDS.find((k) => name === `ask_${k}_agent`);
   if (!id) return undefined;
   const question = String(args.question ?? '').trim();
   if (!question) return JSON.stringify({ error: 'keine Frage angegeben' });
   try {
-    const { cards: found, ...result } = await runSpecialistAgent(id, question);
+    const { cards: found, ...result } = await runSpecialistAgent(id, question, origin);
     if (cards && Array.isArray(found)) cards.push(...found);
     return JSON.stringify(result);
   } catch (e) {
