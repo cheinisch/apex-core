@@ -1,3 +1,4 @@
+import { newId } from './id';
 import { useEffect } from 'react';
 import { api } from './api';
 import { activeConversationId, onConversationChange } from './useChat';
@@ -8,7 +9,7 @@ import { activeConversationId, onConversationChange } from './useChat';
  * „Offen“ heißt: Das Gespräch ist im Dashboard geöffnet – egal, ob der Tab im Vordergrund ist oder eine andere Seite
  * gezeigt wird. Für ein offenes Gespräch gibt es keine Meldung.
  */
-const CLIENT_ID = crypto.randomUUID();
+const CLIENT_ID = newId();
 const EVERY_MS = 20_000;
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api';
 

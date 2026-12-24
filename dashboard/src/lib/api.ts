@@ -1,3 +1,4 @@
+import { newId } from './id';
 import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, ScheduledMessage, Task, TaskRun, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed, TtsStatus, TtsStats, TtsRun } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
@@ -336,7 +337,7 @@ export const api = {
     const saved = await post<Memory>('/memories', input);
     if (saved) return saved;
     const now = new Date().toISOString();
-    const m: Memory = { id: crypto.randomUUID(), ...input, source: 'manual', createdAt: now, updatedAt: now };
+    const m: Memory = { id: newId(), ...input, source: 'manual', createdAt: now, updatedAt: now };
     mock.memories.unshift(m);
     return m;
   },
@@ -452,7 +453,7 @@ export const api = {
     if (saved) return saved;
     const now = new Date().toISOString();
     const p: Project = {
-      id: crypto.randomUUID(),
+      id: newId(),
       name: input.name,
       status: input.status ?? 'aktiv',
       taskIds: [],
@@ -541,7 +542,7 @@ export const api = {
     const saved = await post<Task>('/tasks', input);
     if (saved) return saved;
     const now = new Date().toISOString();
-    const t: Task = { id: crypto.randomUUID(), done: false, details: '', flow: { nodes: [], edges: [] }, ...input, createdAt: now, updatedAt: now };
+    const t: Task = { id: newId(), done: false, details: '', flow: { nodes: [], edges: [] }, ...input, createdAt: now, updatedAt: now };
     mock.tasks.unshift(t);
     return t;
   },

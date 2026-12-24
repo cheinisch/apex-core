@@ -1,3 +1,4 @@
+import { newId } from './id';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useDictatedText } from './dictation';
 import { api } from './api';
@@ -239,7 +240,7 @@ export function useChat(onState?: (s: CoreState) => void) {
   }, []);
 
   function fail(message: string) {
-    setStored([...stored, { id: crypto.randomUUID(), conversationId: conversationId ?? '', role: 'error', content: message, createdAt: new Date().toISOString() }]);
+    setStored([...stored, { id: newId(), conversationId: conversationId ?? '', role: 'error', content: message, createdAt: new Date().toISOString() }]);
   }
 
   async function submit(e: React.FormEvent) {
@@ -262,7 +263,7 @@ export function useChat(onState?: (s: CoreState) => void) {
       cid = conv.id;
     }
 
-    setStored([...stored, { id: crypto.randomUUID(), conversationId: cid, role: 'user', content: v, createdAt: new Date().toISOString() }]);
+    setStored([...stored, { id: newId(), conversationId: cid, role: 'user', content: v, createdAt: new Date().toISOString() }]);
     setLive('');
     stateSink?.('thinking');
     const position = await locationFor(v);
