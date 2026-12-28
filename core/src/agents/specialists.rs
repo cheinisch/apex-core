@@ -133,18 +133,48 @@ pub async fn run_specialist_agent(id: &'static str, question: &str, origin: Opti
     run.end(work(id, question, origin).await)
 }
 
+/// Nimmt eine Kartenliste aus dem Ergebnis eines Agenten heraus.
+fn take_cards(result: &mut Value, key: &str) -> Vec<Value> {
+    match result.as_object_mut().and_then(|o| o.shift_remove(key)) {
+        Some(Value::Array(cards)) => cards,
+        _ => vec![],
+    }
+}
+
 /// Führt einen `ask_<id>_agent`-Aufruf aus. Gibt `None` zurück, wenn es kein Fachagent-Werkzeug ist.
-/// Aktienkarten gehen nicht ans Modell, sondern über `cards` in die Chat-Antwort.
-pub async fn run_specialist_tool(name: &str, args: &Value, cards: &mut Vec<Value>, origin: Option<Origin>) -> Option<String> {
+/// Karten gehen nicht ans Modell, sondern über `stocks` und `weather` in die Chat-Antwort. Die Wetterkarte zeigt nur
+/// der Wetter-Agent; der Astronomie-Agent fragt das Wetter bloß für die Bewölkung ab.
+pub async fn run_specialist_tool(
+    name: &str,
+    args: &Value,
+    stocks: &mut Vec<Value>,
+    weather: &mut Vec<Value>,
+    origin: Option<Origin>,
+) -> Option<String> {
     let id = SPECIALIST_IDS.into_iter().find(|id| name == format!("ask_{id}_agent"))?;
     let question = arg(args, "question");
     if question.is_empty() {
         return Some(tool_reply(fail("keine Frage angegeben")));
     }
     Some(tool_reply(run_specialist_agent(id, &question, origin).await.map(|mut r| {
-        if let Some(found) = r.as_object_mut().and_then(|o| o.shift_remove("cards")) {
-            cards.extend(found.as_array().cloned().unwrap_or_default());
+        stocks.extend(take_cards(&mut r, "cards"));
+        let found = take_cards(&mut r, "weatherCards");
+        if id == "weather" {
+            weather.extend(found);
         }
         r
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cards_leave_the_model_reply() {
+        let mut r = json!({ "answer": "Bewölkt", "weatherCards": [{ "place": "Geisenheim" }] });
+        assert_eq!(take_cards(&mut r, "weatherCards"), vec![json!({ "place": "Geisenheim" })]);
+        assert!(take_cards(&mut r, "cards").is_empty());
+        assert_eq!(r, json!({ "answer": "Bewölkt" }));
+    }
 }

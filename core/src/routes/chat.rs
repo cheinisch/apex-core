@@ -10,7 +10,7 @@ use crate::agents::specialists::{run_specialist_agent, run_specialist_tool, Orig
 use crate::agents::supervisor::run_supervisor_tool;
 use crate::auth::is_bearer;
 use crate::briefing::BRIEFING_CHAT_ID;
-use crate::cards::{stock_block, weather_block};
+use crate::cards::{stock_block, weather_blocks};
 use crate::chat_notify::notify_chat_reply;
 use crate::files::save_long_code;
 use crate::memory::search::search_memories;
@@ -267,7 +267,7 @@ async fn call_tool(name: &str, args: &Value, conversation: &str, last_user: &str
             }
             reply
         }
-        _ => match run_specialist_tool(name, args, &mut c.stocks, origin).await {
+        _ => match run_specialist_tool(name, args, &mut c.stocks, &mut c.weather, origin).await {
             Some(reply) => reply,
             None => run_tool(name, args).await,
         },
@@ -414,8 +414,8 @@ fn attach(job: &Job, full: &mut String, c: &Collected) -> Res<()> {
         full.push_str(&part);
         job.token(&part);
     };
-    for card in &c.weather {
-        add(format!("\n\n{}", weather_block(card)));
+    for card in weather_blocks(&json!(c.weather)) {
+        add(format!("\n\n{card}"));
     }
     if !c.stocks.is_empty() {
         add(format!("\n\n{}", stock_block(&c.stocks)));

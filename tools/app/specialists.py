@@ -417,5 +417,5 @@ async def run_specialist(agent_id: str, query: str, ctx: Context) -> dict:
     if cards:
         out["cards"] = cards  # Aktienkarten; der Core hängt sie als Codeblock `stock` an die Chat-Antwort
     if weather:
-        out["weatherCards"] = weather  # für geplante Aufträge (über den Supervisor)
+        out["weatherCards"] = weather  # Wetterkarten; im Chat hängt sie der Core an, bei geplanten Aufträgen über den Supervisor
     return out

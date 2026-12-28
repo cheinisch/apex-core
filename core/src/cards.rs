@@ -13,7 +13,7 @@ pub fn stock_block(items: &[Value]) -> String {
     format!("```stock\n{}\n```", json!({ "items": unique }).to_string().replace('`', ""))
 }
 
-pub fn weather_block(card: &Value) -> String {
+fn weather_block(card: &Value) -> String {
     format!("```weather\n{}\n```", card.to_string().replace('`', ""))
 }
 
