@@ -22,17 +22,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/cache@v4
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: core/package-lock.json
+          path: |
+            ~/.cargo/registry
+            core/target
+          key: core-${{ runner.os }}-${{ hashFiles('core/Cargo.lock') }}
 
-      - name: Typecheck & Build
+      - name: Tests
         working-directory: core
-        run: |
-          npm ci
-          npm run build
+        run: cargo test --locked
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -55,6 +54,7 @@ jobs:
             type=ref,event=branch
             type=sha,format=short
 
+      # arm64 wird emuliert übersetzt; der erste Lauf dauert deshalb deutlich länger als die folgenden.
       - name: Build & Push
         uses: docker/build-push-action@v6
         with:

@@ -5,7 +5,7 @@ import { activeConversationId, onConversationChange } from './useChat';
 
 /*
  * Anwesenheit: Solange das Dashboard offen ist, meldet es dem Core regelmäßig, welches Gespräch gerade sichtbar ist.
- * Der Core meldet fertige Chat-Antworten nur dort, wo sie niemand sieht (siehe core/src/chatNotify.ts).
+ * Der Core meldet fertige Chat-Antworten nur dort, wo sie niemand sieht (siehe core/src/chat_notify.rs).
  * „Offen“ heißt: Das Gespräch ist im Dashboard geöffnet – egal, ob der Tab im Vordergrund ist oder eine andere Seite
  * gezeigt wird. Für ein offenes Gespräch gibt es keine Meldung.
  */

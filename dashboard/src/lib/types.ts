@@ -98,7 +98,7 @@ export interface TaskFlow {
   edges: FlowEdge[];
 }
 
-/** Aufgabe; `due` ist ein ISO-Zeitpunkt oder null (ohne Termin). Vertrag wie core/src/types.ts. */
+/** Aufgabe; `due` ist ein ISO-Zeitpunkt oder null (ohne Termin). */
 /** Vorgemerkte Nachricht aus dem Chat (`GET /scheduled-messages`). */
 export interface ScheduledMessage {
   id: string;
@@ -194,7 +194,7 @@ export interface NextcloudCalendars {
   tasks: NextcloudCalendar[];
 }
 
-/** Heutiger Termin aus Nextcloud (`GET /agenda`); Zeiten als ISO-Text. Vertrag wie core/src/nextcloud.ts. */
+/** Heutiger Termin aus Nextcloud (`GET /agenda`); Zeiten als ISO-Text. Vertrag wie core/src/nextcloud.rs. */
 export interface AgendaEvent {
   uid: string;
   title: string;
@@ -424,7 +424,7 @@ export interface TelegramStatus {
   botName: string | null;
 }
 
-/** Push für die Android-App (Firebase Cloud Messaging) ohne Schlüssel (der bleibt im Core). Siehe `core/src/push.ts`. */
+/** Push für die Android-App (Firebase Cloud Messaging) ohne Schlüssel (der bleibt im Core). Siehe `core/src/push.rs`. */
 export interface PushStatus {
   configured: boolean;
   /** Der Core hat keinen `APEX_SECRET_KEY`: Schlüssel lassen sich nicht speichern. */
@@ -435,7 +435,7 @@ export interface PushStatus {
   devices: number;
 }
 
-/** Wetterkarte im Chat (Codeblock `weather`, siehe core/src/types.ts). */
+/** Wetterkarte im Chat (Codeblock `weather`, gebaut in core/src/tools.rs). */
 export interface WeatherCardData {
   place: string;
   current: { tempC: number; summary: string; windKmh: number | null; humidity: number | null };
@@ -443,7 +443,7 @@ export interface WeatherCardData {
   days: { date: string; minC: number; maxC: number; summary: string; precipMm: number }[];
 }
 
-/** Aktienkarte im Chat (Codeblock `stock`, Vertrag wie core/src/types.ts). */
+/** Aktienkarte im Chat (Codeblock `stock`, gebaut in core/src/cards.rs). */
 export interface StockCardItem {
   symbol: string;
   name: string | null;
@@ -467,7 +467,7 @@ export interface StockCardData {
 
 export type ProjectStatus = 'aktiv' | 'pausiert' | 'abgeschlossen';
 
-/** Projekt (Vertrag wie core/src/projectStore.ts). Beschreibung und Aufgaben stehen nur im Detail. */
+/** Projekt (Vertrag wie core/src/project_store.rs). Beschreibung und Aufgaben stehen nur im Detail. */
 export interface Project {
   id: string;
   name: string;
@@ -480,7 +480,7 @@ export interface Project {
   tasks?: Task[];
 }
 
-/** Beobachteter Artikel (Vertrag wie core/src/priceStore.ts). Der Verlauf steht nur im Detail (`GET /prices/:id`). */
+/** Beobachteter Artikel (Vertrag wie core/src/price_store.rs). Der Verlauf steht nur im Detail (`GET /prices/:id`). */
 export interface PriceItem {
   id: string;
   name: string;
@@ -544,7 +544,7 @@ export interface ProfileInterviewStep {
   done: boolean;
 }
 
-/** Meldung der Kommunikation (Telegram, Web-Oberfläche, App). Siehe `core/src/comm.ts`. */
+/** Meldung der Kommunikation (Telegram, Web-Oberfläche, App). Siehe `core/src/comm.rs`. */
 export interface Notification {
   id: string;
   createdAt: string;

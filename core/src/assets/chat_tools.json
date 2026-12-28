@@ -1,0 +1,552 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "get_weather",
+      "description": "Wetter für einen Ort oder eine Adresse abfragen: aktuell, die nächsten Stunden und die Tage ab heute (Vorhersage bis etwa 7 Tage). Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt. Für Fragen nach morgen, dem Wochenende oder den nächsten Tagen days setzen. Längere Aussichten (Wochen, Monate, Winter) gibt es nicht.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "place": {
+            "type": "string",
+            "description": "Ortsname oder Adresse, z. B. \"Geisenheim\" oder \"Berlin, Alexanderplatz\""
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7,
+            "description": "Anzahl Tage ab heute, Standard 2"
+          }
+        },
+        "required": [
+          "place"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_salutation",
+      "description": "Eine kurze, zufällige Begrüßung oder Verabschiedung passend zur Tageszeit des Nutzers liefern. Nur aufrufen, wenn der Nutzer ausdrücklich einen Gruß, eine Begrüßung oder eine Verabschiedung verlangt. Den gelieferten Text als Antwort ausgeben, nichts davor oder danach erfinden.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "greeting",
+              "farewell"
+            ],
+            "description": "greeting = Begrüßung (Standard), farewell = Verabschiedung"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "time",
+              "normal"
+            ],
+            "description": "time = passend zur Tageszeit (Standard), normal = allgemein"
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "geocode_address",
+      "description": "Adresse oder Ortsname in geografische Koordinaten (Breiten-/Längengrad) übersetzen. Nur aufrufen, wenn der Nutzer ausdrücklich nach einem konkreten Ort oder einer Adresse fragt – nicht bei Begrüßungen oder allgemeinen Wörtern.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Adresse oder Ortsname"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "research",
+      "description": "Im Internet recherchieren (aktuelle Informationen, Nachrichten, Fakten) und eine Antwort mit Quellen liefern. Nur aufrufen, wenn der Nutzer ausdrücklich etwas recherchieren oder im Internet nachsehen lassen will.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Vollständige Frage in einem ganzen Satz (keine bloßen Stichwörter)"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "check_warnings",
+      "description": "Aktuelle Wetterwarnungen (DWD, z. B. Sturm/Starkregen/Frost) und Bevölkerungsschutz-Warnungen (MoWaS/KATWARN/BIWAPP/Hochwasser) für einen Ort abfragen. Gibt eine leere Liste zurück, wenn keine Warnungen aktiv sind. Nur aufrufen, wenn der Nutzer ausdrücklich nach Warnungen fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "place": {
+            "type": "string",
+            "description": "Ortsname oder Adresse, z. B. \"Geisenheim\""
+          }
+        },
+        "required": [
+          "place"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "check_aurora",
+      "description": "Nordlicht-Lage abfragen (NOAA SWPC): aktueller Kp-Index, Kp-Vorhersage für 3 Tage und Sonnenwind (Bz, Geschwindigkeit). Liefert `alert`, wenn die Schwelle aus den Einstellungen erreicht ist. Nur aufrufen, wenn der Nutzer ausdrücklich nach Nordlicht oder Polarlicht fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "write_code",
+      "description": "Code für eine Aufgabe schreiben lassen (Skript, HTML-Seite, Funktion, Konfiguration). Der Code wird dem Nutzer direkt im Chat gezeigt. Nur aufrufen, wenn der Nutzer ausdrücklich Code, ein Skript oder eine Datei schreiben lassen will.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "Genaue Aufgabe mit allen Anforderungen aus der Nutzerfrage"
+          },
+          "language": {
+            "type": "string",
+            "description": "Zielsprache, z. B. \"html\", \"javascript\", \"python\", \"php\", \"css\""
+          }
+        },
+        "required": [
+          "task"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_projects",
+      "description": "Alle Projekte des Nutzers mit Status und Fortschritt auflisten. Nur aufrufen, wenn der Nutzer nach seinen Projekten fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_project",
+      "description": "Ein neues Projekt (Vorhaben mit mehreren Aufgaben) anlegen. Nur aufrufen, wenn der Nutzer ausdrücklich ein Projekt anlegen möchte.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name des Projekts, z. B. \"Umbau Werkstatt\""
+          },
+          "description": {
+            "type": "string",
+            "description": "Kurze Beschreibung, optional"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "add_task_to_project",
+      "description": "Eine Aufgabe einem Projekt zuordnen. Gibt es die Aufgabe im Aufgabenplaner noch nicht, wird sie angelegt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Name oder ID des Projekts"
+          },
+          "task": {
+            "type": "string",
+            "description": "Titel der Aufgabe"
+          }
+        },
+        "required": [
+          "project",
+          "task"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_planner_task",
+      "description": "Eine Aufgabe im Aufgabenplaner des Nutzers anlegen. Nur aufrufen, wenn der Nutzer ausdrücklich etwas eintragen, merken oder erinnern lassen will, oder wenn du eine Folgeaufgabe für ein vereinbartes Vorhaben setzen soll.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Kurzer, aussagekräftiger Titel (höchstens 60 Zeichen): was zu tun ist, ohne Zeitangabe und ohne „erinnere mich“, z. B. \"Steuerunterlagen einreichen\""
+          },
+          "details": {
+            "type": "string",
+            "description": "Alles Weitere zur Aufgabe (Hintergrund, Orte, Namen, Links, Teilschritte). Weglassen, wenn es nichts gibt."
+          },
+          "due": {
+            "type": "string",
+            "description": "Fälligkeit als ISO-Zeitpunkt mit Zeitzone, z. B. \"2026-12-01T09:00:00+01:00\". Weglassen, wenn es keine Frist gibt."
+          },
+          "inMinutes": {
+            "type": "number",
+            "description": "Bei relativen Angaben („in 5 Minuten“, „in 2 Stunden“): Minuten ab jetzt. Dann due weglassen."
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "find_chromecast",
+      "description": "Sucht Chromecast-Geräte im lokalen Netz (mDNS) und nennt Name, Modell und IP-Adresse. Für Fragen wie „welche Chromecasts gibt es“. Nur suchen, nichts abspielen.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timeout": {
+            "type": "number",
+            "description": "Suchdauer in Sekunden, 1 bis 15. Standard 5."
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "check_mail",
+      "description": "E-Mails aus dem Postfach des Nutzers auflisten: Absender, Betreff, Datum und ob ungelesen. Für Fragen wie „was habe ich verpasst“ oder „welche Mails kamen gestern rein“. Ohne Angaben: seit gestern. Danach die wichtigsten Mails nennen und einordnen. Keine Mailinhalte erfinden; der Text der Mails wird nicht geliefert.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "description": "Erster Tag als YYYY-MM-DD, z. B. \"2026-11-19\". Weglassen = gestern."
+          },
+          "until": {
+            "type": "string",
+            "description": "Letzter Tag als YYYY-MM-DD, einschließlich. Weglassen = heute."
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_weather_agent",
+      "description": "Wetter: aktuelles Wetter und Vorhersage für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach dem Wetter fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag an den Agenten, möglichst genau"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_astro_agent",
+      "description": "Astronomie und Weltraum: Nordlicht-Lage, Mondphasen, Mondentfernung (Perigäum, Apogäum, Supermond), Abstand des Mondes zu Planeten und Sternen, Planeten, Milchstraße, Meteorströme, anstehende Raketenstarts sowie Astrologie (Tierkreiszeichen, Planetenstände, Rückläufigkeit, Aspekte, Mondzeichen, Aszendent). Nur aufrufen, wenn der Nutzer ausdrücklich danach fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag an den Agenten, möglichst genau"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_warnings_agent",
+      "description": "Aktive Wetterwarnungen des DWD und Bevölkerungsschutz-Warnungen (MoWaS, NINA) für einen Ort. Nur aufrufen, wenn der Nutzer ausdrücklich nach Warnungen fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag an den Agenten, möglichst genau"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_stocks_agent",
+      "description": "Aktienkurse abrufen (z. B. AAPL oder SAP.DE). Nur aufrufen, wenn der Nutzer nach einem Kurs fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag an den Agenten, möglichst genau"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_news_agent",
+      "description": "Aktuelle Nachrichten und Meldungen aus den eingerichteten RSS-Feeds (Schlagzeilen, Neues zu einem Stichwort) und einzelne Artikel komplett lesen oder zusammenfassen. Aufrufen, wenn der Nutzer nach aktuellen Nachrichten, News, Schlagzeilen oder einem Artikel fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag an den Agenten, möglichst genau"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_calendar_agent",
+      "description": "Termine, Aufgaben und Notizen in Nextcloud: abrufen, anlegen, Aufgaben erledigen, Notizen suchen, lesen, neu anlegen oder um Text ergänzen. Nur aufrufen, wenn der Nutzer ausdrücklich nach Terminen, Aufgaben oder Notizen fragt oder etwas davon anlegen will.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag an den Agenten, möglichst genau"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_route_agent",
+      "description": "Strecke und Fahrzeit zwischen zwei Orten berechnen (Profil laut Einstellungen). Nur aufrufen, wenn der Nutzer nach einer Route, Entfernung oder Fahrzeit fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag an den Agenten, möglichst genau"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_supervisor",
+      "description": "Für Aufträge, die mehrere Quellen brauchen und die der Supervisor selbstständig abarbeitet: Morning Briefing, Tagesüberblick, „was steht heute an“. Er startet Wetter, Astronomie, Warnungen, Termine, Aufgaben, Post und Nachrichten nach Bedarf und fasst alles zusammen. Für eine einzelne Frage zu nur einer Quelle stattdessen den passenden Fachagenten nutzen.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "type": "string",
+            "description": "Das Ziel in einem Satz, z. B. „Morning Briefing für heute“"
+          },
+          "briefing": {
+            "type": "boolean",
+            "description": "true für das feste Morning Briefing (alle Quellen, feste Gliederung)"
+          }
+        },
+        "required": [
+          "goal"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_ops_agent",
+      "description": "Projektmanager (OPS) für die angelegten Projekte: Stand und Fortschritt, überfällige oder stockende Projekte, nächste Schritte; legt auf Wunsch Aufgaben in einem Projekt an oder ändert den Status. Nur aufrufen, wenn der Nutzer nach Projekten fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag zu den Projekten, möglichst genau"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_price_agent",
+      "description": "Preis-Agent: sucht Preise und Angebote für ein Produkt im Web, zeigt beobachtete Artikel samt Preisverlauf und nimmt auf Wunsch einen Artikel in die Beobachtung auf (mit Zielpreis). Nur aufrufen, wenn der Nutzer nach Preisen fragt oder einen Artikel beobachten will.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Frage oder Auftrag zu Preisen, möglichst genau (Produkt, Zielpreis)"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_comm_agent",
+      "description": "Kommunikations-Agent (Comm): verwaltet die Kanäle Telegram, Web-Oberfläche und App. Zeigt, welche Kanäle verbunden sind, und schickt auf ausdrücklichen Wunsch eine Meldung dorthin („schick mir das aufs Handy“). Nur aufrufen, wenn der Nutzer etwas verschicken lassen will oder nach den Kanälen fragt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "string",
+            "description": "Auftrag oder Frage, bei Meldungen mit dem genauen Inhalt"
+          }
+        },
+        "required": [
+          "request"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "schedule_message",
+      "description": "Eine Nachricht SPÄTER an den Nutzer (Handy und Web) senden („schick mir in 5 Minuten ein Hallo“, „sende mir um 18 Uhr …“). Nur für feste Texte; muss dann erst etwas geprüft werden, nutze schedule_task. Nicht für Aufgaben und nicht für sofortiges Senden.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Nur der Wortlaut der Nachricht, ohne Empfänger, Gerät oder Zeitangabe. „Schick in 5 Minuten ein Hallo an die Android App“ → \"Hallo\""
+          },
+          "inMinutes": {
+            "type": "number",
+            "description": "Bei relativen Angaben: Minuten ab jetzt"
+          },
+          "at": {
+            "type": "string",
+            "description": "Bei Uhrzeiten: ISO-Zeitpunkt mit Zeitzone. Weglassen, wenn inMinutes gesetzt ist."
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "schedule_task",
+      "description": "Einen Auftrag SPÄTER ausführen und das Ergebnis an den Nutzer senden („prüfe in einer Stunde das Wetter“, „sag mir um 18 Uhr, ob es Warnungen gibt“). Immer, wenn zur Zeit erst etwas nachgesehen werden muss. Kann nur lesen (Wetter, Himmel, Warnungen, Nachrichten, Aktien, Termine, Aufgaben, Projekte, Postfach).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "description": "Was dann zu tun ist, mit Ort usw., aber ohne Zeitangabe, z. B. \"Wie ist das Wetter in Geisenheim?\""
+          },
+          "inMinutes": {
+            "type": "number",
+            "description": "Bei relativen Angaben: Minuten ab jetzt"
+          },
+          "at": {
+            "type": "string",
+            "description": "Bei Uhrzeiten: ISO-Zeitpunkt mit Zeitzone. Weglassen, wenn inMinutes gesetzt ist."
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Für tägliche Wiederholung: Uhrzeiten als \"HH:MM\" in Ortszeit, z. B. [\"09:00\",\"12:00\"]. Dann auch until setzen; inMinutes und at weglassen."
+          },
+          "until": {
+            "type": "string",
+            "description": "Für tägliche Wiederholung: letzter Tag als \"YYYY-MM-DD\" (höchstens 60 Tage ab heute). Ein einziger Aufruf legt alle Zeitpunkte an."
+          }
+        },
+        "required": [
+          "instruction"
+        ]
+      }
+    }
+  }
+]

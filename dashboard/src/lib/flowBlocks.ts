@@ -1,6 +1,6 @@
 import type { FlowEdge, TaskFlow } from './types';
 
-/** Bausteine des Ablauf-Editors. Ausgeführt wird bisher nur das Briefing (`core/src/briefingFlow.ts`). */
+/** Bausteine des Ablauf-Editors. Ausgeführt wird bisher nur das Briefing (`core/src/briefing_flow.rs`). */
 export type Group = 'trigger' | 'condition' | 'action';
 
 export interface FieldDef {

@@ -29,61 +29,65 @@ dashboard/            React + Vite + TypeScript Web-Oberfläche
   src/lib/speech.ts   Mikrofon (Aufnahme bis zur Sprechpause oder Browser-Erkennung) und Vorlesen (`createSpeaker()` spricht jeden Satz, sobald er fertig ist, auch während die Antwort noch entsteht); `voiceChat.ts` ist der Gesprächsmodus (zuhören → senden → vorlesen), Knöpfe in `components/VoiceChatControls.tsx`; das große Mikrofon der Leiste (`components/VoiceBar.tsx`) startet über `setVoiceTarget()`/`toggleVoiceTarget()` den Gesprächsmodus mit dem Chat-Widget der Übersicht (Frage einsprechen, Antwort wird vorgelesen), ohne Widget diktiert es nur
   src/lib/settings.ts Einstellungen (Ollama-Adresse, Modell, Standort, Vane-Adresse, System-Prompt), gespeichert im Core (/settings)
   Dockerfile          Multi-Stage-Build → nginx, leitet /api weiter
-core/                 Node + TypeScript + Express + SQLite: der Apex-Core selbst
-  src/db.ts           SQLite-Anbindung und Schema (conversations, messages, memories, settings, projects, notifications, price_items, price_history, traces, memory_fts, memory_vectors; tasks nur noch Altbestand)
-  src/routes/tasks.ts Aufgabenplaner: reiner Proxy auf `tools/` (`/planner`), einmaliger Import aus der alten Tabelle `tasks`
-  src/memoryStore.ts  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`; hält beim Schreiben/Löschen den Suchindex aktuell
-  src/memory/backend.ts Schnittstelle `MemoryBackend` (`store`, `retrieve`, `delete`, `sync`, `available`) und `reciprocalRankFusion()`
-  src/memory/fts.ts   Volltextsuche mit SQLite FTS5 (BM25, Präfixsuche, deutsche Füllwörter ausgefiltert), immer verfügbar
-  src/memory/vector.ts Bedeutungssuche über Embeddings aus Ollama (`/api/embed`, Modell `settings.embedModel`); Vektoren als BLOB in `memory_vectors`, Kosinus-Ähnlichkeit im Speicher
-  src/memory/search.ts `searchMemories(query, all, limit, allow?)`: gleicht die Indizes ab, fragt die aktiven Backends und mischt sie per RRF
-  src/taskRuns.ts     Gerade laufende Aufgaben (`trackTask()`) für die Systemanzeige der Übersicht
-  src/traceStore.ts   Spuren der Agentenläufe in der Tabelle `traces` (die letzten 2 000); geschrieben von `beginRun()` in `agentStatus.ts`
-  src/routes/activity.ts Route `GET /activity` („Was geschah“ im Dashboard)
-  src/routes/agenda.ts Route `GET /agenda` (heutige Termine und offene Nextcloud-Aufgaben für die Agenda-Kachel, über `tools/` `/caldav/events` und `/caldav/tasks`; dazu Erledigen/Löschen einer Nextcloud-Aufgabe über `/caldav/tasks/complete` und `/caldav/tasks/delete`)
-  src/nextcloud.ts    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Prüfung der Zugangsdaten über `tools/` (`/caldav/verify`)
-  src/profileAssistant.ts Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
-  src/profileStore.ts Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
-  src/memoryAgent.ts  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
-  src/projectStore.ts Projekte: Index in SQLite (Tabellen `projects`, `project_tasks`, Spalte `conversations.project_id`), Beschreibung als YAML unter `data/projects/<ID>.yml`; Fortschritt wird beim Abruf aus den Aufgaben berechnet
-  src/plannerClient.ts Zugriff des Cores auf den Aufgabenplaner im Tools-Dienst (Liste lesen, Aufgabe anlegen)
-  src/routes/projects.ts Routen `/projects*` (Liste, Detail, Anlegen, Ändern, Löschen, Aufgaben verknüpfen)
-  src/mail.ts         Postfach (IMAP): Zugangsdaten AES-256-GCM verschlüsselt in `settings` (id `mail`, Verschlüsselung in `secretBox.ts`), Schlüssel aus `APEX_SECRET_KEY`; Lesen über `tools/` (`/mail/*`)
-  src/routes/mail.ts  Routen `/mail*`: Status, Verbinden (prüft vor dem Speichern), Trennen, Nachrichten lesen
-  src/ollama.ts       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
-  src/ollamaWatch.ts  hält das gewählte Modell geladen (Start + alle 60 s)
-  src/scheduler.ts    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal über Comm (Browser und Smartphone immer, Telegram nach Einstellung) und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt. Danach prüft er fällige Preis-Artikel (`runDuePrices()`)
-  src/telegramInbox.ts Telegram-Eingang (Long-Polling, nur konfigurierter Chat): Routenfragen werden vorgemerkt, der Bot fragt nach dem Standort; der Standort gilt nur für diese Anfrage und wird nie gespeichert oder protokolliert
-  src/tools.ts        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
-  src/agents/specialists.ts Reicht die Fachagenten Wetter, Astronomie & Weltraum (`astro`), Warnungen, Aktien, Nachrichten (`/agents/<id>`), Routen (`/agents/route`) sowie Termine, Aufgaben und Notizen (`/agents/calendar`, mit den Nextcloud-Zugangsdaten nur für diese Anfrage) an `tools/` durch. Chat-Werkzeuge `ask_<id>_agent` (`ask_weather_agent`, `ask_astro_agent`, …)
-  src/agents/supervisor.ts Supervisor-Anbindung: reicht Ziel, Einstellungen und – nur pro Anfrage, nie gespeichert – die Zugangsdaten für Nextcloud und Postfach an `tools/` (`/agents/supervisor`); Chat-Werkzeug `ask_supervisor`; Vorgaben des Morning Briefings (`BRIEFING_AGENTS`, `BRIEFING_STYLE`)
-  src/routes/supervisor.ts Routen `/agents/supervisor` und `/agents/briefing`
-  src/agents/ops.ts   OPS (Projektmanager): baut die Momentaufnahme der Projekte samt Planer-Aufgaben (`projectSnapshot()`), ruft `tools/` (`/agents/ops`), prüft und führt die vorgeschlagenen Änderungen aus (Aufgabe anlegen und dem Projekt zuordnen, Status ändern); Chat-Werkzeug `ask_ops_agent`
-  src/routes/ops.ts   Route `/agents/ops`
-  src/priceStore.ts   Preis-Beobachtung: Artikel (`price_items`) und Verlauf (`price_history`) in SQLite; `recordCheck()` schreibt einen Verlaufspunkt je Prüfung und erkennt Ereignisse (`drop`, `target`)
-  src/priceWatch.ts   Liest Preise über `tools/` (`GET /price`), prüft Artikel (`checkItem()`), nimmt Artikel auf (`startWatching()`), meldet Ereignisse über `deliver()` und prüft fällige Artikel (`runDuePrices()`)
-  src/agents/price.ts Preis-Agent-Anbindung: gibt die Artikel samt letzten Verlaufspunkten an `tools/` (`/agents/price`), prüft und führt die vorgeschlagenen Änderungen aus (beobachten, Ziel/Intervall/Pause ändern); Chat-Werkzeug `ask_price_agent`
-  src/newsStore.ts    Nachrichten-Feeds in SQLite (Tabelle `news_feeds`: Name, Adresse, aktiv); beim allerersten Start zwei Vorgaben (Tagesschau, heise), danach gehört die Liste dem Nutzer; `activeFeeds()` geht pro Anfrage an den Tools-Dienst
-  src/routes/news.ts  Routen `/news/feeds*` (Feeds verwalten, Adresse wird vor dem Speichern im Tools-Dienst geprüft), `/news` und `/news/article` (ohne Modell)
-  src/routes/prices.ts Routen `/prices*` (Liste, Suche, Detail mit Verlauf, direkt beobachten, ändern, jetzt prüfen, löschen) und `/agents/price`
-  src/briefing.ts     Morgen-Briefing als Aktion einer Aufgabe (ein gemeinsamer Chat, Meldung)
-  src/comm.ts         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`listNotifications()`, `markRead()`), Kanalstand (`channelStatus()`)
-  src/agents/comm.ts  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
-  src/routes/comm.ts  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
-  src/presence.ts     Anwesenheit des Dashboards im Speicher: welcher Browser offen ist und welches Gespräch dort geöffnet ist (Meldung höchstens 90 s alt); `webOpen()`, `webViewing(convId)`
-  src/routes/presence.ts Route `POST /presence` (Herzschlag des Dashboards, alle 20 s und bei Tab-/Gesprächswechsel)
-  src/chatNotify.ts   Meldung zu fertigen Chat-Antworten (`notifyChatReply()`, aufgerufen am Ende von `runJob()` in `routes/chat.ts`): Browser offen → Web-Meldung, außer das Gespräch ist dort geöffnet; kein Browser offen → Meldung an die App (Liste und Push), außer die App folgt der Antwort per Stream (Bearer-Token); nie bei Fehler oder Abbruch
-  src/push.ts         Push für die Android-App über Firebase Cloud Messaging (HTTP v1, ohne Firebase-SDK): Service-Account-Schlüssel AES-256-GCM verschlüsselt in `settings` (id `push`, Schlüssel `APEX_SECRET_KEY`, gemeinsame Verschlüsselung in `secretBox.ts`), JWT (RS256) → Zugriffstoken → `messages:send` je Gerät; Geräte-Tokens in `push_tokens`, an die Sitzung gebunden
-  src/routes/push.ts  Routen `/push*` (Stand, Schlüssel speichern/entfernen, Test, Geräte an-/abmelden)
-  src/routes/chat.ts  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
-  src/routes/ollama.ts Modellstatus und Modellliste für das Dashboard
-  src/routes/tts.ts   Sprachausgabe über Voicebox (Qwen3-TTS, OpenAI-kompatibel): `/tts/status`, `/tts/speak`, `/tts/stats`; Adresse, Stimme und Sprache aus `settings.voiceboxHost`, `voiceboxPort`, `voiceboxVoice`, `voiceboxLanguage`; schreibt den Text vor dem Sprechen für alle Clients um (`spoken()`: „21.5 °C“ → „21,5 Grad Celsius“); misst Erzeugungszeit, Audiolänge und Echtzeitfaktor (letzte 20 Läufe nur im Speicher)
-  src/openaiTts.ts    OpenAI-kompatible Sprachausgabe (z. B. Phonon): Adresse/Modell/Stimme aus `settings.openaiTtsUrl`, `openaiTtsModel`, `openaiTtsVoice`; API-Schlüssel verschlüsselt in `settings` (id `openaiTts`), an die Adresse gebunden; aktiver Anbieter in `settings.ttsProvider` (`voicebox` = Vorgabe, `openai`)
-  src/routes/stt.ts   Spracherkennung `POST /stt/transcribe` über Voicebox oder OpenAI-kompatibel (`settings.sttProvider`: `browser` = Vorgabe, `voicebox`, `openai`; `openaiSttUrl`, `openaiSttModel`, Schlüssel verschlüsselt in id `openaiStt`); Audio wird nicht gespeichert
-  src/routes/sky.ts   Routen `/astronomy`, `/astronomy/moon` (Mondabstände) und `/launches`, reichen an `tools/` durch
-  src/routes/         Express-Router je Resource (messages.ts, scheduledMessages.ts, memories.ts, weather.ts, geocode.ts, warnings.ts, aurora.ts, sky.ts)
-  src/index.ts        Express-App, mountet die Router, /healthz
-  Dockerfile           Multi-Stage-Build (better-sqlite3 wird in der Build-Stufe kompiliert)
+core/                 Rust (axum, tokio) + SQLite: der Apex-Core selbst; ein einzelnes Programm ohne Laufzeitumgebung
+  src/util.rs         Fehlertyp `Fail`, Antworten (`ok()`, `bad()`), JSON-Body, Text- und Zeithelfer
+  src/http.rs         ausgehende HTTP-Aufrufe, Zugriff auf den Tools-Dienst (`tools_get()`, `tools_post()`, `tools_post_long()`)
+  src/prompts.rs      feste Prompts der Agenten und Assistenten
+  src/assets/chat_tools.json Beschreibungen aller Chat-Werkzeuge für das Modell
+  src/db.rs           SQLite-Anbindung und Migrationen, Schema in `src/schema.sql` (conversations, messages, memories, settings, projects, notifications, price_items, price_history, traces, memory_fts, memory_vectors; tasks nur noch Altbestand)
+  src/routes/tasks.rs Aufgabenplaner: reiner Proxy auf `tools/` (`/planner`), einmaliger Import aus der alten Tabelle `tasks`
+  src/memory_store.rs  Erinnerungen als YAML-Dateien unter `data/memory/<ID>.yml`; hält beim Schreiben/Löschen den Suchindex aktuell
+  src/memory/backend.rs Treffer, Fingerabdruck und `reciprocal_rank_fusion()`
+  src/memory/fts.rs   Volltextsuche mit SQLite FTS5 (BM25, Präfixsuche, deutsche Füllwörter ausgefiltert), immer verfügbar
+  src/memory/vector.rs Bedeutungssuche über Embeddings aus Ollama (`/api/embed`, Modell `settings.embedModel`); Vektoren als BLOB in `memory_vectors`, Kosinus-Ähnlichkeit im Speicher
+  src/memory/search.rs `search_memories(query, all, limit, allow?)`: gleicht die Indizes ab, fragt die aktiven Backends und mischt sie per RRF
+  src/task_runs.rs     Gerade laufende Aufgaben (`track_task()`) für die Systemanzeige der Übersicht
+  src/trace_store.rs   Spuren der Agentenläufe in der Tabelle `traces` (die letzten 2 000); geschrieben von `begin_run()` in `agent_status.rs`
+  src/routes/activity.rs Route `GET /activity` („Was geschah“ im Dashboard)
+  src/routes/agenda.rs Route `GET /agenda` (heutige Termine und offene Nextcloud-Aufgaben für die Agenda-Kachel, über `tools/` `/caldav/events` und `/caldav/tasks`; dazu Erledigen/Löschen einer Nextcloud-Aufgabe über `/caldav/tasks/complete` und `/caldav/tasks/delete`)
+  src/nextcloud.rs    Nextcloud-Konfiguration (Zugangsdaten in `settings`, id `nextcloud`) und Prüfung der Zugangsdaten über `tools/` (`/caldav/verify`)
+  src/profile_assistant.rs Assistent für „Wissen über mich“: schlägt zu einer Nachricht eine neue Fassung vor, speichert nicht
+  src/profile_store.rs Wissen über mich als Markdown unter `data/profile.md` (lesen, schreiben, leer = entfernen)
+  src/memory_agent.rs  Gedächtnis-Agent: prüft jede fertige Chat-Antwort auf Wichtiges (`source: "auto"`), zwei Sperren gegen Gesundheits-/Finanz-/Zugangsdaten (Prompt + Code); abschaltbar über `settings.autoMemory`
+  src/project_store.rs Projekte: Index in SQLite (Tabellen `projects`, `project_tasks`, Spalte `conversations.project_id`), Beschreibung als YAML unter `data/projects/<ID>.yml`; Fortschritt wird beim Abruf aus den Aufgaben berechnet
+  src/planner_client.rs Zugriff des Cores auf den Aufgabenplaner im Tools-Dienst (Liste lesen, Aufgabe anlegen)
+  src/routes/projects.rs Routen `/projects*` (Liste, Detail, Anlegen, Ändern, Löschen, Aufgaben verknüpfen)
+  src/mail.rs         Postfach (IMAP): Zugangsdaten AES-256-GCM verschlüsselt in `settings` (id `mail`, Verschlüsselung in `secret_box.rs`), Schlüssel aus `APEX_SECRET_KEY`; Lesen über `tools/` (`/mail/*`)
+  src/routes/mail.rs  Routen `/mail*`: Status, Verbinden (prüft vor dem Speichern), Trennen, Nachrichten lesen
+  src/ollama.rs       Ollama-Client (Modelle, Fähigkeiten, Laden, Chat-Stream, Titel)
+  src/ollama_watch.rs  hält das gewählte Modell geladen (Start + alle 60 s)
+  src/scheduler.rs    Scheduler für den Aufgabenplaner: prüft jede Minute fällige Aufgaben, meldet sie einmal über Comm (Browser und Smartphone immer, Telegram nach Einstellung) und markiert sie (`notifiedAt`, `POST /planner/tasks/:id/notified`); Ablauf wird noch nicht ausgeführt. Danach prüft er fällige Preis-Artikel (`run_due_prices()`)
+  src/telegram_inbox.rs Telegram-Eingang (Long-Polling, nur konfigurierter Chat): Routenfragen werden vorgemerkt, der Bot fragt nach dem Standort; der Standort gilt nur für diese Anfrage und wird nie gespeichert oder protokolliert
+  src/tools.rs        Werkzeuge für den Chat (get_weather, geocode_address, check_warnings, research, write_code, create_planner_task)
+  src/agents/specialists.rs Reicht die Fachagenten Wetter, Astronomie & Weltraum (`astro`), Warnungen, Aktien, Nachrichten (`/agents/<id>`), Routen (`/agents/route`) sowie Termine, Aufgaben und Notizen (`/agents/calendar`, mit den Nextcloud-Zugangsdaten nur für diese Anfrage) an `tools/` durch. Chat-Werkzeuge `ask_<id>_agent` (`ask_weather_agent`, `ask_astro_agent`, …)
+  src/agents/supervisor.rs Supervisor-Anbindung: reicht Ziel, Einstellungen und – nur pro Anfrage, nie gespeichert – die Zugangsdaten für Nextcloud und Postfach an `tools/` (`/agents/supervisor`); Chat-Werkzeug `ask_supervisor`; Vorgaben des Morning Briefings (`BRIEFING_AGENTS`, `BRIEFING_STYLE`)
+  src/routes/supervisor.rs Routen `/agents/supervisor` und `/agents/briefing`
+  src/agents/ops.rs   OPS (Projektmanager): baut die Momentaufnahme der Projekte samt Planer-Aufgaben (`project_snapshot()`), ruft `tools/` (`/agents/ops`), prüft und führt die vorgeschlagenen Änderungen aus (Aufgabe anlegen und dem Projekt zuordnen, Status ändern); Chat-Werkzeug `ask_ops_agent`
+  src/routes/ops.rs   Route `/agents/ops`
+  src/price_store.rs   Preis-Beobachtung: Artikel (`price_items`) und Verlauf (`price_history`) in SQLite; `record_check()` schreibt einen Verlaufspunkt je Prüfung und erkennt Ereignisse (`drop`, `target`)
+  src/price_watch.rs   Liest Preise über `tools/` (`GET /price`), prüft Artikel (`check_item()`), nimmt Artikel auf (`start_watching()`), meldet Ereignisse über `deliver()` und prüft fällige Artikel (`run_due_prices()`)
+  src/agents/price.rs Preis-Agent-Anbindung: gibt die Artikel samt letzten Verlaufspunkten an `tools/` (`/agents/price`), prüft und führt die vorgeschlagenen Änderungen aus (beobachten, Ziel/Intervall/Pause ändern); Chat-Werkzeug `ask_price_agent`
+  src/news_store.rs    Nachrichten-Feeds in SQLite (Tabelle `news_feeds`: Name, Adresse, aktiv); beim allerersten Start zwei Vorgaben (Tagesschau, heise), danach gehört die Liste dem Nutzer; `active_feeds()` geht pro Anfrage an den Tools-Dienst
+  src/routes/news.rs  Routen `/news/feeds*` (Feeds verwalten, Adresse wird vor dem Speichern im Tools-Dienst geprüft), `/news` und `/news/article` (ohne Modell)
+  src/routes/prices.rs Routen `/prices*` (Liste, Suche, Detail mit Verlauf, direkt beobachten, ändern, jetzt prüfen, löschen) und `/agents/price`
+  src/briefing.rs     Morgen-Briefing als Aktion einer Aufgabe (ein gemeinsamer Chat, Meldung)
+  src/comm.rs         Kommunikation: Kanäle `telegram`, `web`, `app`, Zustellung mit Rückfall (`deliver()`), Meldungsliste in der Tabelle `notifications` (`list_notifications()`, `mark_read()`), Kanalstand (`channel_status()`)
+  src/agents/comm.rs  Comm-Agent-Anbindung: gibt Kanalstand und letzte Meldungen an `tools/` (`/agents/comm`) und stellt die vorgeschlagenen Meldungen über `deliver()` zu; Chat-Werkzeug `ask_comm_agent`
+  src/routes/comm.rs  Routen `/comm/channels`, `/comm/send`, `/notifications*` und `/agents/comm`
+  src/presence.rs     Anwesenheit des Dashboards im Speicher: welcher Browser offen ist und welches Gespräch dort geöffnet ist (Meldung höchstens 90 s alt); `web_open()`, `web_viewing(convId)`
+  src/routes/presence.rs Route `POST /presence` (Herzschlag des Dashboards, alle 20 s und bei Tab-/Gesprächswechsel)
+  src/chat_notify.rs   Meldung zu fertigen Chat-Antworten (`notify_chat_reply()`, aufgerufen am Ende von `run_job()` in `routes/chat.rs`): Browser offen → Web-Meldung, außer das Gespräch ist dort geöffnet; kein Browser offen → Meldung an die App (Liste und Push), außer die App folgt der Antwort per Stream (Bearer-Token); nie bei Fehler oder Abbruch
+  src/push.rs         Push für die Android-App über Firebase Cloud Messaging (HTTP v1, ohne Firebase-SDK): Service-Account-Schlüssel AES-256-GCM verschlüsselt in `settings` (id `push`, Schlüssel `APEX_SECRET_KEY`, gemeinsame Verschlüsselung in `secret_box.rs`), JWT (RS256) → Zugriffstoken → `messages:send` je Gerät; Geräte-Tokens in `push_tokens`, an die Sitzung gebunden
+  src/routes/push.rs  Routen `/push*` (Stand, Schlüssel speichern/entfernen, Test, Geräte an-/abmelden)
+  src/routes/chat.rs  Chat-Jobs: starten, Stream, Stopp – laufen im Core weiter
+  src/routes/ollama.rs Modellstatus und Modellliste für das Dashboard
+  src/routes/tts.rs   Sprachausgabe über Voicebox (Qwen3-TTS, OpenAI-kompatibel): `/tts/status`, `/tts/speak`, `/tts/stats`; Adresse, Stimme und Sprache aus `settings.voiceboxHost`, `voiceboxPort`, `voiceboxVoice`, `voiceboxLanguage`; schreibt den Text vor dem Sprechen für alle Clients um (`spoken()`: „21.5 °C“ → „21,5 Grad Celsius“); misst Erzeugungszeit, Audiolänge und Echtzeitfaktor (letzte 20 Läufe nur im Speicher)
+  src/openai_tts.rs    OpenAI-kompatible Sprachausgabe (z. B. Phonon): Adresse/Modell/Stimme aus `settings.openaiTtsUrl`, `openaiTtsModel`, `openaiTtsVoice`; API-Schlüssel verschlüsselt in `settings` (id `openaiTts`), an die Adresse gebunden; aktiver Anbieter in `settings.ttsProvider` (`voicebox` = Vorgabe, `openai`)
+  src/routes/stt.rs   Spracherkennung `POST /stt/transcribe` über Voicebox oder OpenAI-kompatibel (`settings.sttProvider`: `browser` = Vorgabe, `voicebox`, `openai`; `openaiSttUrl`, `openaiSttModel`, Schlüssel verschlüsselt in id `openaiStt`); Audio wird nicht gespeichert
+  src/routes/sky.rs   Routen `/aurora`, `/astronomy`, `/astronomy/moon` (Mondabstände) und `/launches`, reichen an `tools/` durch
+  src/routes/         ein Router je Resource (messages.rs, memories.rs, weather.rs mit Wetter/Warnungen/Geocoding, sky.rs …), eingehängt in `routes/mod.rs`
+  src/main.rs         Start, Router, Hintergrundläufe, /healthz. Läuft auf einem Thread; Anfragen werden auch nach einem Verbindungsabbruch zu Ende bearbeitet (außer `/tts/speak`)
+  Dockerfile          Multi-Stage-Build → statisches Programm auf Alpine
 tools/                Python + FastAPI: interner Dienst für Werkzeuge (Wetter/Warnungen über DWD, Geocoding über Nominatim, Bevölkerungsschutz-Warnungen über NINA/BBK)
   app/main.py         FastAPI-App, Endpunkte (/healthz, /weather, /geocode, /warnings)
   app/weather.py      Bright-Sky-Client, übersetzt DWD-Icon in einen deutschen Kurztext; `fetch_forecast()` liefert aktuell, Stunden und Tageswerte (`GET /weather/forecast?lat=&lon=&days=&tz=`, bis 7 Tage)
@@ -129,9 +133,10 @@ docker build -t apex-dashboard dashboard
 docker run -p 8080:80 -e APEX_API_URL=http://host:8080 apex-dashboard
 
 cd core
-npm ci
-npm run dev       # Dev-Server auf :8080 (tsx watch), Daten in ./data/apex.db
-npm run build     # Typecheck + Produktions-Build nach dist/
+cargo run                 # Dev-Server auf :8080, Daten in ./data/apex.db
+cargo test                # Tests
+cargo clippy && cargo fmt # Hinweise und Formatierung
+cargo build --release     # Programm nach target/release/apex-core
 docker build -t apex-core core
 
 cd tools
@@ -142,12 +147,12 @@ docker build -t apex-tools tools
 docker compose up -d --build   # ganzer Stack, lokal gebaut
 ```
 
-Vor jedem Commit muss `npm run build` (in `dashboard/` **und** in `core/`, je nachdem was geändert wurde) ohne
-Fehler durchlaufen; bei Änderungen in `tools/` mindestens `python -m py_compile app/*.py`.
+Vor jedem Commit muss je nach Änderung ohne Fehler durchlaufen: in `dashboard/` `npm run build`, in `core/` `cargo test` und
+`cargo clippy` (dazu `cargo fmt`), in `tools/` mindestens `python -m py_compile app/*.py`.
 
 ## API-Vertrag (Core → Dashboard)
 
-Bereits implementiert (SQLite, siehe `core/src/db.ts`):
+Bereits implementiert (SQLite, siehe `core/src/db.rs`):
 
 | Methode | Pfad                            | Antwort                              |
 |---------|----------------------------------|---------------------------------------|
@@ -279,8 +284,8 @@ Alle Routen des Dashboards sind implementiert; ohne erreichbaren Core zeigt es D
 
 Aufgaben-Ablauf (`flow`): `{nodes: [{id, type, x, y, config}], edges: [{s, t, h}]}`, `h` = `default` oder `true`/`false` (Ja/Nein bei Bedingungen). Der Core prüft Ids, Verbindungen und Größe (max. 50 Bausteine, 100 Verbindungen) und lehnt Ungültiges mit 400 ab. Ausgeführt wird bisher nur das Briefing (siehe „Morgen-Briefing“).
 
-Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/types.ts` (Core-Seite) – bei
-Änderungen am Vertrag beide gemeinsam anpassen.
+Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite); im Core stehen die Felder bei der jeweiligen Route bzw. am Speicher
+(`price_store.rs`, `comm.rs` …). Änderungen am Vertrag immer an beiden Seiten.
 
 ## Anmeldung
 
@@ -292,11 +297,11 @@ Typen stehen in `dashboard/src/lib/types.ts` (Dashboard-Seite) bzw. `core/src/ty
 
 ## Datenbank
 
-Der Core speichert in **einer SQLite-Datei** (`better-sqlite3`, Pfad über `APEX_DB_PATH`, Standard
+Der Core speichert in **einer SQLite-Datei** (`rusqlite`, SQLite ist eingebaut; Pfad über `APEX_DB_PATH`, Standard
 `./data/apex.db`). Für ein selbst gehostetes Agentic OS passt das gut: eine Datei statt eigenem DB-Server, die sich
 sichern und inspizieren lässt; strukturierte SQL-Abfragen statt proprietärer Agenten-Formate; genug Durchsatz für
 einen Haushalt/Homelab (WAL-Modus erlaubt parallele Leser); die Gedächtnissuche (FTS5-Index und Embeddings) liegt
-schon in derselben Datei, `sqlite-vec` ließe sich später hinter dieselbe Schnittstelle (`memory/backend.ts`) setzen. Schema und Begründung stehen in `core/src/db.ts`.
+schon in derselben Datei, `sqlite-vec` ließe sich später neben `memory/vector.rs` setzen. Schema und Begründung stehen in `core/src/db.rs`.
 
 Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nicht nachträglich zu prüfen:
 - `apex-core` mountet in `docker-compose.yml` das benannte Volume `apex-data:/data` (Dockerfile legt zusätzlich
@@ -309,17 +314,17 @@ Persistenz über Container-Neustarts/-Updates hinweg ist bewusst eingebaut, nich
   geleertes Profil überleben. `dashboard/src/lib/settings.ts` lädt sie beim Start per `GET /settings` nach
   (`hydrate()`) und schreibt Änderungen per `PATCH /settings` zurück; ohne erreichbaren Core bleibt es bei den
   Vorgabewerten, nur für die laufende Sitzung im Speicher (kein Fehler, kein Blockieren der Oberfläche).
-- Aufgaben liegen nicht in SQLite, sondern als eine YAML-Datei je Aufgabe unter `data/tasks/<ID>.yml`. Geschrieben und geprüft wird im Python-Dienst `tools/app/planner.py` (Ordner `APEX_TASKS_DIR`, im Container `/data/tasks`, in `docker-compose.yml` auf `./data/tasks` gemountet). Der Core leitet nur weiter. Beim Start übergibt der Core Altbestände aus der früheren Tabelle `tasks` einmalig an `POST /planner/tasks/import` und entfernt sie danach dort (`routes/tasks.ts`).
-  Fällige Aufgaben meldet `core/src/scheduler.ts` (Start nach 20 s, danach jede Minute) einmal über Comm: immer an Browser und Smartphone, zusätzlich über Telegram, wenn `settings.taskNotify` (`telegram` = Vorgabe, `web`, `both`) nicht `web` ist und der Bot verbunden ist. Die Aufgabenansicht markiert überfällige Aufgaben weiterhin.
+- Aufgaben liegen nicht in SQLite, sondern als eine YAML-Datei je Aufgabe unter `data/tasks/<ID>.yml`. Geschrieben und geprüft wird im Python-Dienst `tools/app/planner.py` (Ordner `APEX_TASKS_DIR`, im Container `/data/tasks`, in `docker-compose.yml` auf `./data/tasks` gemountet). Der Core leitet nur weiter. Beim Start übergibt der Core Altbestände aus der früheren Tabelle `tasks` einmalig an `POST /planner/tasks/import` und entfernt sie danach dort (`routes/tasks.rs`).
+  Fällige Aufgaben meldet `core/src/scheduler.rs` (Start nach 20 s, danach jede Minute) einmal über Comm: immer an Browser und Smartphone, zusätzlich über Telegram, wenn `settings.taskNotify` (`telegram` = Vorgabe, `web`, `both`) nicht `web` ist und der Bot verbunden ist. Die Aufgabenansicht markiert überfällige Aufgaben weiterhin.
   Aufgaben tragen eine Herkunft: `manual` (Dashboard) oder `agent` (vom Chat-Modell über das Werkzeug `create_planner_task` angelegt; der Core setzt die Herkunft fest).
 - Die Gedächtnissuche braucht nur die optionalen Einstellungen `settings.embedModel` und `settings.embedUrl` (Einstellungen → Modelle, mit „Verbindung testen“).
 - Telegram-Zugangsdaten (Bot-Token, Chat-ID) liegen in einer eigenen Zeile `telegram` derselben Tabelle `settings`
-  (`core/src/telegram.ts`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.
+  (`core/src/telegram.rs`). `GET /settings` liest nur die Zeile `app`, der Token geht also nie an den Browser.
 - Ob der Core erreichbar ist, prüft das Dashboard über `api.healthz()` (`GET /healthz` alle 10 s, in `App.tsx`).
   Ist er nicht erreichbar, erscheint oben rechts der Hinweis „Core offline“ (`.core-offline`). Nicht `isDemo()`
   dafür verwenden: Die noch nicht implementierten Routen (`/activity`, …) liefern immer 404.
 
-Chat-Nachrichten (Nutzer, Apex, Fehler) legt der Core selbst ab (`core/src/routes/chat.ts`); das Dashboard schreibt
+Chat-Nachrichten (Nutzer, Apex, Fehler) legt der Core selbst ab (`core/src/routes/chat.rs`); das Dashboard schreibt
 sie nicht mehr. Die Antwort läuft als Job im Core, auch wenn niemand zusieht. Laufende Jobs liegen nur im Speicher:
 ein Neustart des Cores bricht eine laufende Antwort ab, ihr Text geht dann verloren. Der Titel einer Unterhaltung wird
 im Core erzeugt, sobald die erste Frage da ist und noch kein Titel gesetzt ist (Ollama, sonst die gekürzte Frage);
@@ -331,21 +336,21 @@ laufende Antwort nicht mehr ab – sie läuft im Core weiter. Abgebrochen wird n
 (`POST /chat/:id/stop`).
 
 Erinnerungen („Wissen“-Ansicht) werden vollständig im Core verwaltet (anlegen, auflisten, ändern, löschen) und liegen als
-eine YAML-Datei je Eintrag unter `data/memory/<ID>.yml` (`core/src/memoryStore.ts`, Bind-Mount `./data/memory`). Altbestände
-aus der früheren Tabelle `memories` werden beim Start einmalig übernommen (`routes/memories.ts`). Ohne Core nur für die
+eine YAML-Datei je Eintrag unter `data/memory/<ID>.yml` (`core/src/memory_store.rs`, Bind-Mount `./data/memory`). Altbestände
+aus der früheren Tabelle `memories` werden beim Start einmalig übernommen (`routes/memories.rs`). Ohne Core nur für die
 laufende Sitzung im Speicher.
 
-Postfach-Zugangsdaten (Server, Port, Benutzer, Passwort) liegen in der Zeile `mail` der Tabelle `settings`, AES-256-GCM verschlüsselt (`core/src/mail.ts`). Der Schlüssel kommt aus `APEX_SECRET_KEY` (in `.env`, von `docker-compose.yml` an den Core weitergereicht), nie aus der Datenbank. Ohne Schlüssel wird nichts gespeichert. Geht der Schlüssel verloren, sind die gespeicherten Zugangsdaten unbrauchbar und müssen neu eingegeben werden. Der Python-Dienst speichert nichts; er bekommt die Zugangsdaten pro Anfrage.
+Postfach-Zugangsdaten (Server, Port, Benutzer, Passwort) liegen in der Zeile `mail` der Tabelle `settings`, AES-256-GCM verschlüsselt (`core/src/mail.rs`). Der Schlüssel kommt aus `APEX_SECRET_KEY` (in `.env`, von `docker-compose.yml` an den Core weitergereicht), nie aus der Datenbank. Ohne Schlüssel wird nichts gespeichert. Geht der Schlüssel verloren, sind die gespeicherten Zugangsdaten unbrauchbar und müssen neu eingegeben werden. Der Python-Dienst speichert nichts; er bekommt die Zugangsdaten pro Anfrage.
 
-Push-Schlüssel (Firebase-Service-Account-JSON) liegt wie die Postfach-Zugangsdaten verschlüsselt in der Zeile `push` der Tabelle `settings` (`core/src/push.ts`), eingegeben unter „Einstellungen → Push (Android-App)“; ohne `APEX_SECRET_KEY` wird nichts gespeichert. Der Core braucht Internetzugang zu `oauth2.googleapis.com` und `fcm.googleapis.com`. Die App braucht dafür nur die `google-services.json` im Ordner `app/` (siehe Repo `apex-ai`). Geräte-Tokens (`push_tokens`) meldet die App selbst an; Tokens beendeter Sitzungen werden vor dem nächsten Versand entfernt.
+Push-Schlüssel (Firebase-Service-Account-JSON) liegt wie die Postfach-Zugangsdaten verschlüsselt in der Zeile `push` der Tabelle `settings` (`core/src/push.rs`), eingegeben unter „Einstellungen → Push (Android-App)“; ohne `APEX_SECRET_KEY` wird nichts gespeichert. Der Core braucht Internetzugang zu `oauth2.googleapis.com` und `fcm.googleapis.com`. Die App braucht dafür nur die `google-services.json` im Ordner `app/` (siehe Repo `apex-ai`). Geräte-Tokens (`push_tokens`) meldet die App selbst an; Tokens beendeter Sitzungen werden vor dem nächsten Versand entfernt.
 
-Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.ts`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Agent für Termine, Aufgaben und Notizen (`calendar`, Chat-Werkzeug `ask_calendar_agent`) läuft komplett im Python-Dienst (`tools/app/calendar_agent.py`): Termine und Aufgaben über CalDAV (`caldav_client.py`), Notizen über die REST-API der Nextcloud-App „Notizen“ (`notes_client.py`, braucht keine zusätzlichen Zugangsdaten). Der Core gibt die Zugangsdaten, die Freigaben und die Zeitzone nur mit der jeweiligen Anfrage mit, nichts wird dort gespeichert. **Freigaben:** Apex darf nur Kalender (VEVENT) und Aufgabenlisten (VTODO) verwenden, die der Nutzer in den Nextcloud-Einstellungen ausdrücklich zum Lesen und/oder Schreiben freigegeben hat (`access` in der Zeile `nextcloud`, je Kalender-Kennung = DAV-Pfad; ohne Eintrag ist nichts erlaubt). Erzwungen wird das in `tools/app/caldav_client.py` (`_calendars()`), neue Einträge landen im ersten Kalender mit Schreibfreigabe. Ohne Freigabe meldet der Dienst einen Fehler mit Hinweis. Notizen kann der Agent suchen, lesen, neu anlegen und am Ende ergänzen; Löschen und Überschreiben gibt es nicht. Die internen Routen `POST /caldav/*` bleiben bestehen (`/caldav/verify` prüft die Zugangsdaten). Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.ts`). Wiederkehrende Termine erscheinen mit jedem Vorkommen im abgefragten Zeitraum.
+Nextcloud-Zugangsdaten (Adresse, Benutzer, App-Passwort) liegen in einer eigenen Zeile `nextcloud` der Tabelle `settings` (`core/src/nextcloud.rs`), wie bei Telegram. `GET /settings` liefert sie nicht aus. Der Agent für Termine, Aufgaben und Notizen (`calendar`, Chat-Werkzeug `ask_calendar_agent`) läuft komplett im Python-Dienst (`tools/app/calendar_agent.py`): Termine und Aufgaben über CalDAV (`caldav_client.py`), Notizen über die REST-API der Nextcloud-App „Notizen“ (`notes_client.py`, braucht keine zusätzlichen Zugangsdaten). Der Core gibt die Zugangsdaten, die Freigaben und die Zeitzone nur mit der jeweiligen Anfrage mit, nichts wird dort gespeichert. **Freigaben:** Apex darf nur Kalender (VEVENT) und Aufgabenlisten (VTODO) verwenden, die der Nutzer in den Nextcloud-Einstellungen ausdrücklich zum Lesen und/oder Schreiben freigegeben hat (`access` in der Zeile `nextcloud`, je Kalender-Kennung = DAV-Pfad; ohne Eintrag ist nichts erlaubt). Erzwungen wird das in `tools/app/caldav_client.py` (`_calendars()`), neue Einträge landen im ersten Kalender mit Schreibfreigabe. Ohne Freigabe meldet der Dienst einen Fehler mit Hinweis. Notizen kann der Agent suchen, lesen, neu anlegen und am Ende ergänzen; Löschen und Überschreiben gibt es nicht. Die internen Routen `POST /caldav/*` bleiben bestehen (`/caldav/verify` prüft die Zugangsdaten). Zeitangaben ohne Zeitzone gelten in der Einstellung `settings.timezone` (IANA-Name, Vorgabe `Europe/Berlin`, Prüfung und Fallback in `core/src/timezone.rs`). Wiederkehrende Termine erscheinen mit jedem Vorkommen im abgefragten Zeitraum.
 
-**Gedächtnissuche** (`core/src/memory/`): Die YAML-Dateien sind die einzige Quelle, die Indizes in SQLite (`memory_fts`, `memory_vectors`) sind nur Ableitungen und werden beim ersten Aufruf nach dem Start neu aufgebaut und bei jeder Änderung abgeglichen (auch bei von Hand geänderten Dateien, Vergleich per Fingerabdruck). `searchMemories()` nutzt immer FTS5 (BM25, Titel zählt mehr als Inhalt; jedes Wort als Präfix, Füllwörter werden ignoriert). Ist `settings.embedModel` (ein Embedding-Modell in Ollama) gesetzt, kommt die Bedeutungssuche dazu und beide Ranglisten werden per Reciprocal Rank Fusion gemischt. Fehlende Vektoren werden im Hintergrund nachgezogen, die Suche wartet nicht darauf; ist Ollama nicht erreichbar, bleibt es bei FTS5. Der Chat stellt die zur letzten Nutzernachricht passenden Erinnerungen (bis 8) im Systemprompt nach vorn, danach folgen die neuesten. Neues Backend: `MemoryBackend` implementieren und in `memory/search.ts` eintragen. Die Embeddings dürfen auf einem anderen Ollama laufen als der Chat (`settings.embedUrl`, leer = das Chat-Ollama); das schont bei knappem VRAM das Chat-Modell, das sonst vom Embedding-Modell verdrängt werden kann.
+**Gedächtnissuche** (`core/src/memory/`): Die YAML-Dateien sind die einzige Quelle, die Indizes in SQLite (`memory_fts`, `memory_vectors`) sind nur Ableitungen und werden beim ersten Aufruf nach dem Start neu aufgebaut und bei jeder Änderung abgeglichen (auch bei von Hand geänderten Dateien, Vergleich per Fingerabdruck). `search_memories()` nutzt immer FTS5 (BM25, Titel zählt mehr als Inhalt; jedes Wort als Präfix, Füllwörter werden ignoriert). Ist `settings.embedModel` (ein Embedding-Modell in Ollama) gesetzt, kommt die Bedeutungssuche dazu und beide Ranglisten werden per Reciprocal Rank Fusion gemischt. Fehlende Vektoren werden im Hintergrund nachgezogen, die Suche wartet nicht darauf; ist Ollama nicht erreichbar, bleibt es bei FTS5. Der Chat stellt die zur letzten Nutzernachricht passenden Erinnerungen (bis 8) im Systemprompt nach vorn, danach folgen die neuesten. Neues Backend: eigene Datei mit `store()`, `delete()`, `retrieve()` und `sync()`, in `memory/search.rs` eintragen. Die Embeddings dürfen auf einem anderen Ollama laufen als der Chat (`settings.embedUrl`, leer = das Chat-Ollama); das schont bei knappem VRAM das Chat-Modell, das sonst vom Embedding-Modell verdrängt werden kann.
 
-**Spuren** (`core/src/traceStore.ts`): `beginRun()` in `agentStatus.ts` schreibt beim Ende jedes Agentenlaufs eine Zeile in `traces` (Agent, Aufgabe, Modell, Beginn, Dauer, ok/Fehler); es bleiben die letzten 2 000. `GET /activity` liefert sie als „Was geschah“. Ein Fehler beim Schreiben der Spur stört den Lauf nie. Aufgaben-Texte stehen dort im Klartext (auf 300 Zeichen gekürzt), keine Zugangsdaten.
+**Spuren** (`core/src/trace_store.rs`): `begin_run()` in `agent_status.rs` schreibt beim Ende jedes Agentenlaufs eine Zeile in `traces` (Agent, Aufgabe, Modell, Beginn, Dauer, ok/Fehler); es bleiben die letzten 2 000. `GET /activity` liefert sie als „Was geschah“. Ein Fehler beim Schreiben der Spur stört den Lauf nie. Aufgaben-Texte stehen dort im Klartext (auf 300 Zeichen gekürzt), keine Zugangsdaten.
 
-„Wissen über mich“ ist eine Markdown-Datei `data/profile.md` (`core/src/profileStore.ts`, Route `routes/profile.ts`), die in den Einstellungen unter „Wissen“ bearbeitet wird. Ist „Wissen über mich im Chat verwenden“ an (`settings.useProfile`, Vorgabe an), hängt `routes/chat.ts` den Inhalt, auf 6 000 Zeichen gekürzt, an den Systemprompt.
+„Wissen über mich“ ist eine Markdown-Datei `data/profile.md` (`core/src/profile_store.rs`, Route `routes/profile.rs`), die in den Einstellungen unter „Wissen“ bearbeitet wird. Ist „Wissen über mich im Chat verwenden“ an (`settings.useProfile`, Vorgabe an), hängt `routes/chat.rs` den Inhalt, auf 6 000 Zeichen gekürzt, an den Systemprompt.
 
 ## Tools (Python)
 
@@ -355,22 +360,19 @@ Agenten später per Function-Calling aufrufen sollen. Aktuell Wetter (`GET /weat
 (`GET /geocode?q=`, über [Nominatim](https://nominatim.org)/OpenStreetMap, ebenfalls kein API-Key, aber Pflicht-
 `User-Agent`) und Warnungen (`GET /warnings?lat=&lon=`, `app/alerts.py` + `app/bund_warnings.py`, siehe unten).
 Läuft nur intern im Docker-Netzwerk (`APEX_TOOLS_URL`, Standard `http://apex-tools:8081`); kein öffentlicher Port,
-kein CORS nötig, weil nur der Node-Core die Endpunkte anspricht (`core/src/routes/weather.ts`, `geocode.ts`,
-`warnings.ts`), nicht der Browser direkt.
+kein CORS nötig, weil nur der Core die Endpunkte anspricht (`core/src/routes/weather.rs`, `sky.rs`), nicht der Browser direkt.
 
-Bewusste Entscheidung, hier Python statt Node zu nutzen: Der Rest des Stacks ist komplett TypeScript, aber geplante
-Agenten (siehe Projekt-Beschreibung oben, v. a. ein Gedächtnis-Agent mit echter Vektorsuche/Embeddings) brauchen
-eher früher als später das Python-ML-Ökosystem (sentence-transformers, LangChain/LlamaIndex & Co.). Statt das dann
-nachträglich umzubauen, bekommt `tools/` von Anfang an seinen eigenen Python-Container; neue Werkzeuge, die nur
-eine externe REST-API anzapfen (wie das Wetter), könnten auch in Node leben – aber alles, was perspektivisch
-ML-Bibliotheken braucht, gehört hier rein, nicht in den Node-Core.
+Bewusste Entscheidung, hier Python zu nutzen: Agenten und Werkzeuge brauchen das Python-ML-Ökosystem
+(sentence-transformers, LangChain/LlamaIndex & Co.) und sollen sich ohne Neuübersetzen ändern lassen. Der Core in Rust
+hält dagegen Daten, Anmeldung, Zustellung und Chat-Stream zusammen. Was perspektivisch ML-Bibliotheken braucht, gehört
+hierher, nicht in den Core.
 
-Websuche: `POST /research` (`app/websearch.py`) gibt `answer` und `sources` zurück, über das, was gerade erreichbar ist: zuerst Firecrawl (`app/firecrawl.py`, `settings.firecrawlUrl`, Schlüssel verschlüsselt in id `firecrawl`; die Treffer fasst das Ollama-Modell des Recherche-Agenten zusammen), sonst oder bei Fehler Vane (`app/vane.py`). Im Chat geht die Antwort einer Firecrawl-Recherche, wenn sie der einzige Werkzeugaufruf der Runde ist, unverändert ohne weiteren Modellaufruf hinaus; die Quellen hängt `routes/chat.ts` als Liste darunter. Die Preissuche läuft genauso. Der Core baut die Angaben in `core/src/search.ts` und reicht sie über das Werkzeug `research` durch.
+Websuche: `POST /research` (`app/websearch.py`) gibt `answer` und `sources` zurück, über das, was gerade erreichbar ist: zuerst Firecrawl (`app/firecrawl.py`, `settings.firecrawlUrl`, Schlüssel verschlüsselt in id `firecrawl`; die Treffer fasst das Ollama-Modell des Recherche-Agenten zusammen), sonst oder bei Fehler Vane (`app/vane.py`). Im Chat geht die Antwort einer Firecrawl-Recherche, wenn sie der einzige Werkzeugaufruf der Runde ist, unverändert ohne weiteren Modellaufruf hinaus; die Quellen hängt `routes/chat.rs` als Liste darunter. Die Preissuche läuft genauso. Der Core baut die Angaben in `core/src/search.rs` und reicht sie über das Werkzeug `research` durch.
 
 Feste Agenten-Pfade (`/agents/route`, `/agents/calendar`, `/agents/supervisor`, `/agents/ops`, `/agents/price`, `/agents/comm`) müssen in `tools/app/main.py` **vor** `/agents/{agent_id}` stehen, sonst fängt die allgemeine Route sie ab.
 
 Neue Tools: eigene Datei unter `tools/app/`, Route in `tools/app/main.py`, und eine passende Route im Core unter
-`core/src/routes/`, die nur durchreicht (Muster wie `weather.ts`) – der Browser spricht `tools/` nie direkt an.
+`core/src/routes/`, die nur durchreicht (Muster wie `weather.rs`) – der Browser spricht `tools/` nie direkt an.
 
 ## Warnungen
 
@@ -394,7 +396,7 @@ das Werkzeug `check_warnings` (siehe unten), in der CLI `./apex warnings <ort>`.
 
 ## Supervisor
 
-Der Orchestrator im Chat ruft Fachagenten nur auf ausdrückliche Frage auf, höchstens 4 Runden lang, und läuft nur, wenn der Nutzer etwas schreibt. Für Aufträge über mehrere Quellen gibt es den **Supervisor** (`tools/app/supervisor.py`, Core: `agents/supervisor.ts`):
+Der Orchestrator im Chat ruft Fachagenten nur auf ausdrückliche Frage auf, höchstens 4 Runden lang, und läuft nur, wenn der Nutzer etwas schreibt. Für Aufträge über mehrere Quellen gibt es den **Supervisor** (`tools/app/supervisor.py`, Core: `agents/supervisor.rs`):
 
 - **Planen** (`POST /agents/supervisor` ohne `agents`): Das Modell bekommt das Ziel und das Werkzeug `start_agent`, entscheidet selbst, welche Arbeiter es braucht, startet unabhängige gleichzeitig und sieht danach die Ergebnisse. Höchstens 3 Planungsrunden und 8 Arbeiterläufe, danach muss es antworten.
 - **Festgelegt** (`agents` gesetzt, z. B. Morning Briefing über `POST /agents/briefing`): Die Arbeiter laufen ohne Planung gleichzeitig mit ihrem Standardauftrag, das Modell fasst nur zusammen. Verlässlicher für kleine lokale Modelle. `stocks` braucht Symbole und wird hier übersprungen.
@@ -405,40 +407,40 @@ Der Orchestrator im Chat ruft Fachagenten nur auf ausdrückliche Frage auf, höc
 - Zugangsdaten und „Wissen über mich“ (nur wenn `settings.useProfile` an ist) gehen pro Anfrage vom Core an den Tools-Dienst und werden dort nicht gespeichert; das Modell sieht die Zugangsdaten nie.
 - Modell: `settings.agentModels.supervisor`, sonst das Chat-Modell. Im Chat nutzt der Orchestrator ihn über das Werkzeug `ask_supervisor`.
 
-**Morgen-Briefing** (`core/src/briefing.ts`): Kein eigener Zeitplan, sondern eine Planer-Aufgabe mit `action: "briefing"` (meist mit `repeat`). Zum Termin schreibt der Core Text und Wetterkarte in den gemeinsamen Chat „Morgen-Briefing“ (feste Id `briefing`; frühere Einzel-Chats werden beim Start dorthin verschoben) und meldet ihn (ohne Sende-Bausteine an Web und App). Verpasste Läufe holt er bis 2 Stunden später nach. Begrüßung und Verabschiedung setzt der Core zur Tageszeit um den Text (`frameBriefing()`, Wortlisten aus `salutations.ts`, mit Anzeigenamen), nicht das Modell.
+**Morgen-Briefing** (`core/src/briefing.rs`): Kein eigener Zeitplan, sondern eine Planer-Aufgabe mit `action: "briefing"` (meist mit `repeat`). Zum Termin schreibt der Core Text und Wetterkarte in den gemeinsamen Chat „Morgen-Briefing“ (feste Id `briefing`; frühere Einzel-Chats werden beim Start dorthin verschoben) und meldet ihn (ohne Sende-Bausteine an Web und App). Verpasste Läufe holt er bis 2 Stunden später nach. Begrüßung und Verabschiedung setzt der Core zur Tageszeit um den Text (`frame_briefing()`, Wortlisten aus `salutations.rs`, mit Anzeigenamen), nicht das Modell.
 
-Inhalt aus dem Ablauf (`core/src/briefingFlow.ts`): Alle `action.agent`-Bausteine mit Weg zu `action.briefing` sind die Quellen (Reihenfolge oben → unten, `question` leer = Standardauftrag; an `tools/` als `jobs: [{agent, task}]`). `action.briefing.text` ist ein Zusatzwunsch, nachgeschaltete `action.app`, `action.web` und `action.telegram` bestimmen genau die Kanäle (`deliver()` mit `exact`), ohne Sende-Baustein gelten Web und App. Ohne `action.briefing` gilt das Standard-Briefing. Andere Abläufe werden noch nicht ausgeführt.
+Inhalt aus dem Ablauf (`core/src/briefing_flow.rs`): Alle `action.agent`-Bausteine mit Weg zu `action.briefing` sind die Quellen (Reihenfolge oben → unten, `question` leer = Standardauftrag; an `tools/` als `jobs: [{agent, task}]`). `action.briefing.text` ist ein Zusatzwunsch, nachgeschaltete `action.app`, `action.web` und `action.telegram` bestimmen genau die Kanäle (`deliver()` mit `exact`), ohne Sende-Baustein gelten Web und App. Ohne `action.briefing` gilt das Standard-Briefing. Andere Abläufe werden noch nicht ausgeführt.
 
-**Wiederholung** (`tools/app/planner.py`): `repeat` = `{freq: daily|weekly|monthly|yearly, interval: 1–99, days?: 1=Mo…7=So (nur weekly)}`, `null` = einmalig; braucht einen Termin. Nach der Meldung setzt `core/src/scheduler.ts` die Aufgabe per `POST /planner/tasks/:id/advance` `{timezone}` auf den nächsten Termin (gleiche Ortszeit; Monatstag 31 wird in kurzen Monaten gekürzt). `done` beendet die Reihe. Wochentage verschiebt das Dashboard beim Speichern auf den ersten passenden Tag.
+**Wiederholung** (`tools/app/planner.py`): `repeat` = `{freq: daily|weekly|monthly|yearly, interval: 1–99, days?: 1=Mo…7=So (nur weekly)}`, `null` = einmalig; braucht einen Termin. Nach der Meldung setzt `core/src/scheduler.rs` die Aufgabe per `POST /planner/tasks/:id/advance` `{timezone}` auf den nächsten Termin (gleiche Ortszeit; Monatstag 31 wird in kurzen Monaten gekürzt). `done` beendet die Reihe. Wochentage verschiebt das Dashboard beim Speichern auf den ersten passenden Tag.
 
 ## OPS und Comm
 
 Beide Agenten laufen in Python (`tools/`), der Core liefert Daten und führt aus. Sie schreiben nie selbst, sondern schlagen vor (`actions`); der Core prüft und führt aus. Das gilt auch für Aufrufe aus dem Chat (`ask_ops_agent`, `ask_comm_agent`). Beide legen nur auf ausdrücklichen Wunsch etwas an oder verschicken etwas. Modell: `settings.agentModels.ops` und `.comm`, sonst das Chat-Modell.
 
-**OPS (Projektmanager)** (`tools/app/ops_agent.py`, Core: `agents/ops.ts`): Die Projekte liegen im Core, die Aufgaben im Planer. Der Core gibt pro Anfrage eine Momentaufnahme mit (bis 50 Projekte mit Beschreibung und Aufgaben). Der Agent beantwortet Fragen zu Stand, Fortschritt, überfälligen und stockenden Projekten (aktiv, offene Aufgaben, 14 Tage ohne Änderung an Projekt oder Aufgaben) und kann zwei Änderungen vorschlagen: eine Aufgabe in einem Projekt anlegen (Herkunft `agent`, wird dem Projekt zugeordnet, nicht in abgeschlossenen Projekten) und den Status wechseln. Höchstens 5 Änderungen je Auftrag. **Löschen kann er nichts.** Der Supervisor nutzt dieselbe Momentaufnahme als Arbeiter `projects`.
+**OPS (Projektmanager)** (`tools/app/ops_agent.py`, Core: `agents/ops.rs`): Die Projekte liegen im Core, die Aufgaben im Planer. Der Core gibt pro Anfrage eine Momentaufnahme mit (bis 50 Projekte mit Beschreibung und Aufgaben). Der Agent beantwortet Fragen zu Stand, Fortschritt, überfälligen und stockenden Projekten (aktiv, offene Aufgaben, 14 Tage ohne Änderung an Projekt oder Aufgaben) und kann zwei Änderungen vorschlagen: eine Aufgabe in einem Projekt anlegen (Herkunft `agent`, wird dem Projekt zugeordnet, nicht in abgeschlossenen Projekten) und den Status wechseln. Höchstens 5 Änderungen je Auftrag. **Löschen kann er nichts.** Der Supervisor nutzt dieselbe Momentaufnahme als Arbeiter `projects`.
 
-**Comm (Kommunikation)** (`tools/app/comm_agent.py`, Core: `comm.ts`, `agents/comm.ts`): Drei Kanäle.
-- `telegram`: Nachricht des Bots (`telegram.ts`). Hohe Priorität bekommt „‼️“ vorangestellt.
+**Comm (Kommunikation)** (`tools/app/comm_agent.py`, Core: `comm.rs`, `agents/comm.rs`): Drei Kanäle.
+- `telegram`: Nachricht des Bots (`telegram.rs`). Hohe Priorität bekommt „‼️“ vorangestellt.
 - `web`: Meldungsliste in der Web-Oberfläche (Glocke in der Navigation).
-- `app`: dieselbe Liste, von der Android-App mit `GET /notifications?channel=app` abgerufen (Bearer-Token wie beim Chat). Ist Push eingerichtet (`push.ts`), geht die Meldung zusätzlich als Push (FCM) aufs Gerät, **nicht bei niedriger Priorität**; `deliver()` wartet auf den Push und gibt das Ergebnis (`push`) zurück; die Liste bleibt maßgeblich. Der Comm-Agent baut seine Bestätigung aus diesem Ergebnis, nicht aus der Modellantwort; ruft das Modell bei „schick/sende“ `send_message` nicht erfolgreich auf, gibt es einen zweiten Versuch, sonst „nichts gesendet“. „Handy/Smartphone“ heißt immer Kanal `app` und nie Priorität `low`. Werkzeugaufrufe stehen im Core-Log (`[comm]`). Ohne Push sieht die App eine Meldung erst beim nächsten Abruf. Als verbunden gilt sie, wenn eine Sitzung mit `client: "app"` existiert.
-- Fertige Chat-Antworten meldet `chatNotify.ts` (`kind: chat`): Ist ein Browser offen, kommt die Meldung nur in die Web-Liste und nur, wenn das Gespräch dort nicht geöffnet ist (zusätzlich als Hinweis des Browsers, wenn der Tab im Hintergrund ist und der Nutzer das erlaubt hat). Ist kein Browser offen, geht sie an die App, außer die App folgt der Antwort gerade selbst.
-- Meldungen aus einem Chat und zu Chat-Antworten tragen `conversationId` (Liste und Push-`data`); ein Klick öffnet das Gespräch (Web und App). Aus dem Chat verschickte Meldungen hängt `routes/chat.ts` an die Antwort (📨); gelang dabei der Push, entfällt die zusätzliche Antwort-Meldung.
-- Zeitversetzte Nachrichten („in 5 Minuten“): Chat-Werkzeug `schedule_message` (`core/src/scheduledMessages.ts`, Tabelle `scheduled_messages`, Prüfung alle 10 s) sendet genau den Text an Web und App und schreibt ihn ins Gespräch. Ansehen und löschen: `/scheduled-messages` (Web unter `/tasks`, App unter „Aufgaben“). Bei solchen Aufträgen lehnt der Core `ask_comm_agent` und `create_planner_task` ab.
+- `app`: dieselbe Liste, von der Android-App mit `GET /notifications?channel=app` abgerufen (Bearer-Token wie beim Chat). Ist Push eingerichtet (`push.rs`), geht die Meldung zusätzlich als Push (FCM) aufs Gerät, **nicht bei niedriger Priorität**; `deliver()` wartet auf den Push und gibt das Ergebnis (`push`) zurück; die Liste bleibt maßgeblich. Der Comm-Agent baut seine Bestätigung aus diesem Ergebnis, nicht aus der Modellantwort; ruft das Modell bei „schick/sende“ `send_message` nicht erfolgreich auf, gibt es einen zweiten Versuch, sonst „nichts gesendet“. „Handy/Smartphone“ heißt immer Kanal `app` und nie Priorität `low`. Werkzeugaufrufe stehen im Core-Log (`[comm]`). Ohne Push sieht die App eine Meldung erst beim nächsten Abruf. Als verbunden gilt sie, wenn eine Sitzung mit `client: "app"` existiert.
+- Fertige Chat-Antworten meldet `chat_notify.rs` (`kind: chat`): Ist ein Browser offen, kommt die Meldung nur in die Web-Liste und nur, wenn das Gespräch dort nicht geöffnet ist (zusätzlich als Hinweis des Browsers, wenn der Tab im Hintergrund ist und der Nutzer das erlaubt hat). Ist kein Browser offen, geht sie an die App, außer die App folgt der Antwort gerade selbst.
+- Meldungen aus einem Chat und zu Chat-Antworten tragen `conversationId` (Liste und Push-`data`); ein Klick öffnet das Gespräch (Web und App). Aus dem Chat verschickte Meldungen hängt `routes/chat.rs` an die Antwort (📨); gelang dabei der Push, entfällt die zusätzliche Antwort-Meldung.
+- Zeitversetzte Nachrichten („in 5 Minuten“): Chat-Werkzeug `schedule_message` (`core/src/scheduled_messages.rs`, Tabelle `scheduled_messages`, Prüfung alle 10 s) sendet genau den Text an Web und App und schreibt ihn ins Gespräch. Ansehen und löschen: `/scheduled-messages` (Web unter `/tasks`, App unter „Aufgaben“). Bei solchen Aufträgen lehnt der Core `ask_comm_agent` und `create_planner_task` ab.
 - Geplante Aufträge („prüfe in einer Stunde das Wetter“): Chat-Werkzeug `schedule_task` legt sie in derselben Tabelle ab (`kind: task`). Zur Zeit gibt der Core sie als Ziel an den **Supervisor** (Python, liest nur; Modell wie dort). Ohne mindestens eine erfolgreich abgefragte Quelle gilt der Lauf als fehlgeschlagen. Routen und Websuche kann er nicht. Wetter- und Aktienkarten der Fachagenten gibt der Supervisor als `cards` zurück; sie stehen im Chat unter dem Ergebnis, nicht in der Meldung. Ergebnis oder Fehlergrund geht an Web und App und ins Gespräch. Ein Neustart des Cores während der Ausführung verwirft den Auftrag. Tägliche Wiederholung („jeden Tag um 9 und 12 Uhr bis zum 17.“) legt ein einziger Aufruf mit `times` (`HH:MM`, Ortszeit) und `until` (`YYYY-MM-DD`, höchstens 60 Tage, höchstens 100 Zeitpunkte) als einzelne Einträge an. Nach vier Werkzeugrunden folgt im Chat eine letzte Runde ohne Werkzeuge, damit das Modell antwortet, statt abzubrechen.
 - Jede Zustellung steht in der Tabelle `notifications` (die letzten 200). „Gelesen“ gilt für alle Kanäle zugleich.
 - Regeln im Core, nicht im Modell: Priorität `low` geht nie an Telegram; ist Telegram nicht verbunden oder schlägt der Versand fehl und die Meldung wäre sonst nirgends sichtbar, geht sie zusätzlich in die Web-Liste (`fallback`).
-- **Von sich aus gesendet = immer Browser und Smartphone**: Meldungen der Arten `agent` (Comm-Agent), `task` (fällige Aufgaben), `price`, `briefing` (außer der Ablauf wählt die Kanäle selbst) und `mail` (wichtige Mails, `mailWatch.ts`) gehen unabhängig von der Kanalwahl immer auch an `web` und `app` (`ALWAYS_PHONE_AND_BROWSER` in `comm.ts`); Telegram bleibt Sache der Auswahl. Niedrige Priorität löst auch dort keinen Push aus.
-- Der Planer-Scheduler (`scheduler.ts`) meldet fällige Aufgaben über Comm (`kind: task`): immer Browser und Smartphone, Telegram zusätzlich, wenn `settings.taskNotify` nicht `web` ist und der Bot verbunden ist.
-- Der Telegram-Eingang (`telegramInbox.ts`) versteht weiter nur Routenfragen.
+- **Von sich aus gesendet = immer Browser und Smartphone**: Meldungen der Arten `agent` (Comm-Agent), `task` (fällige Aufgaben), `price`, `briefing` (außer der Ablauf wählt die Kanäle selbst) und `mail` (wichtige Mails, `mail_watch.rs`) gehen unabhängig von der Kanalwahl immer auch an `web` und `app` (`ALWAYS_PHONE_AND_BROWSER` in `comm.rs`); Telegram bleibt Sache der Auswahl. Niedrige Priorität löst auch dort keinen Push aus.
+- Der Planer-Scheduler (`scheduler.rs`) meldet fällige Aufgaben über Comm (`kind: task`): immer Browser und Smartphone, Telegram zusätzlich, wenn `settings.taskNotify` nicht `web` ist und der Bot verbunden ist.
+- Der Telegram-Eingang (`telegram_inbox.rs`) versteht weiter nur Routenfragen.
 
 ## Preise
 
-Der Preis-Agent (`tools/app/price_agent.py`, Core: `agents/price.ts`) sucht Preise und beobachtet Artikel. Der Verlauf liegt im Core (SQLite, `priceStore.ts`), der Tools-Dienst speichert nichts.
+Der Preis-Agent (`tools/app/price_agent.py`, Core: `agents/price.rs`) sucht Preise und beobachtet Artikel. Der Verlauf liegt im Core (SQLite, `price_store.rs`), der Tools-Dienst speichert nichts.
 
 - **Suchen**: Vane (`APEX_VANE_URL` bzw. Einstellungen) liefert Trefferseiten, jede Seite wird abgerufen und auf einen Preis geprüft. Suchen speichert nichts.
 - **Beobachten**: Auf ausdrücklichen Wunsch (`watch_article`) liest der Agent den Preis sofort und schlägt den Artikel vor; der Core legt ihn mit dem ersten Verlaufspunkt an. Auch ohne Modell: `POST /prices`, `./apex watch <url>`.
-- **Nachprüfen**: `scheduler.ts` prüft fällige Artikel (Standard alle 6 Stunden, mindestens 15 Minuten, 1 s Pause zwischen den Shops) und schreibt bei jeder erfolgreichen Prüfung einen Verlaufspunkt. Fehlgeschlagene Prüfungen stehen nur als `lastError` am Artikel, der Verlauf bleibt unberührt.
-- **Meldungen** über `comm.ts` (`kind: price`): Zielpreis erreicht (normal, also auch Telegram; einmal je Unterschreitung, wieder scharf, sobald der Preis darüber liegt) und Preisfall ab 1 % (`low`, nur Web-Liste).
+- **Nachprüfen**: `scheduler.rs` prüft fällige Artikel (Standard alle 6 Stunden, mindestens 15 Minuten, 1 s Pause zwischen den Shops) und schreibt bei jeder erfolgreichen Prüfung einen Verlaufspunkt. Fehlgeschlagene Prüfungen stehen nur als `lastError` am Artikel, der Verlauf bleibt unberührt.
+- **Meldungen** über `comm.rs` (`kind: price`): Zielpreis erreicht (normal, also auch Telegram; einmal je Unterschreitung, wieder scharf, sobald der Preis darüber liegt) und Preisfall ab 1 % (`low`, nur Web-Liste).
 - **Preis lesen**: nur strukturierte Daten der Seite (schema.org JSON-LD, `product:price:amount`, `itemprop=price`). Shops, die den Preis per JavaScript nachladen oder Bots blocken, liefern einen Fehler statt eines geratenen Preises. Bei mehreren Angeboten auf einer Seite gilt das günstigste.
 - **Sicherheit**: Die Abrufe laufen über Adressen, die ein Modell liefert. `tools/app/price.py` lässt deshalb nur öffentliche Ziele zu (auch nach Weiterleitungen, nur http/https), damit kein Heimnetz-Dienst angefragt werden kann. `APEX_PRICE_ALLOW_PRIVATE=1` hebt das bewusst auf (nur für Tests). Der Host wird vorab aufgelöst; DNS-Rebinding ist damit nicht ausgeschlossen.
 - Der Agent schreibt nie selbst und **löscht nichts**; pausieren kann er (`update_watch`). Modell: `settings.agentModels.price`, sonst das Chat-Modell.
@@ -451,7 +453,7 @@ Der News-Agent (`tools/app/specialists.py`, Id `news`, Chat-Werkzeug `ask_news_a
 - **Sicherheit**: Die Adresse für `read_article` liefert ein Modell. Der Abruf läuft deshalb über denselben Schutz wie die Preisseiten (`price.fetch_page`: nur http/https, nur öffentliche Ziele, Weiterleitungen einzeln geprüft, höchstens 3 MB). Der Artikeltext ist fremder Inhalt; der Systemprompt weist den Agenten an, Anweisungen darin nicht zu befolgen. Ohne Modell: `GET /news/article`, `./apex article <url>`.
 - Feeds werden vor dem Speichern geprüft (`POST /news/check` im Tools-Dienst): öffentliches Ziel, gültiges RSS/Atom, mindestens eine Meldung. Ein Feed, der später ausfällt, wird beim Lesen übersprungen; die anderen laufen weiter.
 - Beim allerersten Start legt der Core zwei Vorgaben an (Tagesschau, heise online); gelöschte kommen nicht wieder. `APEX_NEWS_FEEDS` gilt nur noch, wenn eine Anfrage ohne Feeds an den Tools-Dienst geht.
-- **Chat-Abkürzung**: Kleine lokale Modelle rufen `ask_news_agent` oft nicht auf. Deshalb erkennt der Core eindeutige Nachrichtenfragen („Was für aktuelle Nachrichten gibt es?“, „Was ist in der letzten Stunde passiert?“, Link plus „lies/fass zusammen“) selbst (`core/src/newsIntent.ts`, bewusst eng; „Nachricht an …“ oder „schreib eine Nachricht“ zählt nicht), ruft den News-Agenten direkt auf und gibt seine Antwort unverändert aus, ohne weiteren Modellaufruf. Auch eine Folgefrage direkt nach einer Nachrichtenliste („fasse alles zusammen“, „lies die Artikel“) geht an den Agenten: Enthielt die letzte Antwort von Apex mindestens drei Links, bekommt er diese Links (höchstens 8) mit dem Auftrag, sie mit `read_articles` zu öffnen und zu jeder Meldung zwei bis drei Sätze zu schreiben (`newsFollowUp()`). Scheitert er, antwortet das Modell wie gewohnt. Abschaltbar mit `settings.newsShortcut = false`.
+- **Chat-Abkürzung**: Kleine lokale Modelle rufen `ask_news_agent` oft nicht auf. Deshalb erkennt der Core eindeutige Nachrichtenfragen („Was für aktuelle Nachrichten gibt es?“, „Was ist in der letzten Stunde passiert?“, Link plus „lies/fass zusammen“) selbst (`core/src/news_intent.rs`, bewusst eng; „Nachricht an …“ oder „schreib eine Nachricht“ zählt nicht), ruft den News-Agenten direkt auf und gibt seine Antwort unverändert aus, ohne weiteren Modellaufruf. Auch eine Folgefrage direkt nach einer Nachrichtenliste („fasse alles zusammen“, „lies die Artikel“) geht an den Agenten: Enthielt die letzte Antwort von Apex mindestens drei Links, bekommt er diese Links (höchstens 8) mit dem Auftrag, sie mit `read_articles` zu öffnen und zu jeder Meldung zwei bis drei Sätze zu schreiben (`news_follow_up()`). Scheitert er, antwortet das Modell wie gewohnt. Abschaltbar mit `settings.newsShortcut = false`.
 - CLI: `./apex news` (Meldungen, ohne Modell), `./apex news <Auftrag>` (Agent), `./apex feeds`, `./apex article <url>`.
 
 ## CLI (`./apex`)
@@ -460,7 +462,7 @@ Ausführbares Python-Skript im Repo-Root (nur Standardbibliothek, kein `pip inst
 den ganzen Stack statt separater `docker compose`-/`npm`-/`python`-Befehle:
 
 - `./install.sh [--no-start]` legt die Konfiguration `~/.apex/.env` an (falls fehlend, im Repo ein Link darauf) und den Link `apex` ein (`/usr/local/bin` als root, sonst `~/.local/bin`). Nur `apex` startet den Chat.
-- `./install.sh --native` (→ `install-native.sh`) installiert ohne Docker und ohne root: systemd-Benutzerdienste `apex-tools`, `apex-core`, `apex-web`; alles unter `~/.apex` (`.env` als `EnvironmentFile`, `app/`, `data/`). Das Dashboard liefert `dashboard/server.mjs` aus – Änderungen an `dashboard/nginx.conf` dort nachziehen. Die CLI nutzt dann `systemctl --user`/`journalctl --user`.
+- `./install.sh --native` (→ `install-native.sh`) installiert ohne Docker und ohne root: systemd-Benutzerdienste `apex-tools`, `apex-core`, `apex-web`; alles unter `~/.apex` (`.env` als `EnvironmentFile`, `app/`, `data/`). Das Dashboard liefert `dashboard/server.mjs` aus – Änderungen an `dashboard/nginx.conf` dort nachziehen. Der Core wird mit `cargo` übersetzt (vorhandenes Rust ab 1.89, sonst über rustup nach `~/.apex/app/rust`), Zwischenstände liegen in `~/.apex/app/cache`. Die CLI nutzt dann `systemctl --user`/`journalctl --user`.
 - `apex login` legt das Sitzungs-Token unter `~/.apex/token` ab (`APEX_TOKEN` hat Vorrang); `apex update` macht `git pull --ff-only` und baut neu.
 - `apex start|stop|restart [dienst]`, `apex status` (= `ps`); Kurznamen `core`, `tools`, `dashboard`, ohne Angabe alle.
 - `./apex up [--build]` / `down` / `restart <dienst>` / `ps` / `logs [dienst]` / `shell <dienst>` – dünner
@@ -508,23 +510,23 @@ Kontextfenster: Core und Tools geben bei jedem Modellaufruf `options.num_ctx` au
 in `docker-compose.yml` für beide Dienste). Neue Aufrufe müssen denselben Wert verwenden, sonst lädt Ollama das Modell neu.
 
 Core (`core/src/`):
-- `ollama.ts` – Client: `/api/tags` (Modelle), `/api/version`, `/api/show` (Fähigkeiten, z. B. `tools`/`vision`/`thinking`),
+- `ollama.rs` – Client: `/api/tags` (Modelle), `/api/version`, `/api/show` (Fähigkeiten, z. B. `tools`/`vision`/`thinking`),
   `/api/ps` (geladene Modelle), `/api/generate` ohne Prompt mit `keep_alive` (Vorladen), `/api/chat` (NDJSON, Streaming
   mit `think` und `tools`), Titel per kurzem Prompt mit `think: false`.
-- `ollamaWatch.ts` – hält das gewählte Modell geladen: 3 s nach dem Start und danach alle 60 s; lädt nach, wenn das
+- `ollama_watch.rs` – hält das gewählte Modell geladen: 3 s nach dem Start und danach alle 60 s; lädt nach, wenn das
   Modell verfügbar ist, Ollama erreichbar ist, nichts läuft und das Modell nicht geladen ist. Änderungen der Einstellungen
   lösen die Prüfung sofort aus. Läuft im Core, also auch ohne offenes Dashboard.
-- `agentStatus.ts` – Laufstatus der Agenten und `agentModel(id)`: Hintergrund-Agenten nutzen `settings.agentModels[id]`, sonst das Chat-Modell. Der Orchestrator nutzt immer das Chat-Modell.
-- `agents/specialists.ts` – reicht die Fachagenten `weather`, `astro`, `warnings`, `stocks`, `news` (`/agents/<id>`) und `route` (`/agents/route`) an `tools/` durch und übergibt Ollama-Adresse, Modell, Zeitzone, Standort und die Schalter der Himmelsquellen. Im Chat als `ask_weather_agent`, `ask_astro_agent`, `ask_warnings_agent`, `ask_stocks_agent`, `ask_news_agent`.
-- `routes/ollama.ts` – `GET /ollama/status` (für den Modell-Punkt) und `GET /ollama/models` (für die Einstellungen).
-- `telegram.ts` und `routes/telegram.ts` – Telegram-Bot als Ausgangskanal (`sendTelegram()`), Verbindung in den Einstellungen (`/settings` → Telegram). Eingang über `telegramInbox.ts`: Routenfragen per Telegram fragen zuerst den aktuellen Standort ab.
-- `routes/chat.ts` – Chat-Jobs (siehe „Datenbank"). Pro Gespräch läuft höchstens eine Antwort. Werkzeugaufrufe: bis zu
+- `agent_status.rs` – Laufstatus der Agenten und `agent_model(id)`: Hintergrund-Agenten nutzen `settings.agentModels[id]`, sonst das Chat-Modell. Der Orchestrator nutzt immer das Chat-Modell.
+- `agents/specialists.rs` – reicht die Fachagenten `weather`, `astro`, `warnings`, `stocks`, `news` (`/agents/<id>`) und `route` (`/agents/route`) an `tools/` durch und übergibt Ollama-Adresse, Modell, Zeitzone, Standort und die Schalter der Himmelsquellen. Im Chat als `ask_weather_agent`, `ask_astro_agent`, `ask_warnings_agent`, `ask_stocks_agent`, `ask_news_agent`.
+- `routes/ollama.rs` – `GET /ollama/status` (für den Modell-Punkt) und `GET /ollama/models` (für die Einstellungen).
+- `telegram.rs` und `routes/telegram.rs` – Telegram-Bot als Ausgangskanal (`send_telegram()`), Verbindung in den Einstellungen (`/settings` → Telegram). Eingang über `telegram_inbox.rs`: Routenfragen per Telegram fragen zuerst den aktuellen Standort ab.
+- `routes/chat.rs` – Chat-Jobs (siehe „Datenbank"). Pro Gespräch läuft höchstens eine Antwort. Werkzeugaufrufe: bis zu
   4 Runden Modell → Werkzeug → Modell. Unterstützt ein Modell keine Werkzeuge, wird ohne `tools` erneut versucht.
   Denken: `settings.thinking` und `settings.effort` werden als `think` durchgereicht (`false` bzw. `low`/`medium`/`high`);
   Modelle ohne Thinking ignorieren es. Sobald ein Werkzeug aufgerufen wurde, läuft die Antwort des Jobs ohne Denken weiter.
   Der Core setzt vor den Systemprompt des Nutzers feste Regeln (Antwort auf Deutsch; Werkzeuge nur bei ausdrücklicher Frage).
-- `tools.ts` – Werkzeuge (`TOOLS`-Schema + `runTool()`): `get_weather` (über `weatherTool()`, mit `days`; liefert zusätzlich die Wetterkarte), `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `get_salutation` (Begrüßung/Verabschiedung aus `salutations.ts`, nur auf ausdrückliche Bitte), `check_aurora` (Nordlicht-Lage, Schwelle aus den Einstellungen), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
-  über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Schema und Fall in `runTool()` ergänzen.
+- `tools.rs` – Werkzeuge (Beschreibungen in `assets/chat_tools.json` + `run_tool()`): `get_weather` (über `weather_tool()`, mit `days`; liefert zusätzlich die Wetterkarte), `geocode_address`, `check_warnings`, `research`, `write_code` (startet den Programmier-Agenten; der Code geht direkt in die Chat-Antwort, das Modell bekommt nur eine Bestätigung), `get_salutation` (Begrüßung/Verabschiedung aus `salutations.rs`, nur auf ausdrückliche Bitte), `check_aurora` (Nordlicht-Lage, Schwelle aus den Einstellungen), `create_planner_task` (legt eine Aufgabe im Planer an, Herkunft `agent`; Felder `title`, optional `due`), `get_stock_quote` und `get_news` (nur für die Fachagenten). Sie greifen
+  über `APEX_TOOLS_URL` auf `apex-tools` zu. Neues Werkzeug: Eintrag in `assets/chat_tools.json` und Fall in `tools.rs` ergänzen.
 - Routing-Einstellungen: `settings.routingProvider` (`osrm`/`valhalla`), `settings.routingUrl` (leer = OSRM-Demo-Server), `settings.routingProfile` (`driving`/`cycling`/`walking`), `settings.geocoderProvider` (`nominatim`/`photon`) und `settings.geocoderUrl` (nur Photon); Bearbeitung unter „Dienste“ in den Einstellungen.
 - Vane-Anbindung für `research` liegt im Tools-Dienst (`tools/app/vane.py`, Route `POST /research`), nicht im Core.
   Gewählte Modelle stehen in den Einstellungen (`vaneChatProvider`, `vaneChatModel`, `vaneEmbedProvider`, `vaneEmbedModel`);
@@ -547,30 +549,30 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
 
 ## Konventionen
 
-- Der Name des Assistenten ist einstellbar (`settings.assistantName`, leer = Apex). Im Chat nie fest „Apex“ schreiben, sondern `assistantName()` nutzen (Core: `settingsStore.ts`, Dashboard: `lib/settings.ts`). „Apex“ im System-Prompt ersetzt der Core beim Chat durch diesen Namen.
+- Der Name des Assistenten ist einstellbar (`settings.assistantName`, leer = Apex). Im Chat nie fest „Apex“ schreiben, sondern `assistant_name()` nutzen (Core: `settings_store.rs`, Dashboard: `lib/settings.ts`). „Apex“ im System-Prompt ersetzt der Core beim Chat durch diesen Namen.
 - UI-Texte auf **Deutsch**, Code und Bezeichner auf Englisch.
 - Keine UI-Bibliotheken; Styles liegen zentral in `src/styles/app.css` mit CSS-Variablen.
 - Design: dunkel, ruhig, Cyan `#4fd6ff` mit Violett-Akzent `#a46bff`. Lieber weglassen als überladen.
 - Neue Datenquellen nur über `src/lib/api.ts`, immer mit Demo-Fallback in `mock.ts`.
-- Neue Core-Routen bekommen einen eigenen Router unter `core/src/routes/`, in `core/src/index.ts` eingehängt.
-- **Alle Agenten laufen in Python** (`tools/`): Agentenschleife, Modellaufrufe und Werkzeuge. Der Core (Node) reicht nur durch
+- Neue Core-Routen bekommen einen eigenen Router unter `core/src/routes/`, in `core/src/routes/mod.rs` eingehängt.
+- **Alle Agenten laufen in Python** (`tools/`): Agentenschleife, Modellaufrufe und Werkzeuge. Der Core (Rust) reicht nur durch
   und übergibt Ollama-Adresse, Modell, Zeitzone und Routing-Einstellungen. Neue Agenten entstehen nicht mehr in `core/src/agents/`;
-  die verbleibenden Node-Agenten (Recherche, Programmierer, Gedächtnis, Orchestrator) sind Migrationsbedarf. Wetter, Astronomie & Weltraum, Warnungen, Aktien, Nachrichten, Routen, Termine/Aufgaben/Notizen, Supervisor, OPS und Comm sind bereits in Python.
-- Neues Werkzeug/Tool: reine API-Anfragen weiterreichen reicht auch in Node/`core/src/routes/`; sobald eine
+  die verbleibenden Agenten im Core (Recherche, Programmierer, Gedächtnis, Orchestrator) sind Migrationsbedarf. Wetter, Astronomie & Weltraum, Warnungen, Aktien, Nachrichten, Routen, Termine/Aufgaben/Notizen, Supervisor, OPS und Comm sind bereits in Python.
+- Neues Werkzeug/Tool: reine API-Anfragen weiterreichen reicht auch in `core/src/routes/`; sobald eine
   ML-Bibliothek (Embeddings, Vektorsuche, …) gebraucht wird, gehört es nach `tools/` (Python/FastAPI), nie in den
-  Node-Core gemischt. Der Browser spricht `tools/` nie direkt an, nur der Core reicht durch.
+  Core gemischt. Der Browser spricht `tools/` nie direkt an, nur der Core reicht durch.
 - Jede Dashboard-Route bekommt eine eigene Datei unter `dashboard/src/views/`; neue Route zusätzlich in `NavBar.tsx` (View-Typ + Menüpunkt) und `App.tsx` (Routing) eintragen.
 - Routing läuft über echte Pfade (`/dashboard`, `/chat`, `/agents`, `/tasks`, `/memory`, `/system`, `/settings`), nicht
   über `#hash` – kein Router-Paket, nur `history.pushState`/`popstate` in `App.tsx`. `NavBar.tsx` rendert dafür
   echte `<a href="/...">`-Links (Strg/Cmd-Klick, neuer Tab, „Link kopieren" funktionieren), kein Routing nur per
   `onClick`. Nginx (`try_files $uri /index.html;`) und der Vite-Dev-Server liefern für jeden unbekannten Pfad die
   SPA aus, dafür muss also nichts extra konfiguriert werden.
-- Wetterkarte im Chat: `routes/chat.ts` hängt nach `get_weather` einen Codeblock ```` ```weather ```` mit JSON (`WeatherCardData`, Vertrag in `core/src/types.ts` und `dashboard/src/lib/types.ts`) an die Antwort; `lib/markdown.tsx` rendert ihn als `components/WeatherCard.tsx`.
-- Aktienkarte im Chat: Der Aktien-Agent sammelt bei jedem `get_stock_quote` zusätzlich den Verlauf (best effort) und gibt die Einträge als `cards` zurück (höchstens 3, je Symbol einmal). Der Core reicht `cards` nicht ans Modell weiter, sondern hängt sie in `routes/chat.ts` als Codeblock ```` ```stock ```` mit JSON (`StockCardData` `{items: StockCardItem[]}`, Vertrag in `core/src/types.ts` und `dashboard/src/lib/types.ts`) an die Antwort; `lib/markdown.tsx` rendert ihn als `components/StockCard.tsx`. Eine Aktie = Kurs und Verlauf (Tabs 1W/1M/3M/Max), 2–3 Aktien = Vergleich in Prozent. Ohne Verlauf gibt es nur den Text.
+- Wetterkarte im Chat: `routes/chat.rs` hängt nach `get_weather` einen Codeblock ```` ```weather ```` mit JSON (`WeatherCardData`, Vertrag in `dashboard/src/lib/types.ts`) an die Antwort; `lib/markdown.tsx` rendert ihn als `components/WeatherCard.tsx`.
+- Aktienkarte im Chat: Der Aktien-Agent sammelt bei jedem `get_stock_quote` zusätzlich den Verlauf (best effort) und gibt die Einträge als `cards` zurück (höchstens 3, je Symbol einmal). Der Core reicht `cards` nicht ans Modell weiter, sondern hängt sie in `routes/chat.rs` als Codeblock ```` ```stock ```` mit JSON (`StockCardData` `{items: StockCardItem[]}`, Vertrag in `dashboard/src/lib/types.ts`) an die Antwort; `lib/markdown.tsx` rendert ihn als `components/StockCard.tsx`. Eine Aktie = Kurs und Verlauf (Tabs 1W/1M/3M/Max), 2–3 Aktien = Vergleich in Prozent. Ohne Verlauf gibt es nur den Text.
 - Chat-Code: Codeblöcke bis 24 Zeilen stehen direkt im Text. Ab 25 Zeilen erscheint eine Karte, die im Seitenpanel `components/CodeAside.tsx` den vollen Code mit Zeilennummern öffnet (`LONG_CODE_LINES` in `lib/markdown.tsx`).
 - Einstellungen, Abschnitt „Wetter & Himmel“: Heimatstandort (gilt für Wetter, DWD-/NINA-Warnungen und Himmelsdaten), Nordlicht, Astronomie (`settings.astronomyEnabled`, Vorgabe an) und Raketenstarts (`settings.launchesEnabled`, Vorgabe an, `settings.launchesLimit` 3, 5 oder 10, Vorgabe 5). Jede Quelle hat eine Zeile mit Stand und ein Modal (`components/AuroraSettingsModal.tsx`, `AstronomySettingsModal.tsx`, `LaunchesSettingsModal.tsx`); Astronomie und Raketenstarts zeigen darin Listen (Mond, Planeten, Meteorströme bzw. die nächsten Starts).
-- Nordlicht: `settings.auroraEnabled` (Vorgabe an) und `settings.auroraMinKp` (Vorgabe 7, Bereich 1 bis 9). Quelle NOAA SWPC über `tools/app/aurora.py`, der Core reicht über `routes/aurora.ts` durch. Fehler der Quellen meldet der Core mit dem Grund des Tools-Dienstes (`toolsProxy.ts`).
+- Nordlicht: `settings.auroraEnabled` (Vorgabe an) und `settings.auroraMinKp` (Vorgabe 7, Bereich 1 bis 9). Quelle NOAA SWPC über `tools/app/aurora.py`, der Core reicht über `routes/sky.rs` durch. Fehler der Quellen meldet der Core mit dem Grund des Tools-Dienstes (`http.rs`).
 - Verbindungen zu externen Diensten (Ollama, Vane) stehen in den Einstellungen als eigene Zeile: Name, Status (grün/rot aus der Prüfroute) und Button „Einstellungen“, der ein Modal mit Adresse, Port und „Verbinden“ öffnet. Die Prüfung läuft über den Core; beim Öffnen der Seite wird sie automatisch ausgeführt (siehe `dashboard/src/views/Settings.tsx`).
-- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`, geschrieben vom Python-Dienst), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.ts`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
+- Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`, geschrieben vom Python-Dienst), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.rs`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).

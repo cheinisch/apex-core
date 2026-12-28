@@ -18,10 +18,11 @@ Seite erlauben (`OLLAMA_ORIGINS` auf dem Ollama-Host).
 ## Core
 
 ```bash
-cd core && npm ci && npm run dev   # läuft auf :8080, Daten in ./core/data/apex.db
+cd core && cargo run   # läuft auf :8080, Daten in ./core/data/apex.db
 ```
 
-Speichert Unterhaltungen, Nachrichten und Erinnerungen. Siehe [AGENTS.md](./AGENTS.md) für den API-Vertrag.
+In Rust geschrieben (ein einzelnes Programm, braucht zum Übersetzen Rust ab 1.89 und einen C-Compiler). Speichert
+Unterhaltungen, Nachrichten und Erinnerungen. Siehe [AGENTS.md](./AGENTS.md) für den API-Vertrag.
 
 ## Tools (Python)
 
@@ -30,7 +31,7 @@ cd tools && pip install -r requirements.txt && uvicorn app.main:app --reload --p
 ```
 
 Kleiner interner Dienst für Werkzeuge, die ML-lastiger werden können (aktuell: Wetter über
-[Bright Sky](https://brightsky.dev)/DWD). Bewusst in Python statt im Node-Core – siehe AGENTS.md. Läuft nur
+[Bright Sky](https://brightsky.dev)/DWD). Bewusst in Python statt im Core – siehe AGENTS.md. Läuft nur
 intern, kein öffentlicher Port nötig; der Core spricht ihn über `APEX_TOOLS_URL` an.
 
 ### Docker Compose
@@ -74,8 +75,9 @@ curl -fsSL https://raw.githubusercontent.com/cheinisch/apex-core/main/install.sh
 ```
 
 Alles liegt unter `~/.apex` (`.env`, `app/`, `data/`); nur die Unit-Dateien stehen, wie von systemd verlangt, unter
-`~/.config/systemd/user`. Ein vorhandenes Node ab Version 20 wird verwendet, sonst lädt der Installer Node 22 nach
-`~/.apex/app/node`. Nach Änderungen an der `.env` genügt `apex restart`, nach geänderten Ports
+`~/.config/systemd/user`. Der Core wird mit Rust übersetzt, das Dashboard mit Node: Vorhandenes Rust ab 1.89 und Node ab
+Version 20 werden verwendet, sonst lädt der Installer beides nach `~/.apex/app`. Der erste Lauf dauert dadurch einige Minuten
+und braucht rund 2 GB Platz. Nach Änderungen an der `.env` genügt `apex restart`, nach geänderten Ports
 `./install.sh --native`. `apex update`, `status`, `start`, `stop`, `restart` und `logs` funktionieren wie mit Docker.
 
 Umstieg von Docker: im alten Klon `docker compose down` (**ohne** `-v`). Nach der nativen Installation als root

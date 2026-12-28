@@ -20,6 +20,7 @@ step() { echo; echo "== $*"; }
 [ -f "$ENVFILE" ] || fail "$ENVFILE fehlt (bitte über ./install.sh --native aufrufen)."
 command -v systemctl >/dev/null || fail "systemd fehlt."
 for tool in git curl tar; do command -v "$tool" >/dev/null || fail "$tool fehlt. Einmalig als root: apt install git curl xz-utils python3 python3-venv python3-dev build-essential"; done
+command -v cc >/dev/null || fail "C-Compiler fehlt (für den Core). Einmalig als root: apt install build-essential"
 python3 -c 'import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 11))' 2>/dev/null \
   || fail "Python 3.11+ mit venv fehlt. Einmalig als root: apt install python3 python3-venv python3-dev build-essential"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -44,7 +45,7 @@ TOOLS_PORT="$(port TOOLS_PORT 8081)"
 mkdir -p "$APP" "$DATA/tasks" "$UNITS"
 chmod 700 "$CONFIG" "$DATA"
 
-# Node 20 oder neuer: vorhandenes verwenden, sonst offizielles Paket von nodejs.org in den eigenen Ordner.
+# Node 20 oder neuer für das Dashboard: vorhandenes verwenden, sonst offizielles Paket von nodejs.org in den eigenen Ordner.
 node_ok() { [ -x "$1/node" ] && [ -x "$1/npm" ] && [ "$("$1/node" -p 'process.versions.node.split(".")[0]')" -ge 20 ]; }
 NODEDIR="$APP/node/bin"
 if ! node_ok "$NODEDIR"; then
@@ -68,14 +69,31 @@ if ! node_ok "$NODEDIR"; then
 fi
 export PATH="$NODEDIR:$PATH"
 
+# Rust für den Core: vorhandenes verwenden, sonst über rustup in den eigenen Ordner (nichts davon landet im Profil).
+RUST_MIN=1.89
+rust_ok() { local v; v="$(cargo --version 2>/dev/null | awk '{print $2}')"; [ -n "$v" ] && [ "$(printf '%s\n' "$RUST_MIN" "$v" | sort -V | head -n1)" = "$RUST_MIN" ]; }
+if ! rust_ok; then
+  export CARGO_HOME="$APP/rust/cargo" RUSTUP_HOME="$APP/rust/rustup"
+  export PATH="$CARGO_HOME/bin:$PATH"
+  if ! rust_ok; then
+    step "Rust nach $APP/rust laden"
+    tmp="$(mktemp -d)"
+    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o "$tmp/rustup-init.sh"
+    sh "$tmp/rustup-init.sh" -y --no-modify-path --profile minimal --default-toolchain stable </dev/null
+    rm -rf "$tmp"
+    rust_ok || fail "Rust $RUST_MIN oder neuer ließ sich nicht einrichten"
+  fi
+fi
+
 # Erst alles neu bauen, dann austauschen: schlägt ein Build fehl, läuft die alte Version weiter.
 BUILD="$APP/build"
 rm -rf "$BUILD"
 mkdir -p "$BUILD/core" "$BUILD/dashboard"
 
-step "Core bauen"
-cp -r "$ROOT/core/package.json" "$ROOT/core/package-lock.json" "$ROOT/core/tsconfig.json" "$ROOT/core/src" "$BUILD/core/"
-(cd "$BUILD/core" && npm ci --no-audit --no-fund </dev/null && npm run build </dev/null && npm prune --omit=dev --no-audit --no-fund </dev/null)
+step "Core bauen (beim ersten Mal einige Minuten)"
+# Zwischenstände bleiben in app/cache liegen, damit die nächste Aktualisierung schnell geht.
+cargo build --release --locked --manifest-path "$ROOT/core/Cargo.toml" --target-dir "$APP/cache/core" </dev/null
+cp "$APP/cache/core/release/apex-core" "$BUILD/core/apex-core"
 
 step "Dashboard bauen"
 tar -C "$ROOT/dashboard" --exclude=node_modules --exclude=dist -cf - . | tar -C "$BUILD/dashboard" -xf -
@@ -105,7 +123,7 @@ unit() {
 # Die Tools haben keine eigene Anmeldung und sind deshalb nur lokal erreichbar.
 unit apex-tools "Apex Tools" "$APP/tools" "\"$APP/venv/bin/python\" -m uvicorn app.main:app --host 127.0.0.1 --port $TOOLS_PORT" \
   "APEX_TASKS_DIR=$DATA/tasks" "PYTHONDONTWRITEBYTECODE=1"
-unit apex-core "Apex Core" "$APP/core" "\"$NODEDIR/node\" dist/index.js" \
+unit apex-core "Apex Core" "$APP/core" "\"$APP/core/apex-core\"" \
   "PORT=$CORE_PORT" "APEX_DB_PATH=$DATA/apex.db" "APEX_FILES_DIR=$DATA" "APEX_TOOLS_URL=http://127.0.0.1:$TOOLS_PORT"
 unit apex-web "Apex Dashboard" "$APP" "\"$NODEDIR/node\" server.mjs" \
   "APEX_WEB_DIR=$APP/web" "DASHBOARD_PORT=$DASHBOARD_PORT" "CORE_PORT=$CORE_PORT"
