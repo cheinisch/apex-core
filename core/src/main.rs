@@ -15,6 +15,7 @@ mod files;
 mod http;
 mod mail;
 mod mail_watch;
+mod mcp_client;
 mod memory;
 mod memory_agent;
 mod memory_store;
@@ -114,6 +115,64 @@ async fn shutdown() {
     tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
 }
 
+/// `apex-core mcp-key create <Name> | list | revoke <ID>`
+fn mcp_key_command(args: &[String]) -> Res<()> {
+    db::open()?;
+    match args {
+        [cmd, name] if cmd == "create" => {
+            println!("Schlüssel (wird nur jetzt angezeigt):\n{}", auth::create_mcp_key(name)?);
+        }
+        [cmd] if cmd == "list" => {
+            for k in auth::mcp_keys()? {
+                println!("{}  {}  {}", k.id, k.created_at, k.name);
+            }
+        }
+        [cmd, id] if cmd == "revoke" => {
+            println!("{}", if auth::revoke_mcp_key(id)? { "Widerrufen." } else { "Nicht gefunden." });
+        }
+        _ => println!("Aufruf: apex-core mcp-key create <Name> | list | revoke <ID>"),
+    }
+    Ok(())
+}
+
+/// `apex-core mcp-server add <Name> <URL> [--write] | list | test <Name> [Werkzeug JSON] | remove <Name>`
+/// Den Token liest `add` von der Standardeingabe, damit er nicht in der Shell-Historie landet.
+async fn mcp_server_command(args: &[String]) -> Res<()> {
+    db::open()?;
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        ["add", name, url, rest @ ..] if rest.is_empty() || rest == ["--write"] => {
+            eprintln!("Bearer-Token eingeben (leer = ohne), dann Enter:");
+            let mut token = String::new();
+            std::io::stdin().read_line(&mut token)?;
+            mcp_client::add(name, url, token.trim(), !rest.is_empty())?;
+            println!("Gespeichert. Nach spätestens 5 Minuten im Chat verfügbar.");
+        }
+        ["list"] => {
+            for s in mcp_client::servers()? {
+                println!("{}  {}  {}", s.name, s.url, if s.allow_write { "lesen+schreiben" } else { "nur lesen" });
+            }
+        }
+        ["test", name, call @ ..] => {
+            let Some(server) = mcp_client::servers()?.into_iter().find(|s| s.name == *name) else {
+                return util::fail("unbekannter MCP-Server");
+            };
+            match call {
+                [] => {
+                    for t in mcp_client::tools_of(&server).await? {
+                        println!("{}", t["function"]["name"].as_str().unwrap_or(""));
+                    }
+                }
+                [tool, json] => println!("{}", mcp_client::call(&format!("mcp__{name}__{tool}"), &serde_json::from_str(json)?).await),
+                _ => return util::fail("Aufruf: mcp-server test <Name> [Werkzeug '{JSON}']"),
+            }
+        }
+        ["remove", name] => println!("{}", if mcp_client::remove(name)? { "Entfernt." } else { "Nicht gefunden." }),
+        _ => println!("Aufruf: apex-core mcp-server add <Name> <URL> [--write] | list | test <Name> | remove <Name>"),
+    }
+    Ok(())
+}
+
 async fn serve() -> Res<()> {
     db::open()?;
     warn("Briefing-Chats nicht zusammengeführt", briefing::merge_old_chats());
@@ -149,6 +208,21 @@ async fn serve() -> Res<()> {
 /// der Einstellungen und Sitzungen ist damit ohne weitere Sperren sicher.
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "mcp-key") {
+        if let Err(e) = mcp_key_command(&args[1..]) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if args.first().is_some_and(|a| a == "mcp-server") {
+        if let Err(e) = mcp_server_command(&args[1..]).await {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Err(e) = serve().await {
         eprintln!("apex-core startet nicht: {e}");
         std::process::exit(1);

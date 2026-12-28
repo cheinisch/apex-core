@@ -46,6 +46,12 @@ pub fn import_legacy() -> Res<()> {
     Ok(())
 }
 
+/// Gedächtnissuche für den MCP-Server (`routes/mcp.rs`).
+pub async fn search_memories_for_mcp(query: &str, all: &[memory_store::Memory], limit: usize) -> Result<Value, String> {
+    let hits = search_memories(query, all, limit, |_| true).await.map_err(|_| "Suche fehlgeschlagen".to_string())?;
+    Ok(serde_json::json!(hits.into_iter().take(limit).collect::<Vec<_>>()))
+}
+
 /// Liste, neueste zuerst. Mit `?q=` zuerst die besten Treffer der Gedächtnissuche (Volltext, mit Embedding-Modell
 /// zusätzlich nach Bedeutung), danach Einträge, die den Suchtext nur als Teilstring enthalten.
 async fn list(q: Params) -> Api {

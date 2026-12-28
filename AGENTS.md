@@ -576,3 +576,15 @@ Größe angezeigt; ältere Ollama-Versionen ohne `capabilities` liefern einfach 
 - Dateien unter `data/` (Host): `chats/<Chat-ID>/` bekommt lange Codeblöcke (ab 25 Zeilen) aus Antworten als Datei, die Antwort nennt den Pfad. `projects/` ist angelegt, noch ungenutzt. `tasks/` enthält die Aufgaben als YAML (`<ID>.yml`, geschrieben vom Python-Dienst), `memory/` die Erinnerungen, `profile.md` das Wissen über mich. Der Core schreibt nach `APEX_FILES_DIR` (`core/src/files.rs`); im Container ist das `/data` mit Bind-Mounts für `chats`, `projects`, `tasks` und `memory`.
 - Keine Secrets im Repo; Konfiguration über Umgebungsvariablen.
 - Commits klein und beschreibend (Conventional Commits: `feat:`, `fix:`, `ci:` …).
+
+## MCP
+
+**Apex als Server** (`routes/mcp.rs`): `POST /mcp` (Streamable HTTP, zustandslos), nur lesend: `list_conversations`,
+`get_messages`, `search_memories`. Anmeldung nur mit API-Schlüssel (`apex-core mcp-key create|list|revoke`);
+die Schlüssel gelten für keine andere Route.
+
+**Apex als Client** (`mcp_client.rs`): `apex-core mcp-server add <Name> <URL> [--write]`, `list`, `test`, `remove`.
+Werkzeuge erscheinen im Chat als `mcp__<name>__<werkzeug>`. Ohne `--write` nur solche mit `readOnlyHint`.
+Tokens liegen mit `APEX_SECRET_KEY` verschlüsselt in `settings`. Ergebnisse sind fremde Daten.
+
+Die Befehle brauchen dieselbe Umgebung wie der Dienst (`APEX_DB_PATH`, `APEX_SECRET_KEY`).

@@ -266,6 +266,44 @@ pub fn revoke_session(token: &str) -> Res<()> {
     write_row("authSessions", &list)
 }
 
+/// API-Schlüssel für MCP-Clients (Zeile `mcpKeys` in `settings`, nur der SHA-256 liegt dort).
+/// Sie gelten ausschließlich für `/mcp`.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpKey {
+    pub id: String,
+    pub name: String,
+    hash: String,
+    pub created_at: String,
+}
+
+pub fn mcp_keys() -> Res<Vec<McpKey>> {
+    Ok(read_row("mcpKeys")?.unwrap_or_default())
+}
+
+/// Liefert den Klartext-Schlüssel, nur dieses eine Mal.
+pub fn create_mcp_key(name: &str) -> Res<String> {
+    let key = format!("apx_{}", URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>()));
+    let mut list = mcp_keys()?;
+    list.push(McpKey { id: uuid(), name: cut(name, 64).into(), hash: sha256(&key), created_at: now_iso() });
+    write_row("mcpKeys", &list)?;
+    Ok(key)
+}
+
+pub fn revoke_mcp_key(id: &str) -> Res<bool> {
+    let mut list = mcp_keys()?;
+    let before = list.len();
+    list.retain(|k| k.id != id);
+    write_row("mcpKeys", &list)?;
+    Ok(list.len() != before)
+}
+
+fn check_mcp_key(h: &HeaderMap) -> Res<bool> {
+    let Some(key) = head(h, header::AUTHORIZATION).strip_prefix("Bearer ") else { return Ok(false) };
+    let hash = sha256(key.trim());
+    Ok(mcp_keys()?.iter().any(|k| same(&k.hash, &hash)))
+}
+
 // Fehlversuche für das eine Konto: nach 10 Fehlern in 15 Minuten gesperrt (unabhängig von der Adresse,
 // damit sich die Sperre nicht über gefälschte Herkunftsangaben umgehen lässt).
 static FAILS: Mutex<Option<(u32, i64)>> = Mutex::new(None);
@@ -342,6 +380,13 @@ pub async fn require_auth(req: Request, next: Next) -> Response {
         return next.run(req).await;
     }
     let headers = req.headers().clone();
+    if req.uri().path() == "/mcp" {
+        return match check_mcp_key(&headers) {
+            Ok(true) => next.run(req).await,
+            Ok(false) => reply(401, &json!({ "error": "API-Schlüssel erforderlich" })),
+            Err(e) => ApiError::from(e).into_response(),
+        };
+    }
     let token = token_from(&headers);
     let checked = match &token {
         Some(t) => check_session(t),

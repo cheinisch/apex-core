@@ -9,6 +9,7 @@ pub mod chromecast;
 pub mod comm;
 pub mod firecrawl;
 pub mod mail;
+pub mod mcp;
 pub mod memories;
 pub mod messages;
 pub mod news;
@@ -52,6 +53,7 @@ pub fn all() -> Router {
         comm::router,
         firecrawl::router,
         mail::router,
+        mcp::router,
         memories::router,
         messages::router,
         news::router,

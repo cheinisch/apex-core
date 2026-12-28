@@ -22,6 +22,7 @@ use crate::prompts::{CHAT_TOOL_RULES, ORIGIN_HINT};
 use crate::scheduled_messages::{is_delayed_send, is_delayed_work, schedule_message, Kind};
 use crate::settings_store::{self, assistant_name};
 use crate::timezone::{app_timezone, app_tz, long_de};
+use crate::mcp_client;
 use crate::tools::{run_tool, weather_tool, write_code, TOOLS};
 use crate::util::*;
 use crate::{db, memory_store, ollama, profile_store, re};
@@ -233,6 +234,7 @@ struct Collected {
 async fn call_tool(name: &str, args: &Value, conversation: &str, last_user: &str, origin: Option<Origin>, c: &mut Collected) -> String {
     let use_instead = |hint: &str| json!({ "error": hint }).to_string();
     match name {
+        n if n.starts_with("mcp__") => mcp_client::call(n, args).await,
         "schedule_task" => schedule_message(args, conversation, Kind::Task),
         "schedule_message" | "create_planner_task" if is_delayed_work(last_user) => {
             use_instead("Dafür muss später etwas nachgesehen werden: nutze schedule_task.")
@@ -336,12 +338,16 @@ async fn answer(job: &Job, o: &Options, base: &str, full: &mut String, c: &mut C
     // zusammenfasst. Kennt Ollama das Modell nicht als werkzeugfähig, meldet es einen Fehler – dann ohne erneut versuchen.
     let mut started = false;
     let mut round = 0;
+    let mut tools = TOOLS.clone();
+    if use_tools {
+        tools.extend(mcp_client::tools().await);
+    }
     while round < 5 {
         let mut round_text = String::new();
         let req = ChatRequest {
             model: &o.model,
             messages: &convo,
-            tools: (use_tools && round < 4).then(|| TOOLS.as_slice()),
+            tools: (use_tools && round < 4).then_some(tools.as_slice()),
             think: if think { json!(o.effort) } else { json!(false) },
         };
         let result = chat_stream(base, req, &job.cancel, |piece| match piece {
