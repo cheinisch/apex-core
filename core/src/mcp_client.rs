@@ -72,11 +72,8 @@ struct Conn {
 
 impl Conn {
     async fn open(server: &Server, timeout: Duration) -> Res<Conn> {
-        let http = reqwest::Client::builder()
-            .timeout(timeout)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| Fail(e.to_string()))?;
+        let http =
+            reqwest::Client::builder().timeout(timeout).redirect(reqwest::redirect::Policy::none()).build().map_err(|e| Fail(e.to_string()))?;
         let token = server.token.as_deref().map(secret_box::decrypt).transpose()?;
         let mut conn = Conn { http, url: server.url.clone(), token, session: None };
         conn.send(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -110,10 +107,7 @@ impl Conn {
         }
         let text = res.text().await.map_err(|e| Fail(e.to_string()))?;
         let message = serde_json::from_str::<Value>(&text).ok().or_else(|| {
-            text.lines()
-                .filter_map(|l| l.strip_prefix("data:"))
-                .filter_map(|d| serde_json::from_str::<Value>(d.trim()).ok())
-                .find(|m| m["id"] == id)
+            text.lines().filter_map(|l| l.strip_prefix("data:")).filter_map(|d| serde_json::from_str::<Value>(d.trim()).ok()).find(|m| m["id"] == id)
         });
         let Some(message) = message else { return fail("unlesbare Antwort") };
         if let Some(e) = message["error"]["message"].as_str() {
@@ -179,9 +173,7 @@ async fn try_call(full_name: &str, args: &Value) -> Res<Value> {
     if !conn.tools(server.allow_write).await?.iter().any(|t| t["name"] == json!(tool)) {
         return fail("Werkzeug ist nicht freigegeben");
     }
-    let result = conn
-        .send(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": tool, "arguments": args } }))
-        .await?;
+    let result = conn.send(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": tool, "arguments": args } })).await?;
     let text: Vec<&str> = result["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect();
     let text = text.join("\n");
     Ok(json!({

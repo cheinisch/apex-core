@@ -35,10 +35,13 @@ fn tools() -> Value {
     let limit = json!({ "type": "integer", "minimum": 1, "maximum": 100 });
     json!([
         tool("list_conversations", "Neueste Unterhaltungen in Apex.", json!({ "limit": limit }), &[]),
-        tool("get_messages", "Letzte Nachrichten einer Unterhaltung.",
-             json!({ "conversation_id": { "type": "string" }, "limit": limit }), &["conversation_id"]),
-        tool("search_memories", "Apex-Gedächtnis durchsuchen.",
-             json!({ "query": { "type": "string" }, "limit": limit }), &["query"]),
+        tool(
+            "get_messages",
+            "Letzte Nachrichten einer Unterhaltung.",
+            json!({ "conversation_id": { "type": "string" }, "limit": limit }),
+            &["conversation_id"]
+        ),
+        tool("search_memories", "Apex-Gedächtnis durchsuchen.", json!({ "query": { "type": "string" }, "limit": limit }), &["query"]),
     ])
 }
 
@@ -47,11 +50,9 @@ fn limit_of(args: &Value) -> usize {
 }
 
 fn list_conversations(limit: usize) -> Res<Value> {
-    let rows = db::rows(
-        "SELECT id, title, created_at FROM conversations ORDER BY created_at DESC LIMIT ?",
-        [limit as i64],
-        |r| Ok(json!({ "id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "createdAt": r.get::<_, String>(2)? })),
-    )?;
+    let rows = db::rows("SELECT id, title, created_at FROM conversations ORDER BY created_at DESC LIMIT ?", [limit as i64], |r| {
+        Ok(json!({ "id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "createdAt": r.get::<_, String>(2)? }))
+    })?;
     Ok(json!(rows))
 }
 
