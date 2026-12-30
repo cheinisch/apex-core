@@ -720,3 +720,10 @@ button.check { padding: 0; background: none; cursor: pointer; }
 .voice-status:disabled { cursor: default; color: var(--cyan-soft); }
 .speak-btn { margin-left: 8px; font-size: 11px; color: var(--muted); }
 .speak-btn:hover { color: var(--cyan); }
+
+.mcp-tools { margin-top: 4px; font-size: 12px; }
+.mcp-tools summary { cursor: pointer; color: var(--muted); }
+.mcp-tools ul { margin: 6px 0 0; padding-left: 16px; }
+.mcp-tools ul li { display: list-item; border: 0; padding: 2px 0; }
+.mcp-tools li span { display: block; color: var(--muted); font-size: 11px; }
+.mcp-tools li.off b { color: var(--muted); }

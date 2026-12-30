@@ -37,16 +37,50 @@ pub fn servers() -> Res<Vec<Server>> {
 }
 
 fn save(list: &[Server]) -> Res<()> {
-    db::set_setting(ROW, &serde_json::to_string(list)?)
+    db::set_setting(ROW, &serde_json::to_string(list)?)?;
+    // Änderungen gelten im Chat sofort, nicht erst nach Ablauf des Zwischenspeichers.
+    *CACHE.lock() = None;
+    Ok(())
+}
+
+impl Server {
+    pub fn has_token(&self) -> bool {
+        self.token.is_some()
+    }
+}
+
+fn check_url(url: &str) -> Res<()> {
+    if !re!(r"^https?://[^\s]+$").is_match(url) {
+        return fail("URL muss mit http:// oder https:// beginnen.");
+    }
+    Ok(())
+}
+
+/// Ändert einen vorhandenen Server. `token`: `None` behält ihn, leer entfernt ihn.
+/// Der Token gehört zur Adresse: Bei neuer Adresse muss er neu angegeben (oder entfernt) werden.
+pub fn update(name: &str, url: Option<&str>, token: Option<&str>, allow_write: Option<bool>) -> Res<bool> {
+    let mut list = servers()?;
+    let Some(server) = list.iter_mut().find(|s| s.name == name) else { return Ok(false) };
+    if let Some(url) = url.filter(|u| *u != server.url) {
+        check_url(url)?;
+        if server.has_token() && token.is_none() {
+            return fail("Bei neuer Adresse bitte den Token erneut eingeben.");
+        }
+        server.url = url.into();
+    }
+    if let Some(token) = token {
+        server.token = if token.is_empty() { None } else { Some(secret_box::encrypt(token)?) };
+    }
+    server.allow_write = allow_write.unwrap_or(server.allow_write);
+    save(&list)?;
+    Ok(true)
 }
 
 pub fn add(name: &str, url: &str, token: &str, allow_write: bool) -> Res<()> {
     if !re!(r"^[a-z0-9-]{1,24}$").is_match(name) {
         return fail("Name: 1 bis 24 Zeichen aus a-z, 0-9 und Bindestrich.");
     }
-    if !re!(r"^https?://[^\s]+$").is_match(url) {
-        return fail("URL muss mit http:// oder https:// beginnen.");
-    }
+    check_url(url)?;
     let token = if token.is_empty() { None } else { Some(secret_box::encrypt(token)?) };
     let mut list = servers()?;
     list.retain(|s| s.name != name);
@@ -126,6 +160,25 @@ impl Conn {
             .cloned()
             .collect())
     }
+}
+
+/// Alle Werkzeuge eines Servers für die Einstellungen, auch die nicht freigegebenen (`offered: false`).
+pub async fn inspect(server: &Server) -> Res<Vec<Value>> {
+    let mut conn = Conn::open(server, Duration::from_secs(5)).await?;
+    Ok(conn
+        .tools(true)
+        .await?
+        .into_iter()
+        .map(|t| {
+            let read_only = t["annotations"]["readOnlyHint"] == json!(true);
+            json!({
+                "name": t["name"],
+                "description": cut(t["description"].as_str().unwrap_or(""), 300),
+                "readOnly": read_only,
+                "offered": read_only || server.allow_write,
+            })
+        })
+        .collect())
 }
 
 /// Werkzeuge eines Servers, im Format für das Chat-Modell.

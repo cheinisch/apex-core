@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { Astronomy, Launches, NewsFeed, MailStatus, NetworkInterfaces, NextcloudStatus, PushStatus, TelegramStatus, VaneStatus } from '../lib/types';
+import type { Astronomy, Launches, NewsFeed, McpServer, MailStatus, NetworkInterfaces, NextcloudStatus, PushStatus, TelegramStatus, VaneStatus } from '../lib/types';
 import type { OllamaModel } from '../lib/ollama';
 import { OllamaSettingsModal, type OllamaStatus } from '../components/OllamaSettingsModal';
 import { VaneSettingsModal, type VaneConnStatus } from '../components/VaneSettingsModal';
@@ -18,6 +18,7 @@ import { AuroraSettingsModal } from '../components/AuroraSettingsModal';
 import { AstronomySettingsModal } from '../components/AstronomySettingsModal';
 import { LaunchesSettingsModal } from '../components/LaunchesSettingsModal';
 import { NewsSettingsModal } from '../components/NewsSettingsModal';
+import { McpSettingsModal } from '../components/McpSettingsModal';
 import { saveSettings, useSettings, useSettingsHydrated, type Settings } from '../lib/settings';
 
 /** Alle IANA-Zeitzonen des Browsers; fällt auf eine kurze Liste zurück, falls die Browser-Funktion fehlt. */
@@ -121,6 +122,11 @@ export function Settings() {
   const [launchesOpen, setLaunchesOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const [newsFeeds, setNewsFeeds] = useState<NewsFeed[] | null>(null);
+  const [mcpOpen, setMcpOpen] = useState(false);
+  const [mcpServers, setMcpServers] = useState<McpServer[] | null>(null);
+  useEffect(() => {
+    void api.mcpServers().then(setMcpServers);
+  }, []);
   const [locationOpen, setLocationOpen] = useState(false);
   const [sky, setSky] = useState<Astronomy | null>(null);
   const [skyError, setSkyError] = useState('');
@@ -494,6 +500,16 @@ export function Settings() {
 
         <div className="field settings-summary">
           <div className="grow">
+            <div className="label">MCP-Server</div>
+            <div className="status small">
+              {mcpServers ? (mcpServers.length ? mcpServers.map((m) => m.name).join(', ') : 'keine verbunden') : 'Prüft …'}
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={() => setMcpOpen(true)}>Einstellungen</button>
+        </div>
+
+        <div className="field settings-summary">
+          <div className="grow">
             <div className="label">Geocoder</div>
             <div className="status small">
               {s.geocoderProvider === 'photon' ? `Photon${s.geocoderUrl ? ` · ${s.geocoderUrl}` : ''}` : 'Nominatim (OpenStreetMap)'}
@@ -668,6 +684,7 @@ export function Settings() {
       <AuroraSettingsModal open={auroraOpen} onClose={() => setAuroraOpen(false)} s={s} />
       <AstronomySettingsModal open={astronomyOpen} onClose={() => setAstronomyOpen(false)} s={s} />
       <NewsSettingsModal open={newsOpen} onClose={() => setNewsOpen(false)} onChange={setNewsFeeds} />
+      <McpSettingsModal open={mcpOpen} onClose={() => setMcpOpen(false)} onChange={setMcpServers} />
       <LaunchesSettingsModal open={launchesOpen} onClose={() => setLaunchesOpen(false)} s={s} />
       <VaneSettingsModal
         open={vaneOpen}

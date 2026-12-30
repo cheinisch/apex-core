@@ -233,6 +233,11 @@ Bereits implementiert (SQLite, siehe `core/src/db.rs`):
 | POST    | `/agents/comm`                   | Comm (Kommunikation): `{request}` → `{answer, model, delivered}`; `delivered` sind die zugestellten Meldungen (`title`, `channels`, `telegram`, `fallback`, `error`, `push`); 400 ohne Auftrag, 502 bei Fehler |
 | GET     | `/comm/channels`                 | Kanalstand `{telegram: {connected, bot}, web: {sessions}, app: {connected, lastSeen}}`; ohne Modell |
 | POST    | `/comm/send`                     | Meldung direkt zustellen: `{title, text, priority?, channels?}` (`priority` `low`/`normal`/`high`, `channels` aus `telegram`/`web`/`app`, Vorgabe alle) → 201 mit der Meldung samt `telegram` (`sent`/`failed`/`skipped`) und `fallback`; 400 bei ungültiger Eingabe |
+| GET     | `/mcp-servers`                   | `McpServer[]` `{name, url, hasToken, allowWrite}` – ohne Token |
+| POST    | `/mcp-servers`                   | `{name, url, token?, allowWrite?}` → `McpServer`, 201; 400 bei ungültiger Eingabe, 409 bei vergebenem Namen |
+| PATCH   | `/mcp-servers/:name`             | `{url?, token?, allowWrite?}` → `McpServer`; leerer `token` entfernt ihn; 400 u. a. bei neuer Adresse ohne Token, 404 |
+| DELETE  | `/mcp-servers/:name`             | `204`; 404 wenn unbekannt |
+| POST    | `/mcp-servers/:name/test`        | `{tools: McpTool[]}` `{name, description, readOnly, offered}`; 404 wenn unbekannt, 502 wenn nicht erreichbar |
 | GET     | `/notifications?channel=&unread=&limit=` | `{items, unread}`, neueste zuerst; `channel=web` oder `app` zeigt nur dafür bestimmte Meldungen (Standard 30, höchstens 100); 400 bei ungültigem `channel` |
 | POST    | `/notifications/:id/read`        | `204`; markiert eine Meldung als gelesen |
 | POST    | `/presence`                      | `{clientId, conversationId?, gone?}` → `204`; das Dashboard meldet, dass es offen ist und welches Gespräch geöffnet ist (leer = keins); `gone: true` meldet den Browser ab; 400 bei ungültiger `clientId` |
@@ -588,3 +593,6 @@ Werkzeuge erscheinen im Chat als `mcp__<name>__<werkzeug>`. Ohne `--write` nur s
 Tokens liegen mit `APEX_SECRET_KEY` verschlüsselt in `settings`. Ergebnisse sind fremde Daten.
 
 Die Befehle brauchen dieselbe Umgebung wie der Dienst (`APEX_DB_PATH`, `APEX_SECRET_KEY`).
+
+Im Dashboard unter „Einstellungen → Dienste → MCP-Server“ (`McpSettingsModal.tsx`, `routes/mcp_servers.rs`): hinzufügen,
+bearbeiten, prüfen (mit Werkzeugliste) und löschen. Tokens gibt der Core nie zurück; bei neuer Adresse muss der Token neu eingegeben werden.

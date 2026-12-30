@@ -1,5 +1,5 @@
 import { newId } from './id';
-import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, ScheduledMessage, Task, TaskRun, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed, TtsStatus, TtsStats, TtsRun } from './types';
+import type { ActivityEvent, Agent, AgendaData, Conversation, GeocodeResult, Memory, StoredMessage, SystemInfo, ScheduledMessage, Task, TaskRun, TaskFlow, TelegramStatus, PushStatus, Warnings, Aurora, Astronomy, Launches, Weather, VaneStatus, ProfileDoc, ProfileAssistReply, NextcloudStatus, NextcloudCalendars, Project, ProjectStatus, MailStatus, MailSummary, MailMessage, ProfileInterviewStep, NetworkInterfaces, AuthStatus, AccountInfo, NotificationList, NewsFeed, McpServer, McpTool, TtsStatus, TtsStats, TtsRun } from './types';
 
 // Anmelde-Routen, die ohne Sitzung erreichbar sind (kein Anmeldefenster-Auslöser bei Fehlern dort).
 const PUBLIC_AUTH = ['/auth/status', '/auth/login', '/auth/setup', '/auth/logout'];
@@ -219,6 +219,15 @@ export const api = {
   newsFeedUpdate: (id: string, patch: { name?: string; url?: string; active?: boolean }) =>
     coreJson<NewsFeed>(`/news/feeds/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   newsFeedDelete: (id: string) => coreJson<void>(`/news/feeds/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  /** Fremde MCP-Server (Einstellungen → MCP-Server). Schreibende Aufrufe werfen mit der Meldung des Cores. */
+  mcpServers: () => get<McpServer[]>('/mcp-servers', () => mock.mcpServers),
+  mcpServerAdd: (server: { name: string; url: string; token?: string; allowWrite: boolean }) =>
+    coreJson<McpServer>('/mcp-servers', { method: 'POST', body: JSON.stringify(server) }),
+  mcpServerUpdate: (name: string, patch: { url?: string; token?: string; allowWrite?: boolean }) =>
+    coreJson<McpServer>(`/mcp-servers/${encodeURIComponent(name)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  mcpServerDelete: (name: string) => coreJson<void>(`/mcp-servers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  mcpServerTest: (name: string) => coreJson<{ tools: McpTool[] }>(`/mcp-servers/${encodeURIComponent(name)}/test`, { method: 'POST' }),
 
   /** Anstehende Raketenstarts (Launch Library 2); wirft, wenn nicht erreichbar oder abgeschaltet. */
   launches: () => coreJson<Launches>('/launches'),

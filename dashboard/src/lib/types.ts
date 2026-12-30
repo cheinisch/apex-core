@@ -591,3 +591,19 @@ export interface TaskRun {
   title: string;
   startedAt: string;
 }
+
+/** Fremder MCP-Server, dessen Werkzeuge der Chat nutzen kann (ohne Token). */
+export interface McpServer {
+  name: string;
+  url: string;
+  hasToken: boolean;
+  allowWrite: boolean;
+}
+
+export interface McpTool {
+  name: string;
+  description: string;
+  readOnly: boolean;
+  /** Ob der Chat das Werkzeug nutzen darf. */
+  offered: boolean;
+}

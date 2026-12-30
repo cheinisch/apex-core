@@ -10,6 +10,7 @@ pub mod comm;
 pub mod firecrawl;
 pub mod mail;
 pub mod mcp;
+pub mod mcp_servers;
 pub mod memories;
 pub mod messages;
 pub mod news;
@@ -54,6 +55,7 @@ pub fn all() -> Router {
         firecrawl::router,
         mail::router,
         mcp::router,
+        mcp_servers::router,
         memories::router,
         messages::router,
         news::router,
